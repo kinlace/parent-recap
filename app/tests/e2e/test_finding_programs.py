@@ -173,3 +173,10 @@ def test_the_evening_job_runs_the_codex_inside_the_chatgpt_app(harness, terminal
     assert harness.run() == 0
     assert harness.model.reached == [str(codex)]
 
+
+
+def test_before_setup_a_program_found_off_path_isn_t_remembered(tmp_path, monkeypatch):
+    # The demo runs before setup and promises to leave the home folder as it was (#1114).
+    monkeypatch.setattr(tools, "remembered_path", lambda: tmp_path / ".family" / "programs.json")
+    tools._remember("claude", "/opt/claude/bin/claude")
+    assert not (tmp_path / ".family").exists()
