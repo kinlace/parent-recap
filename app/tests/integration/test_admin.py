@@ -683,7 +683,7 @@ def test_key_name_says_who_held_it_with_an_address_left_out_and_never_a_value(se
 
 
 def test_key_name_already_so_changes_nothing(server, capsys):
-    assert server.admin("key", "name", "ai-pilot-a", "Korhonen family, gateway AI, 2026-10-01") \
+    assert server.admin("key", "name", "ai-pilot-a", "Korhonen  family, gateway AI, 2026-10-01") \
         == 0
     assert server.bifrost.changed == []
     assert "already held by" in capsys.readouterr().out

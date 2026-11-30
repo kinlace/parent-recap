@@ -538,7 +538,7 @@ sudo admin key new pilot-a "<Household>"
 sudo admin key new pilot-b "<Household>" --send-only
 ```
 
-**Name who holds a key.** A key made on request is described only `made on request <date>`, so `admin keys` and `admin reports` can't tell which family holds it but by its addresses, which they hide. `admin key name`, by the key's name or its `id` from `admin keys`, sets who holds it (its `description`, on Bifrost's admin API; it replaces what was there), such as the family's name, and says what it changed, with an email in either as `<address>`. `admin keys` and `admin reports` then show it. It works for any key, such as one made without a description. A name no key has, or one two keys share, is refused and nothing is changed; give the `id` then. Who holds it is one line; it never prints a key's value:
+**Name who holds a key.** A key made on request is described only `made on request <date>`, so `admin keys` and `admin reports` can't tell which family holds it but by its addresses, which they hide. `admin key name`, by the key's name or its `id` from `admin keys`, sets who holds it (its `description`, on Bifrost's admin API; it replaces what was there), such as the family's name, and says what it changed, with an email in either as `<address>`. `admin keys` and `admin reports` then show it. It works for any key, such as one made without a description. A name no key has, or one two keys share, is refused and nothing is changed; give the `id` then. Who holds it is one line, shown as typed in output that is pasted, so keep it a family's name, never a Kid's; it never prints a key's value:
 
 ```sh
 sudo admin key name on-request-4e4edb14 "顺顺"
