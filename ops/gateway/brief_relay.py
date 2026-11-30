@@ -1983,9 +1983,9 @@ def name_key(keys: Bifrost, ref: str, holder: str) -> None:
     it changed, with any address in it as <address> so the line can be pasted. Mostly for a key
     made on request, whose description says only when it was made. An unknown key, or a name two
     keys share, is refused and nothing is changed. Never a key's value."""
-    holder = holder.strip()
-    if not holder or not holder.isprintable():
+    if not holder.strip() or not holder.isprintable():
         sys.exit("say who holds the key, on one line; nothing changed")
+    holder = _one_line(holder)
     k = _one_key(keys, ref)
     name = f"{k.get('name') or k.get('id')} (id={k.get('id')})"
     was = _one_line(k.get("description"))

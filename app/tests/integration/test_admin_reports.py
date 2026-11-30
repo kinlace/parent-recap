@@ -1,8 +1,7 @@
 """`admin reports` (ops/gateway/admin, #924, ADR 0048): each Household that sent a Run Report, by
 its Gateway Key's name and who holds it (#1082) or, without a key, its report id, with its last
-run on one line; one whose
-last report came over a day ago marked and listed first; and with a key or an id, that Household's
-runs of the last 30 days. The reports are kept by the relay's own `Reports`, under tmp_path, and
+run on one line; one whose last report came over a day ago marked and listed first; and with a
+key or an id, that Household's runs of the last 30 days. The reports are kept by the relay's own `Reports`, under tmp_path, and
 Bifrost's admin API is faked as in test_admin. Its output never holds a key's value or an
 address: one in who holds a key is printed as <address>."""
 from __future__ import annotations
