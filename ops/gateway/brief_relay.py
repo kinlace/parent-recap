@@ -1453,6 +1453,16 @@ def _one_line(text: Any) -> str:
     return " ".join("".join(c if c.isprintable() else " " for c in str(text or "")).split())
 
 
+def _masked(text: str) -> str:
+    """`text` with each email in it as <address>, for output that is pasted into a chat (#781)."""
+    return IN_TEXT_ADDRESS.sub("<address>", text)
+
+
+# Who holds a key made on request until a maintainer names it (`admin key name`): only when it
+# was made, which `admin reports` doesn't show as a holder.
+UNNAMED = re.compile(r"made on request \d{4}-\d\d-\d\d", re.ASCII)
+
+
 def print_keys(keys: Bifrost, state: Path, today: str, find: str | None = None,
                addresses: bool = False) -> list[str]:
     """`admin keys`: every Gateway Key, one line each, for the maintainers (README "See every
@@ -1507,7 +1517,7 @@ def print_keys(keys: Bifrost, state: Path, today: str, find: str | None = None,
         on = "on" if k.get("is_active") is True else "off"
         holder = _one_line(k.get("description"))
         if not addresses:
-            holder = IN_TEXT_ADDRESS.sub("<address>", holder)
+            holder = _masked(holder)
         made = _utc_day(k.get("created_at")) or (entry or {}).get("made") or "-"
         budgets = k.get("budgets") or ([k["budget"]] if k.get("budget") else [])
         limit = "".join(f" of ${b['max_limit']:.2f}" for b in budgets[:1]
@@ -1618,10 +1628,20 @@ def _ran_at(k: Kept) -> datetime:
     return datetime.fromisoformat(k.report["at"]).astimezone(UTC)
 
 
-def _report_names(keys: Bifrost, kept: dict[str, list[Kept]]) -> dict[str, str]:
+class Named(NamedTuple):
+    """How `admin reports` names a Household: `name`, its Gateway Key's name, which `admin
+    reports KEY-OR-ID` finds it by, and `label`, what it prints."""
+    name: str
+    label: str
+
+
+def _report_names(keys: Bifrost, kept: dict[str, list[Kept]],
+                  holders: bool = False) -> dict[str, Named]:
     """The name `admin reports` gives each Household it holds reports of: its Gateway Key's name,
-    as `admin keys` prints it, with its id when another key has that name too; a key since deleted
-    by its id; one without a key by its report id."""
+    as `admin keys` prints it, with its id when another key has that name too, and with
+    `holders` who holds the key after it (#1082), any address in it as <address>; a key since
+    deleted by its id; one without a key by its report id. A key made on request no maintainer
+    named yet (`admin key name`) has no holder shown."""
     try:
         listed = list(keys.listed())
     except (OSError, ValueError, TypeError, AttributeError) as e:
@@ -1629,19 +1649,24 @@ def _report_names(keys: Bifrost, kept: dict[str, list[Kept]]) -> dict[str, str]:
               "with a key are named by its id", file=sys.stderr)
         listed = None
     named = {_who("key", str(k.get("id"))): (_one_line(k.get("name") or k.get("id")),
-                                            _one_line(k.get("id")))
+                                            _one_line(k.get("id")),
+                                            _one_line(k.get("description")))
              for k in listed or ()}
-    taken = [name for name, _ in named.values()]
+    taken = [name for name, _, _ in named.values()]
     names = {}
     for who in kept:
         kind, _, value = who.partition("-")
         if who in named:
-            name, key_id = named[who]
-            names[who] = name if taken.count(name) == 1 else f"{name} (id={key_id})"
+            name, key_id, holder = named[who]
+            label = name if taken.count(name) == 1 else f"{name} (id={key_id})"
+            if holders and holder and not UNNAMED.fullmatch(holder):
+                label += f" ({_masked(holder)})"
+            names[who] = Named(name, label)
         elif kind == "id":
-            names[who] = f"id={value}"
+            names[who] = Named(f"id={value}", f"id={value}")
         else:
-            names[who] = f"key-id={value}" + ("" if listed is None else " (no longer a key)")
+            label = f"key-id={value}" + ("" if listed is None else " (no longer a key)")
+            names[who] = Named(label, label)
     return names
 
 
@@ -1691,11 +1716,14 @@ def print_reports(keys: Bifrost, state: Path, now: datetime, which: str | None =
     when its last report came over REPORT_STALE ago, else ❌ when that run failed, else ✅. With `which`, a Gateway Key's name or id or a report's
     id, that Household's runs, one line each, oldest first.
 
-    It prints only a report's fixed words and numbers (report_ok) and a key's name, never a key's
-    value or an address, so its output can be pasted back as it is."""
+    A Household with a key is named by the key's name and who holds it (`_report_names`, #1082).
+    It prints only a report's fixed words and numbers (report_ok), a key's name and who holds it
+    with any address in it as <address>, never a key's value or an address, so its output can be
+    pasted back as it is."""
     zone = ZoneInfo(REPORT_ZONE)
     kept = kept_reports(state / "reports")
-    names = _report_names(keys, kept)
+    named = _report_names(keys, kept, holders=True)
+    names = {who: n.label for who, n in named.items()}
 
     def local(when: datetime) -> str:
         return when.astimezone(zone).strftime("%Y-%m-%d %H:%M")
@@ -1719,7 +1747,7 @@ def print_reports(keys: Bifrost, state: Path, now: datetime, which: str | None =
         for _, _, row in sorted(rows):
             print(row)
         return
-    found = [who for who, name in names.items() if name.split(" (id=")[0] == which] or \
+    found = [who for who, n in named.items() if n.name == which] or \
         [who for who in (_who("key", which), _who("id", which)) if who in kept]
     if len(found) > 1:
         sys.exit(f"{len(found)} Households' Gateway Keys are named {which}: give one's id")
@@ -1794,7 +1822,7 @@ def print_problems(keys: Bifrost, state: Path, which: str | None = None) -> None
     server, never paste it."""
     zone = ZoneInfo(REPORT_ZONE)
     kept = kept_problems(state / "problems")
-    names = _report_names(keys, {p.who: [] for p in kept})
+    names = {who: n.label for who, n in _report_names(keys, {p.who: [] for p in kept}).items()}
 
     def local(when: datetime) -> str:
         return when.astimezone(zone).strftime("%Y-%m-%d %H:%M")
@@ -1905,12 +1933,9 @@ def _holder_email(ask: Callable[[str], str] | None) -> str | None:
               file=sys.stderr)
 
 
-def switch_key(keys: Bifrost, ref: str, on: bool) -> None:
-    """`admin key off|on <name or id>`: turns one Gateway Key off or back on, on Bifrost's admin
-    API, and says what it changed (README "Runbook"). A key off gets 401 from the relay and is
-    refused by Bifrost, so it can neither write nor send the Brief. An unknown key, or a name two
-    keys share, is refused and nothing is changed. Never a key's value."""
-    state = "on" if on else "off"
+def _one_key(keys: Bifrost, ref: str) -> dict:
+    """The one Gateway Key with id or name `ref`, or exits saying why nothing changed: Bifrost
+    didn't list the keys, no key is so, or two keys share that name (with their ids)."""
     try:
         listed = list(keys.listed())
     except urllib.error.HTTPError as e:
@@ -1926,7 +1951,16 @@ def switch_key(keys: Bifrost, ref: str, on: bool) -> None:
         ids = ", ".join(str(k.get("id")) for k in found)
         sys.exit(f"{len(found)} Gateway Keys are named {ref}: give one's id ({ids}); "
                  "nothing changed")
-    k = found[0]
+    return found[0]
+
+
+def switch_key(keys: Bifrost, ref: str, on: bool) -> None:
+    """`admin key off|on <name or id>`: turns one Gateway Key off or back on, on Bifrost's admin
+    API, and says what it changed (README "Runbook"). A key off gets 401 from the relay and is
+    refused by Bifrost, so it can neither write nor send the Brief. An unknown key, or a name two
+    keys share, is refused and nothing is changed. Never a key's value."""
+    state = "on" if on else "off"
+    k = _one_key(keys, ref)
     name = f"{k.get('name') or k.get('id')} (id={k.get('id')})"
     if (k.get("is_active") is True) == on:
         print(f"{name} was already {state}; nothing changed")
@@ -1941,6 +1975,32 @@ def switch_key(keys: Bifrost, ref: str, on: bool) -> None:
                  f"{state}")
     print(f"{name} is now {state}" +
           ("" if on else ": it can neither write nor send the Brief"))
+
+
+def name_key(keys: Bifrost, ref: str, holder: str) -> None:
+    """`admin key name <name or id> "<who holds it>"` (#1082): sets who holds one Gateway Key, its
+    description on Bifrost's admin API, which `admin keys` and `admin reports` show, and says what
+    it changed, with any address in it as <address> so the line can be pasted. Mostly for a key
+    made on request, whose description says only when it was made. An unknown key, or a name two
+    keys share, is refused and nothing is changed. Never a key's value."""
+    holder = holder.strip()
+    if not holder or not holder.isprintable():
+        sys.exit("say who holds the key, on one line; nothing changed")
+    k = _one_key(keys, ref)
+    name = f"{k.get('name') or k.get('id')} (id={k.get('id')})"
+    was = _one_line(k.get("description"))
+    if was == holder:
+        print(f"{name} was already held by {_masked(holder)}; nothing changed")
+        return
+    try:
+        keys.fetch(f"/api/governance/virtual-keys/{k.get('id')}", {"description": holder},
+                   method="PUT")
+    except urllib.error.HTTPError as e:
+        sys.exit(f"nothing changed: Bifrost answered {e.code} to naming who holds {name}")
+    except (OSError, ValueError) as e:
+        sys.exit(f"Bifrost's admin API: {e}; run sudo admin keys to see who holds {name}")
+    print(f"{name} is now held by {_masked(holder)}" +
+          (f" (was: {_masked(was)})" if was else ""))
 
 
 if __name__ == "__main__":

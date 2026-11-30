@@ -1,9 +1,10 @@
 """`admin reports` (ops/gateway/admin, #924, ADR 0048): each Household that sent a Run Report, by
-its Gateway Key's name or, without a key, its report id, with its last run on one line; one whose
+its Gateway Key's name and who holds it (#1082) or, without a key, its report id, with its last
+run on one line; one whose
 last report came over a day ago marked and listed first; and with a key or an id, that Household's
 runs of the last 30 days. The reports are kept by the relay's own `Reports`, under tmp_path, and
 Bifrost's admin API is faked as in test_admin. Its output never holds a key's value or an
-address."""
+address: one in who holds a key is printed as <address>."""
 from __future__ import annotations
 
 import json
@@ -18,9 +19,12 @@ relay = sys.modules["brief_relay"]
 
 NOW = datetime(2026, 11, 15, 12, 0, tzinfo=UTC)
 REPORT_ID = "0123456789abcdef0123456789abcdef"
-# A key whose holder's email is in its description: neither is printed.
+# A key whose holder's email is in its description: who holds it is printed, the email isn't.
 EMAIL_KEY = {"id": "id-4", "name": "send-pilot-d", "value": "sk-bf-four", "is_active": True,
              "description": "Lahti family, parent@example.com, own Claude Code or Codex"}
+# How reports names a Household by its key: the key's name, then who holds it (#1082).
+AI_NAMED = "ai-pilot-a (Korhonen family, gateway AI, 2026-10-01)"
+EMAIL_NAMED = "send-pilot-d (Lahti family, <address>, own Claude Code or Codex)"
 
 
 def report(at: str, **fields: Any) -> dict:
@@ -77,7 +81,7 @@ def test_reports_lists_each_household_by_its_key_s_name_or_its_id_the_silent_one
     assert out[1:] == [
         "⚠️ send-pilot-b  last 2026-11-12 21:09  no report for 2 days  0.12.0  "
         "windows 10.0.26100  exit 0  brief sent",
-        "✅ ai-pilot-a  last 2026-11-14 21:05  0.12.0  macos 15.1  exit 0  brief sent  "
+        f"✅ {AI_NAMED}  last 2026-11-14 21:05  0.12.0  macos 15.1  exit 0  brief sent  "
         "failed: wilma=wilma-egress",
         f"❌ id={REPORT_ID}  last 2026-11-14 20:29  0.12.0  macos 15.1  exit 1  "
         "brief failed=unknown  failed: ai=busy  exception TimeoutError at family_brief/run.py:120",
@@ -88,7 +92,8 @@ def test_a_household_silent_for_days_says_how_many(server, capsys):
     keep(server, "key-id-4", "2026-11-01T19:00:00Z", report("2026-11-01T19:00:00+00:00"))
     assert reports(server) == 0
     out = capsys.readouterr().out.splitlines()
-    assert [line.split("  ")[0] for line in out[1:3]] == ["⚠️ send-pilot-b", "⚠️ send-pilot-d"]
+    assert [line.split("  ")[0] for line in out[1:3]] == ["⚠️ send-pilot-b",
+                                                         f"⚠️ {EMAIL_NAMED}"]
     assert "no report for 13 days" in out[2]
 
 
@@ -96,7 +101,7 @@ def test_a_household_silent_for_days_says_how_many(server, capsys):
 def test_a_key_s_name_or_id_shows_its_runs_one_line_each(server, capsys, which):
     assert reports(server, which) == 0
     assert capsys.readouterr().out.splitlines() == [
-        "ai-pilot-a: 2 Run Reports in the last 30 days (times in Europe/Helsinki):",
+        f"{AI_NAMED}: 2 Run Reports in the last 30 days (times in Europe/Helsinki):",
         "2026-11-13 21:05  0.12.0  macos 15.1  exit 0  schedule  300 s  180 MB  ai gateway ok  "
         "read gmail=3  brief sent",
         "2026-11-14 21:05  0.12.0  macos 15.1  exit 0  schedule  300 s  180 MB  ai gateway ok  "
@@ -162,8 +167,8 @@ def test_the_output_never_holds_a_key_s_value_or_an_address(server, capsys):
     for args in ((), ("send-pilot-d",), ("ai-pilot-a",)):
         assert reports(server, *args) == 0
     out = capsys.readouterr().out
-    assert "@" not in out and "sk-bf-" not in out and "Lahti" not in out
-    assert "send-pilot-d: 1 Run Report " in out
+    assert "@" not in out and "sk-bf-" not in out
+    assert f"{EMAIL_NAMED}: 1 Run Report " in out
 
 
 @pytest.mark.parametrize("args", [("a", "b"), ("--all",), ("",)])
@@ -184,7 +189,8 @@ def test_two_keys_of_one_name_are_told_apart_by_their_ids(server, capsys):
     keep(server, "key-id-5", "2026-11-14T19:00:00Z", report("2026-11-14T19:00:00+00:00"))
     assert reports(server) == 0
     out = capsys.readouterr().out
-    assert "✅ ai-pilot-a (id=id-1)  last" in out and "✅ ai-pilot-a (id=id-5)  last" in out
+    assert "✅ ai-pilot-a (id=id-1) (Korhonen family, gateway AI, 2026-10-01)  last" in out
+    assert "✅ ai-pilot-a (id=id-5)  last" in out
     assert reports(server, "ai-pilot-a") == 1
     assert "give one's id" in capsys.readouterr().err
     assert reports(server, "id-5") == 0
@@ -204,4 +210,19 @@ def test_the_last_report_is_the_one_that_came_last_whatever_the_computer_s_clock
     keep(server, "key-id-4", "2026-11-13T19:00:00Z", report("2026-11-16T19:00:00+00:00", exit=2))
     keep(server, "key-id-4", "2026-11-14T19:00:00Z", report("2026-11-14T19:00:00+00:00"))
     assert reports(server) == 0
-    assert "✅ send-pilot-d  last 2026-11-14 21:00" in capsys.readouterr().out
+    assert f"✅ {EMAIL_NAMED}  last 2026-11-14 21:00" in capsys.readouterr().out
+
+
+def test_a_key_made_on_request_shows_who_holds_it_once_named_and_nothing_before(server, capsys):
+    server.bifrost.keys.append({"id": "id-7", "name": "on-request-4e4edb14", "value": "sk-bf-7",
+                                "is_active": True, "description": "made on request 2026-11-02"})
+    keep(server, "key-id-7", "2026-11-14T19:00:00Z", report("2026-11-14T19:00:00+00:00"))
+    assert reports(server) == 0
+    assert "✅ on-request-4e4edb14  last" in capsys.readouterr().out
+    assert admin.main(["key", "name", "on-request-4e4edb14", "顺顺"], paths=server.paths,
+                      is_root=lambda: True, fetch=server.bifrost) == 0
+    capsys.readouterr()
+    assert reports(server) == 0
+    assert "✅ on-request-4e4edb14 (顺顺)  last" in capsys.readouterr().out
+    assert reports(server, "on-request-4e4edb14") == 0
+    assert capsys.readouterr().out.startswith("on-request-4e4edb14 (顺顺): 1 Run Report ")

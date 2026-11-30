@@ -72,6 +72,8 @@ usage: sudo admin <task> [arguments]
                                              asks for the holder's email
   key off NAME-OR-ID                         turn a Gateway Key off: it neither writes nor sends
   key on NAME-OR-ID                          turn a Gateway Key back on
+  key name NAME-OR-ID "WHO HOLDS IT"         set who holds a Gateway Key, as keys and reports
+                                             show it
   find TEXT                                  which Households have this Recipient, and which
                                              Gateway Keys hold TEXT in who holds them or in
                                              their addresses
@@ -299,8 +301,14 @@ def _key(paths: Paths, args: list[str], fetch: Callable[..., dict] | None,
         relay, keys = _keys(paths, fetch)
         relay.switch_key(keys, rest[0], on=verb == "on")
         return 0
+    if verb == "name":
+        if len(rest) != 2:
+            raise Usage('key name NAME-OR-ID "WHO HOLDS IT"')
+        relay, keys = _keys(paths, fetch)
+        relay.name_key(keys, rest[0], rest[1])
+        return 0
     raise Usage('key new LABEL "WHO HOLDS IT" [--send-only] | key off NAME-OR-ID | '
-                "key on NAME-OR-ID")
+                'key on NAME-OR-ID | key name NAME-OR-ID "WHO HOLDS IT"')
 
 
 HOUSEHOLD_USAGE = "household ph-XXXXXXXX [recipients|myclub]"

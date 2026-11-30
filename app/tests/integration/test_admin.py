@@ -257,7 +257,8 @@ def server(tmp_path: Path) -> Server:
 def test_help_lists_every_task_one_line_each(server, capsys):
     assert server.admin("--help") == 0
     out = capsys.readouterr().out
-    for task in ("invite", "households", "keys", "cost", "key new", "key off", "key on", "find",
+    for task in ("invite", "households", "keys", "cost", "key new", "key off", "key on",
+                 "key name", "find",
                  "remove", "check", "household", "signed-up", "reports"):
         assert sum(line.lstrip().startswith(task + " ") for line in out.splitlines()) == 1, task
 
@@ -647,16 +648,82 @@ def test_bifrost_refusing_the_change_says_nothing_changed_and_prints_no_value(se
 
 
 @pytest.mark.parametrize("args", [("key",), ("key", "off"), ("key", "off", "a", "b"),
-                                  ("key", "delete", "a")])
+                                  ("key", "delete", "a"), ("key", "name", "a"),
+                                  ("key", "name", "a", "b", "c")])
 def test_a_key_task_without_its_arguments_is_refused(server, capsys, args):
     assert server.admin(*args) == 2
     assert "usage" in capsys.readouterr().err and server.bifrost.changed == []
+
+
+# A key made on request (ADR 0033), as the relay makes it: who holds it is only when.
+ON_REQUEST = {"id": "id-7", "name": "on-request-4e4edb14", "value": "sk-bf-secret-seven",
+              "is_active": True, "description": "made on request 2026-11-02",
+              "created_at": "2026-11-02T18:00:00Z"}
+
+
+@pytest.mark.parametrize("ref", ["on-request-4e4edb14", "id-7"])
+def test_key_name_sets_who_holds_a_key_by_name_or_id_and_says_so(server, capsys, ref):
+    server.bifrost.keys.append(dict(ON_REQUEST))
+    assert server.admin("key", "name", ref, " 顺顺 ") == 0
+    assert server.bifrost.changed == [("id-7", {"description": "顺顺"})]
+    out = capsys.readouterr().out
+    assert out == "on-request-4e4edb14 (id=id-7) is now held by 顺顺 (was: made on request " \
+                  "2026-11-02)\n"
+    assert server.admin("keys") == 0
+    assert "on-request-4e4edb14  id=id-7  顺顺  sends only" in capsys.readouterr().out
+
+
+def test_key_name_says_who_held_it_with_an_address_left_out_and_never_a_value(server, capsys):
+    assert server.admin("key", "name", "ai-pilot-a", "Korhonen, mum@example.com") == 0
+    assert server.bifrost.changed == [("id-1", {"description": "Korhonen, mum@example.com"})]
+    out = capsys.readouterr().out
+    assert out == "ai-pilot-a (id=id-1) is now held by Korhonen, <address> (was: Korhonen " \
+                  "family, gateway AI, 2026-10-01)\n"
+    assert "sk-bf-" not in out
+
+
+def test_key_name_already_so_changes_nothing(server, capsys):
+    assert server.admin("key", "name", "ai-pilot-a", "Korhonen family, gateway AI, 2026-10-01") \
+        == 0
+    assert server.bifrost.changed == []
+    assert "already held by" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("holder", ["", "  ", "two\nlines"])
+def test_key_name_refuses_a_holder_not_on_one_line(server, capsys, holder):
+    assert server.admin("key", "name", "ai-pilot-a", holder) == 1
+    assert "nothing changed" in capsys.readouterr().err
+    assert server.bifrost.changed == []
+
+
+def test_key_name_refuses_an_unknown_key_or_a_shared_name_and_changes_nothing(server, capsys):
+    assert server.admin("key", "name", "ai-nobody", "顺顺") == 1
+    assert "ai-nobody" in capsys.readouterr().err
+    server.bifrost.keys.append({**AI, "id": "id-3", "value": "sk-bf-secret-three"})
+    assert server.admin("key", "name", "ai-pilot-a", "顺顺") == 1
+    err = capsys.readouterr().err
+    assert "id-1" in err and "id-3" in err and "nothing changed" in err and "sk-bf-" not in err
+    assert server.bifrost.changed == []
+
+
+def test_key_name_with_bifrost_refusing_says_nothing_changed(server, capsys):
+    bifrost = server.bifrost
+
+    def refuse(path: str, body: dict | None = None, method: str | None = None) -> dict:
+        if method == "PUT":
+            raise urllib.error.HTTPError(path, 500, "Internal", None, io.BytesIO(b"{}"))
+        return bifrost(path, body, method)
+    server.bifrost = refuse
+    assert server.admin("key", "name", "ai-pilot-a", "顺顺") == 1
+    err = capsys.readouterr().err
+    assert "500" in err and "nothing changed" in err and "sk-bf-" not in err
 
 
 def test_the_key_tasks_log_nothing(server, caplog):
     server.admin("keys")
     server.admin("cost")
     server.admin("key", "off", "ai-pilot-a")
+    server.admin("key", "name", "ai-pilot-a", "顺顺")
     server.admin("key", "new", "pilot-c", "Korhonen family")
     assert caplog.records == []
 
