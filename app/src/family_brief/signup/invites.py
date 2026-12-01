@@ -24,7 +24,7 @@ from typing import Any
 
 from ..brief_text import Language
 
-DAYS = 14  # how long a link works unless the maintainers give another number of days
+DAYS = 30  # how long a link works unless the maintainers give another number of days
 CODE = re.compile(r"[A-Za-z0-9_-]{32}")  # token_urlsafe(24)'s
 LANGUAGES: tuple[Language, ...] = ("fi", "en", "zh")  # the page's, which are the reviewed ones
 

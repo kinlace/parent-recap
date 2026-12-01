@@ -371,7 +371,7 @@ The first line rewrites its evening job, at the same time, to run the shared pro
 **Invite a Household.** On the server, with the Recipients the family gave you and the language each reads the Brief in. It prints the link; send it over a private channel:
 
 ```sh
-sudo admin invite --recipient parent@example.com:fi --recipient partner@example.com:en --days 14 --note "Virtanen family"
+sudo admin invite --recipient parent@example.com:fi --recipient partner@example.com:en --days 30 --note "Virtanen family"
 ```
 
 `sudo admin invite --help` lists its options: `--language` is the page's until the family picks another, and the link works for `--days`.
