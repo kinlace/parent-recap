@@ -189,7 +189,7 @@ class Usage(Exception):
 
 def main(argv: list[str], paths: Paths | None = None,
          is_root: Callable[[], bool] = lambda: os.geteuid() == 0,
-         exec_as: Callable[..., int] | None = None,
+         exec_as: Callable[..., int] | None = None,  # _exec's (argv, env, stdin=None)
          fetch: Callable[..., dict] | None = None, today: str | None = None,
          edge: Edge | None = None,
          run: Callable[[list[str], dict], tuple[int, str]] | None = None,
@@ -236,7 +236,8 @@ def main(argv: list[str], paths: Paths | None = None,
             if len(args) != 1:
                 raise Usage("remove ph-XXXXXXXX")
             # The login goes on its stdin: sudo writes the variables it preserves into its log
-            # line with the command, which the read-only `mini` login can read (#1091).
+            # line with the command, which the read-only `mini` login can read (#1091). NAME=value
+            # lines, as LinuxHost.from_stdin in the program reads them.
             login = _admin_login(paths)
             return exec_as(_as_service(paths, [], "signup", "remove", args[0]), _clean_env(),
                            stdin="".join(f"{k}={v}\n" for k, v in login.items()).encode())
