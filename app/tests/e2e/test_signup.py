@@ -42,7 +42,7 @@ from family_brief.sources.fi.evaka import collector as evaka
 from family_brief.last_run import path as last_run_path
 from family_brief.signup import page, status
 from family_brief.signup.host import PROGRAM
-from family_brief.signup.invites import HouseholdRecord, Recipient, Store
+from family_brief.signup.invites import BEST_EFFORT, HouseholdRecord, Recipient, Store
 from family_brief.signup.remove import remove
 from family_brief.signup.server import Service, SignupServer
 from family_brief.system import jobs
@@ -359,6 +359,76 @@ def test_a_good_sign_up_makes_the_household_and_sends_its_first_brief(
                        for arg in cmd)
     assert "mia.parent" not in caplog.text and "partner@example.com" not in caplog.text
     assert f"Household {name} created" in caplog.text
+
+
+@pytest.mark.parametrize("language", ["fi", "en", "zh"])
+def test_a_recipient_picks_a_reviewed_or_a_best_effort_language_and_the_page_says_which(
+        signup, language):
+    code = signup.invite(Recipient("parent@example.com", "fi"), Recipient("isa@example.com", "so"))
+
+    html = text(request(signup.url, f"/join/{code}?lang={language}"))
+
+    # The page stays in its three languages; a Recipient may read many more (#1094).
+    assert not any(f'href="?lang={code}"' in html for code in BEST_EFFORT)
+    assert said(language, "languages_hint") in html
+    [first, *_] = re.findall(r'<select name="r0_language"[^>]*>(.*?)</select>', html, re.S)
+    reviewed, best_effort = re.findall(r'<optgroup label="([^"]+)">(.*?)</optgroup>', first, re.S)
+    assert reviewed[0] == said(language, "reviewed") and best_effort[0] == said(language, "best_effort")
+    assert re.findall(r'<option value="(\w+)"', reviewed[1]) == ["fi", "en", "zh"]
+    assert re.findall(r'<option value="(\w+)"', best_effort[1]) == list(BEST_EFFORT)
+    assert all(page.NAMES[code] in best_effort[1] for code in BEST_EFFORT)
+    # The Invite's best-effort language comes picked.
+    assert '<option value="so" selected>' in html
+
+
+def program_text_or_quiet(prompt: str) -> dict:
+    """The model's reply: the program's English text, translated once, marked `ar:`; anything
+    else finds nothing new."""
+    try:
+        table = json.loads(prompt)
+    except ValueError:
+        table = None
+    if not isinstance(table, dict) or "language_name" not in table:
+        return {"per_kid": [], "calendar_events": [], "message_digest": ""}
+
+    def mark(value):
+        if isinstance(value, str):
+            return f"ar:{value}"
+        if isinstance(value, list):
+            return [mark(v) for v in value]
+        return {k: mark(v) for k, v in value.items()}
+    return {**mark(table), "language_name": "Arabic", "quotes": "«هكذا»"}
+
+
+def test_a_recipient_who_reads_a_best_effort_language_gets_the_first_brief_in_it(signup, harness):
+    code = signup.invite(Recipient("parent@example.com", "fi"))
+    harness.model_reply = program_text_or_quiet
+
+    r = submit(signup, code, r1="partner@example.com", r1_language="ar")
+
+    assert r.status == 200, text(r)
+    name, user = signup.user()
+    cfg = Config.load(user.home / ".family" / "config.yaml")
+    assert [(t.address, t.language) for t in cfg.email.to] == [
+        ("parent@example.com", "fi"), ("partner@example.com", "ar")]
+    by_reader = {m.to[0]: m for m in harness.sent}
+    # The program's own text in Arabic, translated once by the first Brief's run as `parent-recap
+    # language ar` does, and kept for the nights after: not English.
+    partner = by_reader["partner@example.com"].text.splitlines()
+    assert "ar:" + TEXT["en"].runs_hosted in partner and TEXT["en"].runs_hosted not in partner
+    assert TEXT["fi"].runs_hosted + "\n" in by_reader["parent@example.com"].text
+    assert (user.home / ".family" / "languages" / "ar.json").exists()
+
+
+def test_a_recipient_s_language_the_page_doesn_t_offer_is_the_page_s(signup):
+    code = signup.invite(Recipient("parent@example.com", "fi"))
+
+    r = submit(signup, code, r1="partner@example.com", r1_language="../../x")
+
+    assert r.status == 200, text(r)
+    _, user = signup.user()
+    cfg = Config.load(user.home / ".family" / "config.yaml")
+    assert cfg.email.to[1].language == "en"
 
 
 def test_the_maintainers_note_goes_to_the_household_s_record_and_never_to_the_family(signup):
@@ -1523,8 +1593,17 @@ def test_the_invite_command_refuses_a_recipient_it_can_t_read(harness, monkeypat
     monkeypatch.setenv("SIGNUP_STORE", str(tmp_path / "store"))
 
     assert harness.cli("signup", "invite", "--url", "https://g.example",
-                       "--recipient", "parent@example.com:sv") == 2
+                       "--recipient", "parent@example.com:de") == 2  # not on the page's list
     assert not (tmp_path / "store").exists()
+
+
+def test_the_invite_command_takes_a_best_effort_language(harness, monkeypatch, tmp_path):
+    monkeypatch.setenv("SIGNUP_STORE", str(tmp_path / "store"))
+
+    assert harness.cli("signup", "invite", "--url", "https://g.example",
+                       "--recipient", "parent@example.com:ar") == 0
+    [invite] = (tmp_path / "store" / "invites").iterdir()
+    assert json.loads(invite.read_text())["recipients"][0]["language"] == "ar"
 
 
 # ── Removing a Household

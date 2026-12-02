@@ -31,7 +31,7 @@ import yaml
 
 from .. import send_key, setup_save, sources
 from ..config import Config
-from .invites import LANGUAGES
+from .invites import RECIPIENT_LANGUAGES as LANGUAGES  # the ones the sign-up offers
 
 # MyClub's code is in its folder (ADR 0051); `signup myclub` reaches it through its record.
 setup_myclub = sources.MYCLUB.code("setup")

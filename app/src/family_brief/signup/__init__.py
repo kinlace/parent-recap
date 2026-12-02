@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import setup_wilma
-from .invites import DAYS, LANGUAGES, Recipient, Store
+from .invites import DAYS, LANGUAGES, RECIPIENT_LANGUAGES, Recipient, Store
 
 log = logging.getLogger("family_brief.signup")
 PORT = 8082  # beside Bifrost's 8080 and the Brief relay's 8081
@@ -42,7 +42,7 @@ def register(sub) -> None:
     invite = steps.add_parser("invite", help="Mint an Invite Link and print it")
     invite.add_argument("--recipient", action="append", default=[], metavar="ADDRESS[:LANGUAGE]",
                         help=f"A Recipient the page shows prefilled; LANGUAGE is one of "
-                             f"{', '.join(LANGUAGES)} (default: --language)")
+                             f"{', '.join(RECIPIENT_LANGUAGES)} (default: --language)")
     invite.add_argument("--language", choices=LANGUAGES, default="fi",
                         help="The page's language until the family picks another")
     invite.add_argument("--days", type=int, default=DAYS, help="How many days the link works")
@@ -86,9 +86,9 @@ def cmd_invite(args: argparse.Namespace) -> int:
     for given in args.recipient:
         address, _, language = given.rpartition(":") if ":" in given else (given, "", "")
         language = language or args.language
-        if language not in LANGUAGES or "@" not in address:
+        if language not in RECIPIENT_LANGUAGES or "@" not in address:
             print(f"❌ Not a Recipient: {given}. Give it as ADDRESS or ADDRESS:LANGUAGE, with "
-                  f"LANGUAGE one of {', '.join(LANGUAGES)}.", file=sys.stderr)
+                  f"LANGUAGE one of {', '.join(RECIPIENT_LANGUAGES)}.", file=sys.stderr)
             return 2
         recipients.append(Recipient(address, language))
     base = args.url or (f"https://{os.environ['GATEWAY_HOST']}"

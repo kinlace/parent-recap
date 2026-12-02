@@ -12,9 +12,14 @@ from dataclasses import dataclass, field
 from html import escape
 from urllib.parse import urlsplit
 
-from .invites import LANGUAGES, Recipient
+from .invites import BEST_EFFORT, LANGUAGES, Recipient
 
-NAMES = {"fi": "Suomi", "en": "English", "zh": "中文"}
+# Each language as its readers write its name, so a parent finds their own in the list whatever
+# language the page is in: the page's three, then the best-effort ones a Recipient may read (#1094).
+NAMES = {"fi": "Suomi", "en": "English", "zh": "中文", "ar": "العربية", "so": "Soomaali",
+         "ru": "Русский", "uk": "Українська", "et": "Eesti", "tr": "Türkçe", "fa": "فارسی",
+         "ckb": "کوردی (سۆرانی)", "kmr": "Kurdî (Kurmancî)", "vi": "Tiếng Việt", "sq": "Shqip",
+         "sv": "Svenska", "es": "Español"}
 TEXT = {
     "en": {
         "title": "Sign up for Parent Recap",
@@ -41,6 +46,11 @@ TEXT = {
         "recipients": "Who gets the Brief",
         "recipients_hint": "Check each address and the language it reads the Brief in. You may "
                            "add one more.",
+        "languages_hint": "We check the Brief's wording in Finnish, English and Chinese. Other "
+                          "languages are best effort: the AI writes the Brief in them as well as "
+                          "it can, but nobody checks it, so it may have mistakes.",
+        "reviewed": "Checked",
+        "best_effort": "Best effort",
         "address": "Email address",
         "language": "Language",
         "another": "Another address (optional)",
@@ -188,6 +198,12 @@ TEXT = {
         "recipients": "Kuka saa koosteen",
         "recipients_hint": "Tarkista osoitteet ja kieli, jolla kukin lukee koosteen. Voit lisätä "
                            "yhden osoitteen.",
+        "languages_hint": "Tarkistamme koosteen sanamuodot suomeksi, englanniksi ja kiinaksi. "
+                          "Muut kielet ovat parhaan yrityksen varassa: tekoäly kirjoittaa "
+                          "koosteen niillä niin hyvin kuin osaa, mutta kukaan ei tarkista sitä, "
+                          "joten siinä voi olla virheitä.",
+        "reviewed": "Tarkistetut",
+        "best_effort": "Parhaan yrityksen varassa",
         "address": "Sähköpostiosoite",
         "language": "Kieli",
         "another": "Toinen osoite (vapaaehtoinen)",
@@ -335,6 +351,10 @@ TEXT = {
         "password_hint": "和 Wilma 网站或 App 上的相同。它只保存在我们的服务器上，用来替你读取 Wilma。",
         "recipients": "谁收到摘要",
         "recipients_hint": "确认每个邮箱地址，以及它阅读摘要用的语言。你可以再添加一个。",
+        "languages_hint": "芬兰语、英语和中文的摘要措辞我们都检查过。其他语言是尽力而为：AI 会尽量用这些语言写好摘要，"
+                          "但没有人检查，所以可能会有错误。",
+        "reviewed": "已检查",
+        "best_effort": "尽力而为",
         "address": "邮箱地址",
         "language": "语言",
         "another": "另一个地址（可选）",
@@ -547,6 +567,7 @@ def form(language: str, typed: Typed, towns: list[str], error: str | None = None
 {kids}</details>
 <h2>{escape(t['recipients'])}</h2>
 <p class="hint">{escape(t['recipients_hint'])}</p>
+<p class="hint">{escape(t['languages_hint'])}</p>
 {recipients}
 <button type="submit">{escape(t['submit'])}</button>
 </form>""")
@@ -635,9 +656,14 @@ def _links(i: int, kid: str, t: dict[str, str]) -> str:
 
 
 def _recipient(i: int, r: Recipient, t: dict[str, str], last: bool) -> str:
+    """Recipient `i`'s address and the language it reads the Brief in: the reviewed ones, then
+    the best-effort ones (#1094), each group named as such."""
     label = t["another"] if last else t["address"]
-    choices = "".join(f"<option value=\"{code}\"{' selected' if code == r.language else ''}>"
-                      f"{NAMES[code]}</option>" for code in LANGUAGES)
+    choices = "".join(
+        f"<optgroup label=\"{escape(t[group])}\">" + "".join(
+            f"<option value=\"{code}\"{' selected' if code == r.language else ''}>"
+            f"{NAMES[code]}</option>" for code in codes) + "</optgroup>"
+        for group, codes in (("reviewed", LANGUAGES), ("best_effort", BEST_EFFORT)))
     return f"""<label for="r{i}">{escape(label)}</label>
 <div class="row"><input id="r{i}" name="r{i}" type="email" autocomplete="email"
  value="{escape(r.address)}"{' required' if i == 0 else ''}>

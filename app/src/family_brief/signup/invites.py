@@ -2,7 +2,7 @@
 Hosted Households made from them, in an owner-only folder of the service's user.
 
 An Invite Link is a random code with what the maintainers prefill: the Recipients and their
-languages, and the page's language. It works until it expires, a set number of days after it was
+languages, any of RECIPIENT_LANGUAGES, and the page's language, one of LANGUAGES. It works until it expires, a set number of days after it was
 minted, or until a Household is created from it, which retires it: its file goes, and with it the
 Recipients' addresses. A link that fails, such as for a wrong Wilma password, stays good.
 
@@ -27,6 +27,12 @@ from ..brief_text import Language
 DAYS = 30  # how long a link works unless the maintainers give another number of days
 CODE = re.compile(r"[A-Za-z0-9_-]{32}")  # token_urlsafe(24)'s
 LANGUAGES: tuple[Language, ...] = ("fi", "en", "zh")  # the page's, which are the reviewed ones
+# The best-effort languages a Recipient may also pick (docs/config.md, "Reviewed and best-effort
+# languages"): common ones among families in Finland (#1094). Kurdish is Sorani (ckb) and
+# Kurmanji (kmr), which are written differently.
+BEST_EFFORT: tuple[Language, ...] = ("ar", "so", "ru", "uk", "et", "tr", "fa", "ckb", "kmr",
+                                     "vi", "sq", "sv", "es")
+RECIPIENT_LANGUAGES: tuple[Language, ...] = LANGUAGES + BEST_EFFORT
 
 
 @dataclass(frozen=True)

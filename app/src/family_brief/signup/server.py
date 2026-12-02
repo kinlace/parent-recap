@@ -65,7 +65,7 @@ from ..config import Config, Kid
 from ..setup_server.first_brief import BRIEF_LOOKBACK_HOURS
 from . import page
 from .host import PROGRAM, HostError, HouseholdHost, user_name
-from .invites import LANGUAGES, HouseholdRecord, Recipient, Store
+from .invites import LANGUAGES, RECIPIENT_LANGUAGES, HouseholdRecord, Recipient, Store
 
 # MyClub's, Eepos's and eVaka's code is in their folders (ADR 0051); the sign-up's MyClub, Eepos
 # and eVaka steps reach it through their records until the page is split by Source.
@@ -451,7 +451,7 @@ def _recipients(fields: dict[str, str], language: str) -> list[Recipient]:
         address = fields.get(f"r{i}", "").strip()
         chosen = fields.get(f"r{i}_language")
         if address:
-            out.append(Recipient(address, chosen if chosen in LANGUAGES else language))
+            out.append(Recipient(address, chosen if chosen in RECIPIENT_LANGUAGES else language))
     return out
 
 

@@ -124,7 +124,16 @@ def test_recipients_without_yes_write_nothing(signup, answer):
     assert path.read_text() == before
 
 
-@pytest.mark.parametrize("typed", ["not-an-address\n\nyes\n", "a@example.com:sv\n\nyes\n",
+def test_recipients_may_read_a_best_effort_language_the_sign_up_offers(signup):
+    label, path = made(signup)
+
+    code, out = run(signup, label, "recipients", "parent@example.com:fi\nisa@example.com:ar\n\nyes\n")
+
+    assert code == 0, out
+    assert config(path)["email"]["to"][1] == {"address": "isa@example.com", "language": "ar"}
+
+
+@pytest.mark.parametrize("typed", ["not-an-address\n\nyes\n", "a@example.com:de\n\nyes\n",
                                    "a@example.com\na@example.com\n\nyes\n", "\nyes\n"])
 def test_recipients_that_won_t_do_write_nothing(signup, typed):
     label, path = made(signup)
