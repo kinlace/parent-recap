@@ -1,12 +1,12 @@
 {
   "name": "kinlace",
   "owner": { "name": "Kinlace" },
-  "description": "Parent Recap by Kinlace: an evening Brief of your kids' school and club news, in your language",
+  "description": "Parent Recap by Kinlace: an evening email for parents in Finland and the Netherlands that sums up Wilma, school email and class WhatsApp groups into what to know and do, in each parent's language",
   "plugins": [
     {
       "name": "parent-recap",
       "source": "./",
-      "description": "Every evening, summarizes your kids' school mail, Wilma, WhatsApp parent groups and MyClub into a Brief in your language sent to your inbox, with optional Weekend Picks. On a Mac or a Windows 11 PC; WhatsApp and writing to Google Calendar are Mac only."
+      "description": "An evening email for parents in Finland and the Netherlands that sums up Wilma, school email, class WhatsApp groups, MyClub, eVaka, Eepos and Social Schools into what to know and what to do by when, for each child, in each parent's language. Runs on your own Mac or Windows 11 PC with your Claude or ChatGPT; writing events straight into Google Calendar is Mac only."
     }
   ]
 }
