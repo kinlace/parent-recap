@@ -17,11 +17,13 @@ place the Wilma, Eepos and eVaka passwords, a MyClub link and the Gateway Key mu
 from __future__ import annotations
 
 import http.client
+import io
 import json
 import logging
 import re
 import shutil
 import stat
+import sys
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -1635,6 +1637,10 @@ def test_the_remove_command_needs_the_gateway_s_admin_login(harness, monkeypatch
     monkeypatch.setenv("SIGNUP_STORE", str(tmp_path / "store"))
     monkeypatch.delenv("BIFROST_ADMIN_USERNAME", raising=False)
     monkeypatch.delenv("BIFROST_ADMIN_PASSWORD", raising=False)
+    # The login comes on stdin (#1091): an empty one, as from a bare run, has none.
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
 
     assert harness.cli("signup", "remove", "ph-0123abcd") == 1
-    assert "BIFROST_ADMIN_USERNAME and BIFROST_ADMIN_PASSWORD not set" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "BIFROST_ADMIN_USERNAME and BIFROST_ADMIN_PASSWORD not given on stdin" in err
+    assert "Nothing was removed" in err

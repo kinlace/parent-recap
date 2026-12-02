@@ -189,7 +189,7 @@ class Usage(Exception):
 
 def main(argv: list[str], paths: Paths | None = None,
          is_root: Callable[[], bool] = lambda: os.geteuid() == 0,
-         exec_as: Callable[[list[str], dict], int] | None = None,
+         exec_as: Callable[..., int] | None = None,
          fetch: Callable[..., dict] | None = None, today: str | None = None,
          edge: Edge | None = None,
          run: Callable[[list[str], dict], tuple[int, str]] | None = None,
@@ -235,9 +235,11 @@ def main(argv: list[str], paths: Paths | None = None,
         if task == "remove":
             if len(args) != 1:
                 raise Usage("remove ph-XXXXXXXX")
+            # The login goes on its stdin: sudo writes the variables it preserves into its log
+            # line with the command, which the read-only `mini` login can read (#1091).
             login = _admin_login(paths)
-            return exec_as(_as_service(paths, [f"--preserve-env={','.join(ADMIN_LOGIN)}"],
-                                       "signup", "remove", args[0]), {**_clean_env(), **login})
+            return exec_as(_as_service(paths, [], "signup", "remove", args[0]), _clean_env(),
+                           stdin="".join(f"{k}={v}\n" for k, v in login.items()).encode())
         if task == "keys":
             if args not in ([], ["--addresses"]):
                 raise Usage("keys [--addresses]")
@@ -1914,9 +1916,17 @@ def _clean_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k not in ADMIN_LOGIN}
 
 
-def _exec(argv: list[str], env: dict) -> NoReturn:
+def _exec(argv: list[str], env: dict, stdin: bytes | None = None) -> NoReturn:
     # From /, as the old scripts did: the service's user can't read a maintainer's folder.
     os.chdir("/")
+    if stdin is not None:
+        # A pipe holding all of it, closed for writing, so the program reads it and then EOF.
+        # What is fed is a few lines, well inside a pipe's buffer, so the write can't block.
+        read, write = os.pipe()
+        os.write(write, stdin)
+        os.close(write)
+        os.dup2(read, 0)
+        os.close(read)
     os.execvpe(argv[0], argv, env)
 
 

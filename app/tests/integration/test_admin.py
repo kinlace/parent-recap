@@ -186,6 +186,8 @@ class Server:
         self.egress_tried: list[tuple[str, int]] = []
         self.bifrost = FakeBifrost([AI, SEND], logs=LOGS)
         self.ran: list[tuple[list[str], dict]] = []
+        # What `admin` gave a program it ran on its stdin, when it gave any.
+        self.fed: list[bytes] = []
         self.root_user = True
         # What the nightly check reads: `signup status`'s exit and output, and systemd's units.
         self.status = (0, "")
@@ -226,8 +228,10 @@ class Server:
         (self.store / "households.json").write_text(json.dumps(listed))
 
     def admin(self, *args: str) -> int:
-        def exec_as(argv: list[str], env: dict) -> int:
+        def exec_as(argv: list[str], env: dict, stdin: bytes | None = None) -> int:
             self.ran.append((argv, env))
+            if stdin is not None:
+                self.fed.append(stdin)
             return 0
 
         def egress_answers(host: str, port: int) -> bool:
@@ -313,15 +317,37 @@ def test_households_runs_signup_status_as_the_service(server):
     assert "BIFROST_ADMIN_PASSWORD" not in env
 
 
-def test_remove_runs_signup_remove_with_the_admin_login_in_its_environment_only(server):
+def test_remove_runs_signup_remove_with_the_admin_login_on_its_stdin_only(server, monkeypatch):
+    # sudo logs the variables it preserves with the command line (`ENV=… ; COMMAND=…`), and the
+    # read-only `mini` login reads that journal (#1091): the login is in no argv and no env.
+    monkeypatch.setenv("BIFROST_ADMIN_PASSWORD", "pa=ss")
     assert server.admin("remove", "ph-0123abcd") == 0
     [(argv, env)] = server.ran
-    assert argv == ["sudo", "--preserve-env=BIFROST_ADMIN_USERNAME,BIFROST_ADMIN_PASSWORD",
-                    "-u", "parent-recap-signup", "-H", "--",
+    assert argv == ["sudo", "-u", "parent-recap-signup", "-H", "--",
                     "/usr/local/lib/parent-recap/bin/parent-recap", "signup", "remove",
                     "ph-0123abcd"]
-    assert env["BIFROST_ADMIN_USERNAME"] == "admin" and env["BIFROST_ADMIN_PASSWORD"] == "pa=ss"
-    assert "ANTHROPIC_API_KEY" not in env and "sk-ant-provider" not in " ".join(argv)
+    assert not any("pa=ss" in a or "BIFROST_ADMIN" in a for a in argv)
+    assert not any("pa=ss" in v or k.startswith("BIFROST_ADMIN") for k, v in env.items())
+    assert server.fed == [b"BIFROST_ADMIN_USERNAME=admin\nBIFROST_ADMIN_PASSWORD=pa=ss\n"]
+    assert "ANTHROPIC_API_KEY" not in env and b"sk-ant-provider" not in server.fed[0]
+
+
+def test_exec_feeds_the_given_bytes_to_the_program_s_stdin(tmp_path):
+    # The real exec replaces the process, so it runs in a child of its own.
+    import subprocess
+    out = tmp_path / "out"
+    script = tmp_path / "run.py"
+    script.write_text(
+        "import importlib.machinery, importlib.util, sys\n"
+        "loader = importlib.machinery.SourceFileLoader('gateway_admin', sys.argv[1])\n"
+        "spec = importlib.util.spec_from_loader('gateway_admin', loader)\n"
+        "admin = sys.modules['gateway_admin'] = importlib.util.module_from_spec(spec)\n"
+        "loader.exec_module(admin)\n"
+        "admin._exec(['sh', '-c', 'cat > \"$0\"', sys.argv[2]], {'PATH': '/bin:/usr/bin'},\n"
+        "            stdin=b'x=1\\n')\n")
+    code = subprocess.run([sys.executable, str(script), str(GATEWAY / "admin"), str(out)],
+                          stdin=subprocess.DEVNULL, timeout=30).returncode
+    assert code == 0 and out.read_text() == "x=1\n"
 
 
 @pytest.mark.parametrize("args", [(), ("ph-0123abcd", "ph-89abcdef")])
