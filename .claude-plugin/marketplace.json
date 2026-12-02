@@ -1,7 +1,7 @@
 {
   "name": "kinlace",
   "owner": { "name": "Kinlace" },
-  "description": "Parent Recap by Kinlace: an evening email for parents in Finland and the Netherlands that sums up Wilma, school email and class WhatsApp groups into what to know and do, in each parent's language",
+  "description": "Parent Recap by Kinlace: an evening email for parents in Finland and the Netherlands that sums up Wilma, school email, class WhatsApp groups, MyClub, eVaka, Eepos and Social Schools into what to know and what to do by when, in each parent's language",
   "plugins": [
     {
       "name": "parent-recap",
