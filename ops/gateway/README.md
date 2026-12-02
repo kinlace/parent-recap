@@ -611,7 +611,7 @@ sudo admin keys                          # lists the keys: the new login works
 The three units read the login from that file; `admin` reads it there too. If `admin keys` is refused with HTTP 401, Bifrost kept the old login in its config store (`/var/lib/bifrost/config.db`): put the old value back and restart the three, so the services work again, then change the password in Bifrost's own settings first and in the file after. Then take the old password out of the logs, which the assistant's login can read. This drops every journal line and every `auth.log` line written before now, of every unit, so look first at what you need of them:
 
 ```sh
-sudo grep -c BIFROST_ADMIN_PASSWORD /var/log/auth.log    # and the rotated auth.log.* files
+sudo zgrep -c BIFROST_ADMIN_PASSWORD /var/log/auth.log*  # the rotated ones too, .gz or not
 sudo journalctl --rotate
 sudo journalctl --vacuum-time=1s
 sudo truncate -s 0 /var/log/auth.log
