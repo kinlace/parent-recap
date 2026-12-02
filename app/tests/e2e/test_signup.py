@@ -369,15 +369,15 @@ def test_a_recipient_picks_a_reviewed_or_a_best_effort_language_and_the_page_say
     html = text(request(signup.url, f"/join/{code}?lang={language}"))
 
     # The page stays in its three languages; a Recipient may read many more (#1094).
-    assert not any(f'href="?lang={code}"' in html for code in BEST_EFFORT)
+    assert not any(f'href="?lang={other}"' in html for other in BEST_EFFORT)
     assert said(language, "languages_hint") in html
     [first, *_] = re.findall(r'<select name="r0_language"[^>]*>(.*?)</select>', html, re.S)
     reviewed, best_effort = re.findall(r'<optgroup label="([^"]+)">(.*?)</optgroup>', first, re.S)
     assert reviewed[0] == said(language, "reviewed") and best_effort[0] == said(language, "best_effort")
     assert re.findall(r'<option value="(\w+)"', reviewed[1]) == ["fi", "en", "zh"]
     assert re.findall(r'<option value="(\w+)"', best_effort[1]) == list(BEST_EFFORT)
-    assert all(page.NAMES[code] in best_effort[1] for code in BEST_EFFORT)
-    # The Invite's best-effort language comes picked.
+    assert all(page.NAMES[other] in best_effort[1] for other in BEST_EFFORT)
+    # The Invite Link's best-effort language comes picked.
     assert '<option value="so" selected>' in html
 
 
