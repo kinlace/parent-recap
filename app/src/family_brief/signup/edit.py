@@ -31,7 +31,7 @@ import yaml
 
 from .. import send_key, setup_save, sources
 from ..config import Config
-from .invites import RECIPIENT_LANGUAGES as LANGUAGES  # the ones the sign-up offers
+from .invites import RECIPIENT_LANGUAGES
 
 # MyClub's code is in its folder (ADR 0051); `signup myclub` reaches it through its record.
 setup_myclub = sources.MYCLUB.code("setup")
@@ -103,7 +103,7 @@ def parse_recipient(given: str, default: str) -> dict[str, str] | None:
     address, sep, language = text.rpartition(":") if ":" in text else (text, "", "")
     language = language.strip().lower() if sep else default
     address = address.strip().lower()
-    if language not in LANGUAGES or not EMAIL.fullmatch(address):
+    if language not in RECIPIENT_LANGUAGES or not EMAIL.fullmatch(address):
         return None
     return {"address": address, "language": language}
 
@@ -116,7 +116,7 @@ def cmd_recipients(args: argparse.Namespace) -> int:
     print("The Household's Recipients now:")
     print("\n".join(_recipient_line(cfg, r) for r in cfg.email.to))
     print(f"Type the new list, one ADDRESS[:LANGUAGE] a line, LANGUAGE one of "
-          f"{', '.join(LANGUAGES)} (default {cfg.summary_language}), the parent first; an empty "
+          f"{', '.join(RECIPIENT_LANGUAGES)} (default {cfg.summary_language}), the parent first; an empty "
           "line ends it.")
     new: list[dict[str, str]] = []
     while True:
@@ -126,7 +126,7 @@ def cmd_recipients(args: argparse.Namespace) -> int:
         r = parse_recipient(line, cfg.summary_language)
         if r is None:
             print(f"❌ Not a Recipient: give it as ADDRESS or ADDRESS:LANGUAGE, with LANGUAGE one "
-                  f"of {', '.join(LANGUAGES)}. Nothing was changed.", file=sys.stderr)
+                  f"of {', '.join(RECIPIENT_LANGUAGES)}. Nothing was changed.", file=sys.stderr)
             return 1
         if any(r["address"] == other["address"] for other in new):
             print(f"❌ {r['address']} is given twice. Nothing was changed.", file=sys.stderr)

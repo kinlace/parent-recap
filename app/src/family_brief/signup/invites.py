@@ -2,7 +2,7 @@
 Hosted Households made from them, in an owner-only folder of the service's user.
 
 An Invite Link is a random code with what the maintainers prefill: the Recipients and their
-languages, any of RECIPIENT_LANGUAGES, and the page's language, one of LANGUAGES. It works until it expires, a set number of days after it was
+languages (RECIPIENT_LANGUAGES), and the page's language (LANGUAGES). It works until it expires, a set number of days after it was
 minted, or until a Household is created from it, which retires it: its file goes, and with it the
 Recipients' addresses. A link that fails, such as for a wrong Wilma password, stays good.
 
