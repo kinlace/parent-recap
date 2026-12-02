@@ -72,6 +72,10 @@ _Avoid_: inbox, import, drop folder, export (in user-facing text)
 The step on the Mac that every AI call of the evening Brief goes through: Third Parties' names, phone numbers, email addresses and links become placeholders, which the program turns back into the real values before the Brief goes out, and Held-back Messages are left out altogether (ADR 0013). It is on by default, and a parent can turn it off with `manage`.
 _Avoid_: anonymizer, redaction, masking (in user-facing text), 脱敏
 
+**Agent Connector** (zh AI 助手连接器, fi tekoälyavustajan liitin):
+The read-only way a parent's own AI agent asks Parent Recap about their Household's Sources and Briefs, as an MCP server on the family's computer (later also from the hosted server). It answers from the archive, refreshes only Sources without side effects (ADR 0055), and shows the Household's Kids by name and Third Parties as readable placeholders (ADR 0056). It never sends anything on the parent's behalf.
+_Avoid_: API, plugin (for this part), integration
+
 **Gateway Key** (zh 网关密钥, fi gateway-avain):
 The key with which the maintainers' gateway does things for a Household: writes its Briefs instead of the Household's own Claude or ChatGPT subscription (ADR 0014), and sends them from Parent Recap's own address (ADR 0028, ADR 0032). Every Household that sends through the gateway needs one; one whose AI is its own may send from its own Gmail instead and need none (ADR 0034). A key that writes the Brief comes from the maintainers with an invitation; a Household whose AI is its own gets a send-only one from the gateway on request, which sends only to the Recipients who confirmed their address by email (ADR 0033).
 _Avoid_: API key, virtual key, token
