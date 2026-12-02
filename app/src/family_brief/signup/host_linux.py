@@ -11,19 +11,21 @@ commands the service runs, with exactly their arguments, as the sudoers file gat
 Household's secrets; it can still rewrite its config, its Recipients among them, and send its
 first Brief.
 
-Bifrost's admin login comes from the service's environment and goes only into the admin API's
-Authorization header.
+Bifrost's admin login comes from the service's environment, or for `signup remove` from its stdin
+(#1091), and goes only into the admin API's Authorization header.
 """
 from __future__ import annotations
 
 import os
 import subprocess
 from pathlib import Path
+from typing import TextIO
 
 import requests
 
 from .host import USER, HostError
 
+ADMIN_LOGIN = ("BIFROST_ADMIN_USERNAME", "BIFROST_ADMIN_PASSWORD")
 HELPER = "/usr/local/lib/parent-recap-signup/household-user"
 ADMIN = "http://127.0.0.1:8080/api/governance/virtual-keys"
 HELPER_SECONDS = 120
@@ -51,11 +53,23 @@ class LinuxHost:
 
     @classmethod
     def from_env(cls) -> "LinuxHost":
-        missing = [v for v in ("BIFROST_ADMIN_USERNAME", "BIFROST_ADMIN_PASSWORD")
-                   if not os.environ.get(v)]
+        missing = [v for v in ADMIN_LOGIN if not os.environ.get(v)]
         if missing:
             raise HostError(f"{' and '.join(missing)} not set in the service's environment")
-        return cls(os.environ["BIFROST_ADMIN_USERNAME"], os.environ["BIFROST_ADMIN_PASSWORD"])
+        return cls(*(os.environ[v] for v in ADMIN_LOGIN))
+
+    @classmethod
+    def from_stdin(cls, stdin: TextIO) -> "LinuxHost":
+        """The login as `sudo admin remove` feeds it, NAME=value lines on stdin: not in the
+        environment, whose preserved variables sudo writes into the journal (#1091). A terminal
+        isn't read, so a run by hand says what is missing instead of waiting."""
+        given = {} if stdin.isatty() else dict(
+            line.rstrip("\r\n").partition("=")[::2] for line in stdin if "=" in line)
+        missing = [v for v in ADMIN_LOGIN if not given.get(v)]
+        if missing:
+            raise HostError(f"{' and '.join(missing)} not given on stdin, as `sudo admin remove` "
+                            f"gives it")
+        return cls(*(given[v] for v in ADMIN_LOGIN))
 
     # ---------------------------------------------------------------- users
 

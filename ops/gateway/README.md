@@ -441,6 +441,8 @@ sudo admin remove ph-0123abcd
 
 It prints each step as it goes: the evening jobs removed by the shared program run as the Household's user, its Gateway Key revoked on the admin API, its user deleted with its home (and so its config with its MyClub links, Wilma sign-in, key file, archive of Briefs, and the `state.json` and `last-run.json` that `admin households` reads), and its line taken off the store's `households.json`, which frees its evening slot and takes it off `admin households`' list. The shared program stays, for the other Households. Outside the backups below, nothing of the Household stays on the server but log lines that held nothing of the family: the journal's lines naming its label, and Bifrost's per-request token counts and cost. Its home, with everything in it, stays in the deploy snapshots taken before the removal, which only root can read, until they are pruned, up to 4 deploys later (see "Upgrade, check, switch back"); `rollback --restore` never brings it back. It also stays in the weekly boot volume backups (ADR 0037) for up to 4 weeks, until the last one taken before the removal expires 28 days after it was taken (see "Backups"). A label that is no Household's is refused and nothing is touched. If a step fails, such as the admin API not answering, it stops there and says so; the Household stays on the list, and running the command again does the rest. Jobs its program couldn't remove go with its user anyway, since deleting the user ends everything running as it.
 
+It runs `parent-recap signup remove` as the sign-up service's user with Bifrost's admin login on its stdin, never in its environment or on its command line: `sudo` writes the variables it keeps for a command into its log line, which the assistant's read-only login can read (#1091). Until #1091 it kept them in the environment, so the password of each `admin remove` before it is in the journal and in `/var/log/auth.log`: see "Rotate the admin password".
+
 **Sudo.** The service's user may run, as root, only `household-user add|remove ph-…`, which refuses any other name, and `admin signed-up ph-…`, which takes only a Household's label in `households.json` and mails what is above (#814); it can't read the SMTP credentials or the maintainers' address itself. As a member of `parent-recap-households`, the Households' group, it may run only its own commands, with exactly their arguments (`signup.sudoers`): the shared `parent-recap` with `signup household`, `run --first-brief`, `signup health` or `schedule uninstall`. A Household's user can't change that program, which root owns. So a bug in the sign-up service can't read a Household's Wilma password, MyClub links or Gateway Key; it could still rewrite a Household's config, its Recipients among them, through `signup household`, and so have a first Brief, made from the last three days' messages, sent to an address of its choosing. A password or key never goes on a command line.
 
 **What it logs.** One line a sign-up (`journalctl -u parent-recap-signup`): the Household's user and evening time, or why the sign-up wasn't taken. Never a request's address, which carries the code, or its body, which carries the Wilma password.
@@ -597,6 +599,25 @@ ssh -t ubuntu@<server> "sudo bash /tmp/set-provider-key.sh"
 ```
 
 Make a test call, then delete the old key in the Console.
+
+**Rotate the admin password.** Do it when the password may have been seen, such as after a version of `admin remove` before #1091, which put it in the system journal. Deploy a version with #1091 first, so no new log line holds the new one. Then, on the server, make a new password in the maintainers' password manager, and:
+
+```sh
+sudoedit /etc/bifrost/bifrost.env        # replace BIFROST_ADMIN_PASSWORD's value
+sudo systemctl restart bifrost brief-relay parent-recap-signup
+sudo admin keys                          # lists the keys: the new login works
+```
+
+The three units read the login from that file; `admin` reads it there too. If `admin keys` is refused with HTTP 401, Bifrost kept the old login in its config store (`/var/lib/bifrost/config.db`): put the old value back and restart the three, so the services work again, then change the password in Bifrost's own settings first and in the file after. Then take the old password out of the logs, which the assistant's login can read. This drops every journal line and every `auth.log` line written before now, of every unit, so look first at what you need of them:
+
+```sh
+sudo grep -c BIFROST_ADMIN_PASSWORD /var/log/auth.log    # and the rotated auth.log.* files
+sudo journalctl --rotate
+sudo journalctl --vacuum-time=1s
+sudo truncate -s 0 /var/log/auth.log
+sudo rm -f /var/log/auth.log.*
+sudo journalctl --grep BIFROST_ADMIN_PASSWORD             # prints no entries
+```
 
 **Change the model.** Edit the `aliases` entry in `config.json`, land it on `main`, and deploy it with `sudo admin deploy` (see "Upgrade, check, switch back").
 

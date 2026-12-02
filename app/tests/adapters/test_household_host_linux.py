@@ -180,6 +180,31 @@ def test_the_admin_login_comes_from_the_environment(monkeypatch):
         LinuxHost.from_env()
 
 
+def test_signup_remove_reads_the_admin_login_from_its_stdin(monkeypatch):
+    # `sudo admin remove` feeds it there, not in the environment that sudo logs (#1091).
+    import io
+    monkeypatch.delenv("BIFROST_ADMIN_USERNAME", raising=False)
+    monkeypatch.delenv("BIFROST_ADMIN_PASSWORD", raising=False)
+    host = LinuxHost.from_stdin(io.StringIO(
+        "BIFROST_ADMIN_USERNAME=admin\nBIFROST_ADMIN_PASSWORD=pa=ss\n"))
+    assert host._auth == ("admin", "pa=ss")
+
+
+def test_a_login_missing_from_stdin_says_so_and_from_a_terminal_none_is_read(monkeypatch):
+    import io
+
+    class Terminal(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    monkeypatch.delenv("BIFROST_ADMIN_USERNAME", raising=False)
+    monkeypatch.delenv("BIFROST_ADMIN_PASSWORD", raising=False)
+    with pytest.raises(HostError, match="BIFROST_ADMIN_PASSWORD not given on stdin"):
+        LinuxHost.from_stdin(io.StringIO("BIFROST_ADMIN_USERNAME=admin\n"))
+    with pytest.raises(HostError, match="not given on stdin"):
+        LinuxHost.from_stdin(Terminal("BIFROST_ADMIN_USERNAME=a\nBIFROST_ADMIN_PASSWORD=b\n"))
+
+
 # What the service runs as a Household, where it is on the server (#645, ADR 0035).
 RUNS = [[PROGRAM, "signup", "household"],
         [PROGRAM, "run", "--first-brief", "--lookback-hours", str(BRIEF_LOOKBACK_HOURS)],
