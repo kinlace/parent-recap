@@ -6,7 +6,7 @@
 
 **English** · [Suomi](README.fi.md) · [简体中文](README.zh-CN.md)
 
-One short email every evening about your kids' school and clubs: what to know, what to do, and by when.
+One short email every evening for parents in Finland and the Netherlands: Parent Recap sums up Wilma, school email, class WhatsApp groups, MyClub, eVaka, Eepos and Social Schools into what to know, what to do, and by when, for each child, in each parent's language.
 
 [![At nine, one short email: a Parent Recap Brief on a phone](docs/images/demo.jpg)](https://parentrecap.com/?lang=en#demo)
 
