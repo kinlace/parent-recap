@@ -332,6 +332,8 @@ def test_remove_runs_signup_remove_with_the_admin_login_on_its_stdin_only(server
     assert "ANTHROPIC_API_KEY" not in env and b"sk-ant-provider" not in server.fed[0]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="admin runs on the Linux gateway only: its "
+                    "exec replaces the process with sh, which Windows has neither of")
 def test_exec_feeds_the_given_bytes_to_the_program_s_stdin(tmp_path):
     # The real exec replaces the process, so it runs in a child of its own.
     import subprocess
