@@ -57,6 +57,16 @@ class LinuxHost:
             raise HostError(f"{' and '.join(missing)} not set in the service's environment")
         return cls(os.environ["BIFROST_ADMIN_USERNAME"], os.environ["BIFROST_ADMIN_PASSWORD"])
 
+    @classmethod
+    def from_lines(cls, text: str) -> "LinuxHost":
+        """The admin login as two lines, username then password, as `admin remove` writes it to
+        `signup remove`'s stdin: sudo logs the variables it passes on, so the login never goes
+        through the environment there (#1091)."""
+        lines = text.splitlines()
+        if len(lines) < 2 or not lines[0] or not lines[1]:
+            raise HostError("no admin login on stdin: two lines, its username and its password")
+        return cls(lines[0], lines[1])
+
     # ---------------------------------------------------------------- users
 
     def create_user(self, name: str) -> Path:

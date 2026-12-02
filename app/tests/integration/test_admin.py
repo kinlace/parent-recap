@@ -186,6 +186,7 @@ class Server:
         self.egress_tried: list[tuple[str, int]] = []
         self.bifrost = FakeBifrost([AI, SEND], logs=LOGS)
         self.ran: list[tuple[list[str], dict]] = []
+        self.stdin: list[str | None] = []
         self.root_user = True
         # What the nightly check reads: `signup status`'s exit and output, and systemd's units.
         self.status = (0, "")
@@ -226,8 +227,9 @@ class Server:
         (self.store / "households.json").write_text(json.dumps(listed))
 
     def admin(self, *args: str) -> int:
-        def exec_as(argv: list[str], env: dict) -> int:
+        def exec_as(argv: list[str], env: dict, stdin: str | None = None) -> int:
             self.ran.append((argv, env))
+            self.stdin.append(stdin)
             return 0
 
         def egress_answers(host: str, port: int) -> bool:
@@ -313,14 +315,17 @@ def test_households_runs_signup_status_as_the_service(server):
     assert "BIFROST_ADMIN_PASSWORD" not in env
 
 
-def test_remove_runs_signup_remove_with_the_admin_login_in_its_environment_only(server):
+def test_remove_gives_signup_remove_the_admin_login_on_stdin_never_to_sudo(server):
     assert server.admin("remove", "ph-0123abcd") == 0
     [(argv, env)] = server.ran
-    assert argv == ["sudo", "--preserve-env=BIFROST_ADMIN_USERNAME,BIFROST_ADMIN_PASSWORD",
-                    "-u", "parent-recap-signup", "-H", "--",
+    assert argv == ["sudo", "-u", "parent-recap-signup", "-H", "--",
                     "/usr/local/lib/parent-recap/bin/parent-recap", "signup", "remove",
                     "ph-0123abcd"]
-    assert env["BIFROST_ADMIN_USERNAME"] == "admin" and env["BIFROST_ADMIN_PASSWORD"] == "pa=ss"
+    assert server.stdin == ["admin\npa=ss\n"]
+    # sudo writes each variable it passes on into its journal line (#1091): the login is in
+    # neither the command line nor the environment.
+    assert "BIFROST_ADMIN_PASSWORD" not in env and "pa=ss" not in env.values()
+    assert not any("preserve-env" in a or "pa=ss" in a for a in argv)
     assert "ANTHROPIC_API_KEY" not in env and "sk-ant-provider" not in " ".join(argv)
 
 

@@ -189,7 +189,7 @@ class Usage(Exception):
 
 def main(argv: list[str], paths: Paths | None = None,
          is_root: Callable[[], bool] = lambda: os.geteuid() == 0,
-         exec_as: Callable[[list[str], dict], int] | None = None,
+         exec_as: Callable[..., int] | None = None,
          fetch: Callable[..., dict] | None = None, today: str | None = None,
          edge: Edge | None = None,
          run: Callable[[list[str], dict], tuple[int, str]] | None = None,
@@ -236,8 +236,10 @@ def main(argv: list[str], paths: Paths | None = None,
             if len(args) != 1:
                 raise Usage("remove ph-XXXXXXXX")
             login = _admin_login(paths)
-            return exec_as(_as_service(paths, [f"--preserve-env={','.join(ADMIN_LOGIN)}"],
-                                       "signup", "remove", args[0]), {**_clean_env(), **login})
+            # On stdin, never in the environment: sudo writes each variable it passes on, value
+            # and all, into its journal line, which the read-only logins can read (#1091).
+            return exec_as(_as_service(paths, [], "signup", "remove", args[0]), _clean_env(),
+                           stdin="".join(f"{login[name]}\n" for name in ADMIN_LOGIN))
         if task == "keys":
             if args not in ([], ["--addresses"]):
                 raise Usage("keys [--addresses]")
@@ -1914,9 +1916,16 @@ def _clean_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k not in ADMIN_LOGIN}
 
 
-def _exec(argv: list[str], env: dict) -> NoReturn:
+def _exec(argv: list[str], env: dict, stdin: str | None = None) -> NoReturn:
     # From /, as the old scripts did: the service's user can't read a maintainer's folder.
     os.chdir("/")
+    if stdin is not None:
+        # A pipe holds far more than a login, so it is written whole before the exec reads it.
+        read, write = os.pipe()
+        os.write(write, stdin.encode())
+        os.close(write)
+        os.dup2(read, 0)
+        os.close(read)
     os.execvpe(argv[0], argv, env)
 
 

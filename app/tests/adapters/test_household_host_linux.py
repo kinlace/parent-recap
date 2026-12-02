@@ -180,6 +180,17 @@ def test_the_admin_login_comes_from_the_environment(monkeypatch):
         LinuxHost.from_env()
 
 
+
+def test_the_admin_login_on_stdin_is_its_username_then_its_password():
+    host = LinuxHost.from_lines("admin\npa=ss\n")
+    assert host._auth == ("admin", "pa=ss")
+
+
+@pytest.mark.parametrize("text", ["", "admin\n", "\npa=ss\n"])
+def test_an_admin_login_on_stdin_without_both_lines_is_refused(text):
+    with pytest.raises(HostError, match="no admin login on stdin"):
+        LinuxHost.from_lines(text)
+
 # What the service runs as a Household, where it is on the server (#645, ADR 0035).
 RUNS = [[PROGRAM, "signup", "household"],
         [PROGRAM, "run", "--first-brief", "--lookback-hours", str(BRIEF_LOOKBACK_HOURS)],

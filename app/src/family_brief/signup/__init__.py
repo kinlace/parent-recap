@@ -63,7 +63,8 @@ def register(sub) -> None:
     health.set_defaults(func=cmd_health)
 
     remove = steps.add_parser("remove", help="Remove a Hosted Household: its jobs, its Gateway "
-                              "Key, its user and its home (sudo admin remove runs it)")
+                              "Key, its user and its home (sudo admin remove runs it, with "
+                              "Bifrost's admin login on stdin)")
     remove.add_argument("label", help="The Household's user, ph-XXXXXXXX")
     remove.set_defaults(func=cmd_remove)
 
@@ -110,8 +111,12 @@ def cmd_remove(args: argparse.Namespace) -> int:
     from .host import HostError
     from .host_linux import LinuxHost
     from .remove import remove
+    if sys.stdin.isatty():
+        print("❌ The admin login comes on stdin: run sudo admin remove, which gives it. Nothing "
+              "was removed.", file=sys.stderr)
+        return 1
     try:
-        host = LinuxHost.from_env()
+        host = LinuxHost.from_lines(sys.stdin.read())
     except HostError as e:
         print(f"❌ {e}. Nothing was removed.", file=sys.stderr)
         return 1

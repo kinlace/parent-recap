@@ -17,6 +17,7 @@ place the Wilma, Eepos and eVaka passwords, a MyClub link and the Gateway Key mu
 from __future__ import annotations
 
 import http.client
+import io
 import json
 import logging
 import re
@@ -1630,11 +1631,11 @@ def test_jobs_its_program_can_t_remove_still_go_with_its_user(signup, capsys, mo
     assert "Failed to connect to bus" in out and "deleting its user below stops them" in out
 
 
-def test_the_remove_command_needs_the_gateway_s_admin_login(harness, monkeypatch, tmp_path,
-                                                            capsys):
+@pytest.mark.parametrize("given", ["", "admin\n"])
+def test_the_remove_command_needs_the_gateway_s_admin_login_on_stdin(harness, monkeypatch,
+                                                                     tmp_path, capsys, given):
     monkeypatch.setenv("SIGNUP_STORE", str(tmp_path / "store"))
-    monkeypatch.delenv("BIFROST_ADMIN_USERNAME", raising=False)
-    monkeypatch.delenv("BIFROST_ADMIN_PASSWORD", raising=False)
+    monkeypatch.setattr("sys.stdin", io.StringIO(given))
 
     assert harness.cli("signup", "remove", "ph-0123abcd") == 1
-    assert "BIFROST_ADMIN_USERNAME and BIFROST_ADMIN_PASSWORD not set" in capsys.readouterr().err
+    assert "no admin login on stdin" in capsys.readouterr().err
