@@ -1,7 +1,7 @@
 {
   "name": "parent-recap",
   "displayName": "Parent Recap",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "description": "An evening email for parents in Finland and the Netherlands that sums up Wilma, school email, class WhatsApp groups, MyClub, eVaka, Eepos and Social Schools into what to know and what to do by when, for each child, in each parent's language. Runs on your own Mac or Windows 11 PC with your Claude or ChatGPT; writing events straight into Google Calendar is Mac only.",
   "author": { "name": "Kinlace" },
   "license": "MIT"
