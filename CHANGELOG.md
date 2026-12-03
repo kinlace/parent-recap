@@ -2,6 +2,23 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
+## 0.24.0 · 2026-12-03
+
+### Added
+
+- On the hosted sign-up page, each person who gets the Brief can now pick Arabic, Somali, Russian, Ukrainian, Estonian, Turkish, Persian, Kurdish (Sorani or Kurmanji), Vietnamese, Albanian, Swedish or Spanish as well as Finnish, English or Chinese, and the page says that only the last three are checked.
+- Families in the Netherlands see on the setup page how to add Social Schools and Konnect after setup.
+
+### Changed
+
+- An Invite Link now works for 30 days unless the maintainers give another number, so a family who gets to it a few weeks later can still sign up.
+- A parent without 2-Step Verification can turn it on from the setup page's Gmail step before Google's App Passwords page turns them away.
+- The plugin description and the README intros say in one sentence what Parent Recap does and which school systems it reads, and no longer say WhatsApp works only on a Mac.
+
+### Fixed
+
+- On a Mac, a parent who just installed Claude Code can sign in from the same Terminal window, because the setup page gives the full path to type (like `~/.local/bin/claude`) instead of a bare `claude` the shell can't find yet.
+
 ## 0.23.0 · 2026-11-27
 
 ### Added
