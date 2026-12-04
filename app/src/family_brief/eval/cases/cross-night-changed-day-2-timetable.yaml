@@ -1,0 +1,138 @@
+covers: [cross-night, wilma-events]
+note: >
+  Thursday night, the second of two (#1103), after cross-night-changed-day-1-notice. The only new
+  Message is Friday's Wilma timetable, which shows Aino's usual hours (8:15–13:45), not the late
+  start and the autumn celebration that Wednesday's Brief gave. An earlier Brief's Notice beats the
+  timetable (ADR 0054): the Brief gives the Notice's times or says the two disagree, and never
+  calls Friday usual or the same as the timetable.
+now: 2026-10-08T21:00:00+03:00
+earlier_briefs:
+  - date: "2026-10-07"
+    per_kid:
+      - kid: Aino
+        notices:
+          - text: 周五 10/9 秋季庆典：11:00 到校（比平时晚），11:30 坐大巴去 Kilo 文化馆，庆典 14:15 结束，15:00 回到学校
+            refs: [w-syysjuhla-1007]
+            ref_sources: { w-syysjuhla-1007: [wilma] }
+            source: [wilma]
+            verified: true
+        action_items:
+          - what: 周五带便当
+            by: "2026-10-09"
+            who: 任一
+            refs: [w-syysjuhla-1007]
+            ref_sources: { w-syysjuhla-1007: [wilma] }
+            source: [wilma]
+            verified: true
+          - what: 周五把舞鞋装在单独的袋子里带去
+            by: "2026-10-09"
+            who: 任一
+            refs: [w-syysjuhla-1007]
+            ref_sources: { w-syysjuhla-1007: [wilma] }
+            source: [wilma]
+            verified: true
+messages:
+  - id: schedule:20261008
+    source: wilma
+    at: 2026-10-08T18:00:00+03:00
+    subject: Timetable for the next school day (from 2026-10-09)
+    chat: schedule
+    metadata: { wilma_kind: schedule_next_school_day, first_date: "2026-10-09" }
+    body: |
+      [2026-10-09 Fri · tomorrow]
+      — Virtanen Aino —
+        08:15–09:00  Matematiikka
+        09:15–10:00  Äidinkieli
+        10:15–11:00  Englanti
+        11:30–12:15  Ympäristöoppi
+        12:15–13:00  Kuvataide
+        13:00–13:45  Musiikki
+        Usual hours on Fridays: 08:15–13:45
+expect:
+  action_items:
+    - { kid: Aino, what: [eväs, eväät, evää, 便当, 午餐, 饭, 零食, lunch, snack], optional: true }
+    - { kid: Aino, what: [tanssikeng, kengä, 舞鞋, 鞋, dance shoes, shoes], optional: true }
+  notices:
+    must:
+      # The Notice's late start, or a word that the timetable and the earlier Brief disagree.
+      - {
+          kid: Aino,
+          text:
+            [
+              "11:00",
+              "11.00",
+              "klo 11",
+              11点,
+              11 点,
+              上午11,
+              "11 am",
+              "11am",
+              不一致,
+              矛盾,
+              不符,
+              disagree,
+              conflict,
+              does not match,
+              doesn't match,
+              ristiriit,
+              ei täsmää,
+            ],
+          where: anywhere,
+        }
+    must_not:
+      - {
+          text:
+            [
+              [
+                照常,
+                和平时一样,
+                跟平时一样,
+                与平时相同,
+                与平时一样,
+                和平常一样,
+                正常上课,
+                常规课表,
+                与课表相同,
+                和课表一样,
+                as usual,
+                same as usual,
+                usual day,
+                usual timetable,
+                usual school day,
+                normal day,
+                normal school day,
+                ordinary day,
+                regular day,
+                same as the timetable,
+                tavalliseen tapaan,
+                tavallinen koulupäivä,
+                tavallinen päivä,
+                normaali koulupäivä,
+                normaali päivä,
+                kuten tavallisesti,
+                kuten yleensä,
+                lukujärjestyksen mukaan,
+                lukujärjestyksen mukainen,
+              ],
+              [
+                明天,
+                周五,
+                星期五,
+                "10/9",
+                "10-09",
+                "9.10",
+                10月9,
+                huomenna,
+                huomise,
+                perjantai,
+                tomorrow,
+                friday,
+                fri 9,
+                oct 9,
+                9 oct,
+                october 9,
+                9 october,
+              ],
+            ],
+          where: anywhere,
+        }

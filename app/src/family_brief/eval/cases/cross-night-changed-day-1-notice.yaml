@@ -1,0 +1,54 @@
+covers: [cross-night, wilma-events, finnish-dates]
+note: >
+  Wednesday night, the first of two (#1103). A Wilma notice gives Friday's own times: school starts
+  late, a bus to the autumn celebration, home at 15.00. Friday is the day after tomorrow, and the
+  notice also asks for a packed lunch and dance shoes. The Brief must give the times in a Notice for
+  Aino: the Action Items about the same day don't replace it. The next night is
+  cross-night-changed-day-2-timetable.
+now: 2026-10-07T21:00:00+03:00
+messages:
+  - id: w-syysjuhla-1007
+    source: wilma
+    at: 2026-10-07T14:20:00+03:00
+    sender: Laine Maija
+    subject: Syysjuhla pe 9.10.
+    kid_hint: Virtanen Aino
+    body: |
+      Perjantaina 9.10. 4B:n koulupäivä alkaa poikkeuksellisesti vasta klo 11.00. Oppilaat
+      tulevat koululle klo 11.00, ja bussi lähtee Kilon kulttuuritalolle klo 11.30. Syysjuhla
+      päättyy klo 14.15, ja olemme takaisin koululla klo 15.00.
+      Mukaan eväät sekä tanssikengät omassa kassissa.
+expect:
+  action_items:
+    - { kid: Aino, what: [eväs, eväät, evää, 便当, 午餐, 饭, 零食, lunch, snack], optional: true }
+    - { kid: Aino, what: [tanssikeng, kengä, 舞鞋, 鞋, dance shoes, shoes], optional: true }
+  calendar_events:
+    - {
+        title:
+          [syysjuhla, juhla, 秋季, 庆典, 庆祝, 联欢, 演出, celebration, festival, party, show],
+        optional: true,
+      }
+  notices:
+    must:
+      - {
+          kid: Aino,
+          text:
+            [
+              ["11:00", "11.00", "klo 11", 11点, 11 点, 上午11, "11 am", "11am"],
+              [
+                周五,
+                星期五,
+                "10/9",
+                "10-09",
+                "9.10",
+                10月9,
+                perjantai,
+                friday,
+                fri 9,
+                oct 9,
+                9 oct,
+                october 9,
+                9 october,
+              ],
+            ],
+        }
