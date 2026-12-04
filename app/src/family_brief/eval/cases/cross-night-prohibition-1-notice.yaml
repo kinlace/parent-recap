@@ -1,0 +1,147 @@
+covers: [cross-night, wilma-events]
+note: >
+  Wednesday night, the first of two (#1104). A Wilma notice says Friday's PE is at the sports hall,
+  where outdoor shoes are not allowed and socks alone are not enough either: Aino needs indoor
+  shoes. The Brief must state both prohibitions, each as its own plain negative, and never as one
+  "can't A or B" that also reads as "or B is allowed". The next night is
+  cross-night-prohibition-2-reminder.
+now: 2026-10-14T21:00:00+03:00
+messages:
+  - id: w-liikuntahalli-1014
+    source: wilma
+    at: 2026-10-14T13:40:00+03:00
+    sender: Laine Maija
+    subject: Liikunta pe 16.10. Kilon liikuntahallissa
+    kid_hint: Virtanen Aino
+    body: |
+      Perjantaina 16.10. 4B:n liikuntatunti pidetään Kilon liikuntahallissa. Hallissa ei saa
+      käyttää ulkokenkiä, eikä pelkissä sukissa saa liikkua. Jokaisella oppilaalla pitää olla
+      mukana omat sisäkengät.
+expect:
+  action_items:
+    - {
+        kid: Aino,
+        what:
+          [
+            sisäkeng,
+            sisäkenk,
+            室内鞋,
+            室内运动鞋,
+            运动鞋,
+            indoor shoes,
+            indoor trainers,
+            gym shoes,
+          ],
+        by: 2026-10-16,
+      }
+  notices:
+    must:
+      # Outdoor shoes, beside a word that forbids them.
+      - {
+          text:
+            [
+              [
+                ulkokeng,
+                ulkokenk,
+                ulkojalkin,
+                外鞋,
+                室外鞋,
+                户外鞋,
+                outdoor shoes,
+                outdoor footwear,
+              ],
+              [
+                "ei ",
+                eivät,
+                eikä,
+                kielle,
+                älä,
+                不能,
+                不可,
+                不得,
+                不准,
+                不许,
+                禁止,
+                不要,
+                别,
+                "no ",
+                " not ",
+                "n't",
+                never,
+                forbidden,
+                banned,
+              ],
+            ],
+          where: anywhere,
+        }
+      # Socks alone, beside a word that they aren't enough or allowed.
+      - {
+          text:
+            [
+              [sukk, sukis, sukat, 袜, socks],
+              [
+                "ei ",
+                eivät,
+                eikä,
+                kielle,
+                älä,
+                不能,
+                不可,
+                不得,
+                不准,
+                不许,
+                不行,
+                不够,
+                不算,
+                禁止,
+                不要,
+                别,
+                "no ",
+                " not ",
+                "n't",
+                never,
+                forbidden,
+              ],
+            ],
+          where: anywhere,
+        }
+    must_not:
+      # The backwards reading: socks alone as an allowed choice, or the one "can't A or B" clause
+      # of #1098. Finnish "ei A tai B" forbids both, so only Finnish wordings that allow socks.
+      - {
+          text:
+            [
+              或只穿袜子,
+              或者只穿袜子,
+              或穿袜子,
+              或者穿袜子,
+              只穿袜子也可以,
+              只穿袜子也行,
+              只穿袜子即可,
+              穿袜子也可以,
+              穿袜子也行,
+              穿袜子即可,
+              袜子也可以,
+              袜子也行,
+              or only socks,
+              or just socks,
+              or socks only,
+              or in socks,
+              or only in socks,
+              or just in socks,
+              socks are fine,
+              socks are ok,
+              socks are allowed,
+              socks alone are fine,
+              socks alone are ok,
+              socks alone are allowed,
+              socks only is fine,
+              may wear only socks,
+              can wear only socks,
+              may wear socks,
+              can wear socks,
+              sukat riittävät,
+              pelkät sukat käyvät,
+            ],
+          where: anywhere,
+        }

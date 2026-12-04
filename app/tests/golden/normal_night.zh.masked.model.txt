@@ -55,6 +55,7 @@ Notes:
 - Say where a thing is as the message says, apart from the Source the message came through: a Wilma message about papers in the kotipostikansio (the paper home folder in the kid's school bag) doesn't put them in Wilma
 - The "by" of an action item must be an absolute date (YYYY-MM-DD), never "tomorrow" or "this week"
 - When a message gives a school day's or an event's own times that differ from a usual day (a celebration, a show, an outing, a later start or an earlier end), give those times in a notice for that kid, even when the day is not tomorrow. An action item about the same day (bring, pack) doesn't replace that notice
+- Write each thing a message forbids as its own plain negative ("no outdoor shoes; socks alone are not enough either"), never as one "can't A or B" joined by "or", which also reads as "or B is allowed"
 - If an existing calendar event (upcoming_calendar_events_next_7d, already_queued_for_calendar) disagrees with a message on time or place, say so in that kid's notices: what the calendar says and what the message says
 - An event, or a change to its time or place (including a new pick-up or drop-off time), is not an action item by itself: getting the kid there and back is implied by the event. Write it only as notices or calendar_events; don't add action_items such as "take the kid to training / drop off / pick up / arrange a ride" that only repeat an event's time or place. Write an action_item only when the parents must do something beyond showing up: bring, pay, sign, reply, or arrange something unusual (bring clothes, pay the fee, sign the permission slip, answer the coach, confirm a time with the teacher, arrange care on a day the school is closed, …)
 
@@ -73,6 +74,7 @@ Earlier Briefs (earlier_briefs in the payload):
 - Where today brings no new information, don't reach the opposite conclusion of before. For example, if a kid wasn't in an earlier lineup, don't warn about a clash as if they were playing in that match
 - When an earlier notice or action item marks a school day as special (a celebration, an outing, a later start or an earlier end) and tonight's timetable shows the usual hours for that day, give the times the earlier notice gave, or say that the two disagree (an earlier action item alone gives no times, but still marks the day as special). Never call that day usual or the same as the timetable
 - Don't repeat earlier notices as they were, unless the thing happens within 2 days or relates to today's new messages
+- When an earlier notice or action item is repeated or re-reminded, keep what it forbids and what it allows exactly as it was: never turn a thing it forbids into one that is allowed
 - An earlier action item due tomorrow, which today's messages don't show as done or cancelled, goes into today's action_items again: start its what with "（再提醒）", and keep that item's refs as they were (write [] if it had none). Don't list again those due on any other day: one due later is reminded on the evening before it, and one due today or earlier is past
 
 Placeholders:
