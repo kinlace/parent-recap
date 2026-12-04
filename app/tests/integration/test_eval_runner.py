@@ -352,9 +352,9 @@ def test_bundled_cases_score_an_english_brief(model, tmp_path):
     assert data["runs"][0]["cases"]["kid-alias-chinese"]["clean"]
 
 
-def _reply_for_aino(notices: list[str], digest: str = "", action_items: list[str] = ()) -> dict:
+def _reply_for_aino(notices: list[str], digest: str = "", action_items: list[str] = (), by: str = "2026-10-09") -> dict:
     return {"per_kid": [{"kid": "Aino", "notices": [{"text": n, "refs": []} for n in notices],
-                         "action_items": [{"what": a, "by": "2026-10-09", "refs": []} for a in action_items]}],
+                         "action_items": [{"what": a, "by": by, "refs": []} for a in action_items]}],
             "calendar_events": [], "message_digest": digest}
 
 
@@ -372,6 +372,35 @@ def _reply_for_aino(notices: list[str], digest: str = "", action_items: list[str
 ])
 def test_the_changed_school_day_nights_want_the_times_and_never_a_usual_day(model, tmp_path, case, reply, clean):
     # #1103: night 1 gives the day's own times in a Notice, night 2 never calls the day usual.
+    model["replies"] = [reply]
+
+    runner.main(["--out", str(tmp_path / "r"), "--only", case, "--language", "en"])
+
+    data = json.loads(next((tmp_path / "r").glob("*-en.json")).read_text())
+    assert data["runs"][0]["cases"][case]["clean"] is clean
+
+
+def _shoes(action_item: str, notices: list[str] = ()) -> dict:
+    return _reply_for_aino(list(notices), action_items=[action_item], by="2026-10-16")
+
+
+@pytest.mark.parametrize("case, reply, clean", [
+    ("cross-night-prohibition-1-notice",
+     _shoes("Bring indoor shoes for Friday's PE", ["Friday's PE is at the sports hall: no outdoor shoes; "
+                                                   "socks alone are not enough either"]), True),
+    ("cross-night-prohibition-1-notice",
+     _shoes("Bring indoor shoes for Friday's PE", ["Friday's PE is at the sports hall: no outdoor shoes"]), False),
+    ("cross-night-prohibition-2-reminder",
+     _shoes("(Reminder) Bring indoor shoes for PE (no outdoor shoes; socks alone are not enough either)"), True),
+    ("cross-night-prohibition-2-reminder",
+     _shoes("(Reminder) Bring indoor shoes for PE (不能穿外鞋或只穿袜子)"), False),
+    ("cross-night-prohibition-2-reminder",
+     _shoes("(Reminder) Bring indoor shoes for PE: no outdoor shoes, not even in the hall; "
+            "socks are fine too"), False),
+])
+def test_the_prohibition_nights_want_both_rules_and_never_one_read_backwards(model, tmp_path, case, reply, clean):
+    # #1104: both nights state that outdoor shoes and socks alone are forbidden, and neither lets
+    # socks alone through, as the "can't A or B" of #1098 did.
     model["replies"] = [reply]
 
     runner.main(["--out", str(tmp_path / "r"), "--only", case, "--language", "en"])

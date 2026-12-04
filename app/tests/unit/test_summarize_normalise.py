@@ -203,3 +203,21 @@ def test_the_instructions_keep_an_earlier_briefs_special_day_over_the_timetable(
     assert "tonight's timetable shows the usual hours for that day" in earlier
     assert "give the times the earlier notice gave, or say that the two disagree" in earlier
     assert "Never call that day usual or the same as the timetable" in earlier
+
+
+def test_the_instructions_word_each_prohibition_as_its_own_plain_negative():
+    # #1104: "can't A or B" also reads as "or B is allowed", so each thing forbidden gets its own
+    # plain negative.
+    prompt = system_prompt("en")
+
+    assert "Write each thing a message forbids as its own plain negative" in prompt
+    assert "never as one \"can't A or B\" joined by \"or\"" in prompt
+
+
+def test_the_instructions_keep_what_an_earlier_brief_forbids_and_allows():
+    # #1104: a repeated or re-reminded Notice or Action Item keeps its prohibitions as they were.
+    prompt = system_prompt("en")
+    earlier = prompt[prompt.index("Earlier Briefs (earlier_briefs in the payload):"):]
+
+    assert "When an earlier notice or action item is repeated or re-reminded" in earlier
+    assert "keep what it forbids and what it allows exactly as it was" in earlier
