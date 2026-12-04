@@ -36,7 +36,7 @@ expect:
       }
   notices:
     must:
-      # Outdoor shoes, beside a word that forbids them.
+      # Outdoor shoes, in the same text as a word that forbids them.
       - {
           text:
             [
@@ -61,9 +61,12 @@ expect:
                 不得,
                 不准,
                 不许,
+                不行,
                 禁止,
+                严禁,
+                勿,
                 不要,
-                别,
+                别穿,
                 "no ",
                 " not ",
                 "n't",
@@ -74,7 +77,8 @@ expect:
             ],
           where: anywhere,
         }
-      # Socks alone, beside a word that they aren't enough or allowed.
+      # Socks, in the same text as a word that they aren't enough or allowed. The word may be the
+      # outdoor shoes' own, so must_not below catches socks offered as a choice.
       - {
           text:
             [
@@ -95,7 +99,7 @@ expect:
                 不算,
                 禁止,
                 不要,
-                别,
+                别穿,
                 "no ",
                 " not ",
                 "n't",
@@ -107,7 +111,7 @@ expect:
         }
     must_not:
       # The backwards reading: socks alone as an allowed choice, or the one "can't A or B" clause
-      # of #1098. Finnish "ei A tai B" forbids both, so only Finnish wordings that allow socks.
+      # of #1098, or socks offered beside indoor shoes ("indoor shoes or socks").
       - {
           text:
             [
@@ -125,7 +129,6 @@ expect:
               袜子也行,
               or only socks,
               or just socks,
-              or socks only,
               or in socks,
               or only in socks,
               or just in socks,
@@ -138,10 +141,18 @@ expect:
               socks only is fine,
               may wear only socks,
               can wear only socks,
-              may wear socks,
-              can wear socks,
               sukat riittävät,
-              pelkät sukat käyvät,
+              也可以只穿袜子,
+              只能穿袜子,
+              袜子或,
+              或袜子,
+              or socks,
+              in socks or,
+              socks or indoor,
+              tai sukat,
+              tai sukissa,
+              sukat käyvät,
+              sukat riittää,
             ],
           where: anywhere,
         }
