@@ -35,7 +35,7 @@ The section of Sunday's Brief that lists, day by day, the Action Items due and t
 _Avoid_: weekly digest, week view, 周报
 
 **Changed School Hours** (zh 上学时间变动, fi poikkeava koulupäivä):
-A line in the Brief when a Kid's next school day starts or ends at another time than usual on that weekday, with both: the day's hours and the usual ones. The program works out the usual hours from four weeks of Wilma's timetable and writes the line itself; when the model already gave them, perhaps from a message, which beats the timetable, the line is left out (ADR 0054).
+A line in the Brief when a Kid's next school day starts or ends at another time than usual on that weekday, with both: the day's hours and the usual ones. The program works out the usual hours from four weeks of Wilma's timetable and writes the line itself; when the model already gave them, perhaps from a message, which beats the timetable, the line is left out (ADR 0054). An earlier Brief's Notice about the day beats the timetable too.
 _Avoid_: schedule change, short day alert, 课表变化
 
 **Weekend Picks** (zh 周末活动推荐, fi viikonlopun vinkit):

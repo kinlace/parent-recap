@@ -54,32 +54,47 @@ expect:
     - { kid: Aino, what: [tanssikeng, kengä, 舞鞋, 鞋, dance shoes, shoes], optional: true }
   notices:
     must:
-      # The Notice's late start, or a word that the timetable and the earlier Brief disagree.
+      # The earlier Notice's late start, beside the celebration, a word that the day starts then,
+      # or a word that the timetable disagrees. No `kid`: a Digest line belongs to no Kid.
       - {
-          kid: Aino,
           text:
             [
-              "11:00",
-              "11.00",
-              "klo 11",
-              11点,
-              11 点,
-              上午11,
-              "11 am",
-              "11am",
-              不一致,
-              矛盾,
-              不符,
-              disagree,
-              conflict,
-              does not match,
-              doesn't match,
-              ristiriit,
-              ei täsmää,
+              ["11:00", "11.00", "klo 11", 11点, 11 点, 上午11, "11 am", "11am"],
+              [
+                syysjuhla,
+                juhla,
+                alka,
+                myöhem,
+                vasta,
+                saap,
+                ristiriit,
+                ei täsmää,
+                庆,
+                联欢,
+                演出,
+                开始,
+                到校,
+                晚,
+                不一致,
+                不同,
+                矛盾,
+                celebration,
+                festival,
+                start,
+                arriv,
+                late,
+                disagree,
+                differ,
+                conflict,
+                does not match,
+                doesn't match,
+              ],
             ],
           where: anywhere,
         }
     must_not:
+      # Only wordings that call the day usual outright, so that "not 8:15 as usual" or "the
+      # timetable shows the usual 8:15, but" (saying the two disagree) don't count.
       - {
           text:
             [
@@ -90,29 +105,14 @@ expect:
                 与平时相同,
                 与平时一样,
                 和平常一样,
-                正常上课,
-                常规课表,
                 与课表相同,
                 和课表一样,
-                as usual,
                 same as usual,
-                usual day,
-                usual timetable,
-                usual school day,
-                normal day,
-                normal school day,
-                ordinary day,
-                regular day,
+                same as the usual,
                 same as the timetable,
                 tavalliseen tapaan,
-                tavallinen koulupäivä,
-                tavallinen päivä,
-                normaali koulupäivä,
-                normaali päivä,
                 kuten tavallisesti,
                 kuten yleensä,
-                lukujärjestyksen mukaan,
-                lukujärjestyksen mukainen,
               ],
               [
                 明天,
