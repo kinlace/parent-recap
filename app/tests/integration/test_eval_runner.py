@@ -352,6 +352,34 @@ def test_bundled_cases_score_an_english_brief(model, tmp_path):
     assert data["runs"][0]["cases"]["kid-alias-chinese"]["clean"]
 
 
+def _aino(notice: str, digest: str) -> dict:
+    return {"per_kid": [{"kid": "Aino", "notices": [{"text": notice, "refs": []}], "action_items": []}],
+            "calendar_events": [], "message_digest": digest}
+
+
+@pytest.mark.parametrize("case, reply, clean", [
+    ("cross-night-changed-day-1-notice",
+     _aino("Friday's autumn celebration: school starts at 11:00, bus at 11:30, back at 15:00", ""), True),
+    ("cross-night-changed-day-1-notice", {
+        "per_kid": [{"kid": "Aino", "notices": [], "action_items": [
+            {"what": "Pack a lunch for Friday", "by": "2026-10-09", "refs": ["w-syysjuhla-1007"]}]}],
+        "calendar_events": [], "message_digest": ""}, False),
+    ("cross-night-changed-day-2-timetable",
+     _aino("Tomorrow's celebration: school starts at 11:00, although the timetable shows 8:15–13:45",
+           "**Aino**\n- Fri 9 Oct: celebration day, starts at 11:00"), True),
+    ("cross-night-changed-day-2-timetable",
+     _aino("Tomorrow, Friday: 8:15–13:45, same as the timetable", ""), False),
+])
+def test_the_changed_school_day_nights_want_the_times_and_never_a_usual_day(model, tmp_path, case, reply, clean):
+    # #1103: night 1 gives the day's own times in a Notice, night 2 never calls the day usual.
+    model["replies"] = [reply]
+
+    runner.main(["--out", str(tmp_path / "r"), "--only", case, "--language", "en"])
+
+    data = json.loads(next((tmp_path / "r").glob("*-en.json")).read_text())
+    assert data["runs"][0]["cases"][case]["clean"] is clean
+
+
 def test_every_reviewed_language_is_scored_and_each_compares_with_its_own_past(case_dir, model, tmp_path, capsys):
     out = tmp_path / "results"
     out.mkdir()

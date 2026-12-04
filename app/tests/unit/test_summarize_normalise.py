@@ -184,3 +184,22 @@ def test_the_instructions_re_remind_a_to_do_as_the_household_chose():
     assert "An earlier action item due tomorrow, which" in once
     assert "An earlier action item due tomorrow or later, which" in daily
     assert "An earlier action item due tomorrow, which" not in daily
+
+
+def test_the_instructions_give_a_changed_school_days_times_in_a_notice():
+    # #1103: a message's own times for a day (a celebration, a later start) go into a Notice even
+    # when the day is not tomorrow, and an Action Item about that day doesn't stand in for it.
+    prompt = system_prompt("en")
+
+    assert "give those times in a notice for that kid, even when the day is not tomorrow" in prompt
+    assert "An action item about the same day (bring, pack) doesn't replace that notice" in prompt
+
+
+def test_the_instructions_keep_an_earlier_briefs_special_day_over_the_timetable():
+    # #1103: an earlier Brief's Notice beats tonight's timetable showing the usual hours.
+    prompt = system_prompt("en")
+    earlier = prompt[prompt.index("Earlier Briefs (earlier_briefs in the payload):"):]
+
+    assert "tonight's timetable shows the usual hours for that day" in earlier
+    assert "give the times the earlier notice gave, or say that the two disagree" in earlier
+    assert "Never call that day usual or the same as the timetable" in earlier
