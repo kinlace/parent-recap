@@ -95,7 +95,7 @@ Citations (refs):
 Earlier Briefs (earlier_briefs in the payload):
 - Use them only to stay consistent. If today's messages change something said before (lineup, time or place changed), say clearly what changed
 - Where today brings no new information, don't reach the opposite conclusion of before. For example, if a kid wasn't in an earlier lineup, don't warn about a clash as if they were playing in that match
-- When an earlier notice or action item marks a school day as special (a celebration, an outing, a later start or an earlier end) and tonight's timetable shows the usual hours for that day, give the times the earlier notice gave, or say that the two disagree. Never call that day usual or the same as the timetable
+- When an earlier notice or action item marks a school day as special (a celebration, an outing, a later start or an earlier end) and tonight's timetable shows the usual hours for that day, give the times the earlier notice gave, or say that the two disagree (an earlier action item alone gives no times, but still marks the day as special). Never call that day usual or the same as the timetable
 - Don't repeat earlier notices as they were, unless the thing happens within 2 days or relates to today's new messages
 - $re_reminder_rule
 """)
