@@ -407,8 +407,11 @@ def test_both_prohibitions_score_clean_but_not_when_read_backwards():
             "Ota sisäkengät mukaan liikuntaan: ulkokengät eivät käy, eivätkä pelkät sukat riitä"), TZ)), name
         assert is_clean(score_case(expect, shoes("（再提醒）带室内鞋：不能穿外鞋；只穿袜子也不行"), TZ)), name
         assert is_clean(score_case(expect, shoes("带室内鞋：严禁穿外鞋；只穿袜子也不够"), TZ)), name
+        assert is_clean(score_case(expect, shoes("带室内鞋：不能穿外鞋，不可以只穿袜子"), TZ)), name
         for backwards in ("带室内鞋：不能穿外鞋或只穿袜子", "带室内鞋：不能穿外鞋，只穿袜子也可以",
                           "带室内鞋：不能穿外鞋，只能穿袜子或室内鞋",
+                          "带室内鞋：不能穿外鞋，可以只穿袜子", "带室内鞋：不能穿外鞋，只穿袜子就可以",
+                          "Bring indoor shoes: no outdoor shoes; socks alone are enough",
                           "Bring indoor shoes: no outdoor shoes; wear indoor shoes or socks",
                           "Ota sisäkengät: ei ulkokenkiä, sisäkengät tai sukat käyvät"):
             assert not is_clean(score_case(expect, shoes(backwards), TZ)), (name, backwards)
