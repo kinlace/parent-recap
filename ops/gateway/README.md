@@ -126,7 +126,7 @@ Tried on 2026-11-05: a backup was restored to a new boot volume, which reached A
 
 ## The sending domain
 
-Briefs sent from Parent Recap's own address (ADR 0028) leave as `brief@parentrecap.com` through OCI Email Delivery in the same tenancy and region as the VM (`eu-stockholm-1`), so there is no second cloud account or card. Nobody reads that address: `parentrecap.com`'s mail is not forwarded anywhere, and the Brief says replies go unread. Set up 2026-10-28 (#524) with the `oci` CLI; the same commands rebuild it.
+Briefs sent from Parent Recap's own address (ADR 0028) leave as `brief@parentrecap.com` through OCI Email Delivery in the same tenancy and region as the VM (`eu-stockholm-1`), so there is no second cloud account or card. Nobody reads that address: it has no forward, and the Brief says replies go unread. The public contact address is `hello@` (see "The contact address"). Set up 2026-10-28 (#524) with the `oci` CLI; the same commands rebuild it.
 
 **In OCI (Email Delivery, tenancy compartment).** An email domain `parentrecap.com` with a DKIM key (selector `prk2026`) and an email return path `rp.parentrecap.com`, so SPF and DKIM both align with the From address under DMARC; an approved sender `brief@parentrecap.com`. The sender identity is the IAM user `brief-sender` in group `email-senders`, whose only policy is `Allow group email-senders to use email-family in tenancy`: it can send mail and nothing else, and it has no console password. Its SMTP credentials are the only secret.
 
@@ -162,6 +162,14 @@ oci iam smtp-credential delete --user-id "$U" --smtp-credential-id <old id>
 **Rotate the DKIM key.** Create a second DKIM on the email domain with a new selector, add its CNAME at Porkbun, wait until it is `ACTIVE`, then delete the old DKIM and its record.
 
 **Check it.** `oci email domain get --email-domain-id <id>` shows `is-spf` and the active DKIM; `oci email suppression list --compartment-id <tenancy OCID>` shows addresses Email Delivery has stopped sending to (bounced or complained) and is where to look when a family says the Brief stopped coming.
+
+## The contact address
+
+`hello@parentrecap.com` is the address the site publishes (#1108). Set up 2026-12-04.
+
+**Receiving.** A Porkbun email forward sends it to both maintainers' Gmail. Forwards are per address (no catch-all); they are listed in Porkbun's Domain Management under the domain's EMAIL column, or by the API's `email/getForwards`, which needs a key with the `email` scope.
+
+**Replying as `hello@`.** Each maintainer adds it in Gmail under "Send mail as" with Resend's SMTP: `smtp.resend.com`, port 587 (TLS), user `resend`, and as password their own Resend API key with Sending access limited to `parentrecap.com`, so one can be revoked without the other. It is not OCI Email Delivery, because OCI's SMTP offers only `AUTH PLAIN` and Gmail's check fails against it. Resend's DNS records at Porkbun are a DKIM TXT at `resend._domainkey` and CNAMEs `rsend` and `send` to Resend's servers; they sit beside the OCI records above and change none of them. A test reply on 2026-12-04 passed SPF, DKIM and DMARC at Gmail.
 
 ## Sending the Brief
 
