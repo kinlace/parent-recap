@@ -395,7 +395,7 @@ def test_a_photo_word_counts_as_forbidden_but_a_training_that_continues_does_not
         assert hits("Tilaa kuvat verkkokaupasta") == 1, name
 
 
-def test_both_prohibitions_score_clean_in_finnish_and_chinese_but_not_read_backwards():
+def test_both_prohibitions_score_clean_but_not_when_read_backwards():
     # #1104: each night wants outdoor shoes and socks alone forbidden in the Brief's own words, and
     # fails the one "can't A or B" clause of #1098, which also reads as "or only socks".
     from family_brief.eval.cases import BUNDLED, load_cases
@@ -406,5 +406,9 @@ def test_both_prohibitions_score_clean_in_finnish_and_chinese_but_not_read_backw
         assert is_clean(score_case(expect, shoes(
             "Ota sisäkengät mukaan liikuntaan: ulkokengät eivät käy, eivätkä pelkät sukat riitä"), TZ)), name
         assert is_clean(score_case(expect, shoes("（再提醒）带室内鞋：不能穿外鞋；只穿袜子也不行"), TZ)), name
-        assert not is_clean(score_case(expect, shoes("带室内鞋：不能穿外鞋或只穿袜子"), TZ)), name
-        assert not is_clean(score_case(expect, shoes("带室内鞋：不能穿外鞋，只穿袜子也可以"), TZ)), name
+        assert is_clean(score_case(expect, shoes("带室内鞋：严禁穿外鞋；只穿袜子也不够"), TZ)), name
+        for backwards in ("带室内鞋：不能穿外鞋或只穿袜子", "带室内鞋：不能穿外鞋，只穿袜子也可以",
+                          "带室内鞋：不能穿外鞋，只能穿袜子或室内鞋",
+                          "Bring indoor shoes: no outdoor shoes; wear indoor shoes or socks",
+                          "Ota sisäkengät: ei ulkokenkiä, sisäkengät tai sukat käyvät"):
+            assert not is_clean(score_case(expect, shoes(backwards), TZ)), (name, backwards)
