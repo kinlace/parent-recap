@@ -111,7 +111,8 @@ expect:
         }
     must_not:
       # The backwards reading: socks alone as an allowed choice, or the one "can't A or B" clause
-      # of #1098, or socks offered beside indoor shoes ("indoor shoes or socks").
+      # of #1098, or socks offered beside indoor shoes ("indoor shoes or socks"). 可以只穿袜子 is
+      # listed with what comes before it, as bare it would also hit a correct 不可以只穿袜子.
       - {
           text:
             [
@@ -143,6 +144,30 @@ expect:
               can wear only socks,
               sukat riittävät,
               也可以只穿袜子,
+              " 可以只穿袜子",
+              "，可以只穿袜子",
+              ",可以只穿袜子",
+              "；可以只穿袜子",
+              ";可以只穿袜子",
+              "：可以只穿袜子",
+              ":可以只穿袜子",
+              "、可以只穿袜子",
+              "。可以只穿袜子",
+              "她可以只穿袜子",
+              "他可以只穿袜子",
+              "孩子可以只穿袜子",
+              "aino 可以只穿袜子",
+              aino可以只穿袜子,
+              穿袜子就可以,
+              穿袜子就行,
+              穿袜子就够,
+              袜子就够,
+              socks are enough,
+              socks alone are enough,
+              socks alone is enough,
+              socks only are enough,
+              socks will do,
+              socks alone will do,
               只能穿袜子,
               袜子或,
               或袜子,
