@@ -262,11 +262,24 @@ def _form_pattern(form: _Name) -> str:
 _WEAK = ("n", "lla", "llä", "lta", "ltä", "lle", "ssa", "ssä", "sta", "stä", "ksi")
 
 
+_TO_BACK, _TO_FRONT = str.maketrans("äöyÄÖY", "aouAOU"), str.maketrans("aouAOU", "äöyÄÖY")
+
+
+def _in_harmony(name: str, ending: str) -> str:
+    """`ending` with the vowels `name`'s last word takes (#1118): the model sees only a placeholder
+    and picks the vowel itself, so Maija's ⟦N1⟧:ltä is Maijalta and Mimi's ⟦N1⟧:lta is Mimiltä."""
+    last = (name.split() or [""])[-1].casefold()
+    if not re.search(f"[{_VOWELS}]", last):
+        return ending
+    return ending.translate(_TO_BACK if re.search("[aou]", last) else _TO_FRONT)
+
+
 def inflected(name: str, ending: str) -> str:
     """`name` with a Finnish case `ending` the masked text never had it with: joined after a vowel
     (Maijalle), with the stem a -nen name (Virtaselle) or a kk, pp or tt before the last vowel
     (Pekalle) takes, and after a colon after any other consonant (Daniel:lle), where the right form
     would need the name's own stem."""
+    ending = _in_harmony(name, ending)
     if not ending or ending in _CLITICS:
         return name + ending
     folded = name.casefold()
