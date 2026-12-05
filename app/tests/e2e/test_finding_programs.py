@@ -89,6 +89,7 @@ def test_on_windows_claude_from_its_own_installer_is_found_off_path_and_remember
     claude.parent.mkdir(parents=True)
     claude.write_bytes(b"")
     monkeypatch.setenv("PATH", str(harness.home / "Windows" / "System32"))
+    (harness.home / ".family").mkdir(exist_ok=True)  # set up: only then is it remembered (#1114)
 
     assert tools.find("claude") == str(claude)
     assert str(claude.parent) in os.environ["PATH"].split(os.pathsep)
