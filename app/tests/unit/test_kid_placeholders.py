@@ -34,6 +34,8 @@ def test_mask_puts_each_kids_names_as_their_placeholder(text, masked):
     ("Kid B:lle", "Pekalle"),                       # with the stem Pekka takes
     ("Kid A:kin", "Mimikin"),
     ("Kid A:lta", "Mimiltä"),                       # in the name's vowel harmony (#1118)
+    ("Kid B:ssä", "Pekassa"),
+    ("Kid B:kään", "Pekkakaan"),
     ("Kid C:n", "Elias:n"),                         # and keeps its colon after a consonant
     ("Kid E", "Kid E"),                             # no fifth Kid
     ("Kid Ab", "Kid Ab"),                           # not a placeholder

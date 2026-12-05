@@ -267,11 +267,13 @@ _TO_BACK, _TO_FRONT = str.maketrans("äöyÄÖY", "aouAOU"), str.maketrans("aouA
 
 def _in_harmony(name: str, ending: str) -> str:
     """`ending` with the vowels `name`'s last word takes (#1118): the model sees only a placeholder
-    and picks the vowel itself, so Maija's ⟦N1⟧:ltä is Maijalta and Mimi's ⟦N1⟧:lta is Mimiltä."""
+    and picks the vowel itself, so Maija's ⟦N1⟧:ltä is Maijalta and Mimi's ⟦N1⟧:lta is Mimiltä. The
+    last of a, o, u, ä, ö and y decides, as the last part of a compound does: Mäkiaholla, Ahomäkillä."""
     last = (name.split() or [""])[-1].casefold()
     if not re.search(f"[{_VOWELS}]", last):
         return ending
-    return ending.translate(_TO_BACK if re.search("[aou]", last) else _TO_FRONT)
+    vowel = next((c for c in reversed(last) if c in "aouäöy"), "")
+    return ending.translate(_TO_BACK if vowel and vowel in "aou" else _TO_FRONT)
 
 
 def inflected(name: str, ending: str) -> str:
