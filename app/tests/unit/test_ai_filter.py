@@ -6,6 +6,8 @@ from __future__ import annotations
 import copy
 import json
 
+import pytest
+
 from family_brief import ai_filter
 
 MESSAGES = [
@@ -202,3 +204,19 @@ def test_a_person_placeholder_written_another_way_gets_the_name_and_one_beyond_r
         "text": "Vastaa Annalle, Maijalle ja Annan äidille, ei henkilölle. Huone (N1) on auki.",
         "zh": "请回复Anna和henkilö"}
     assert placeholders.lost == 2  # ⟦N9⟧ and ⟦N7⟧, which the eval counts against the model
+
+
+@pytest.mark.parametrize("reply, restored", [
+    ("Kysy ⟦N1⟧:ltä", "Kysy Maijalta"),      # back vowels: the model's ä becomes a
+    ("⟦N1⟧:ssä", "Maijassa"),
+    ("⟦N1⟧:kään", "Maijakaan"),
+    ("⟦N2⟧:lta", "Mimiltä"),                 # only e and i: the model's a becomes ä
+    ("⟦N3⟧:ltä", "Virtaselta"),              # a -nen name with back vowels
+    ("⟦N4⟧:lta", "Mäkelältä"),
+])
+def test_a_case_ending_put_back_follows_the_names_vowel_harmony(reply, restored):
+    # The model sees only the placeholder, with no vowels to go by (#1118).
+    placeholders = people("Maija", "Mimi", "Virtanen", "Mäkelä")
+    masked_text(placeholders, "Maija, Mimi, Virtanen ja Mäkelä.")
+
+    assert ai_filter.restore({"text": reply}, placeholders, PERSON_WORDS) == {"text": restored}
