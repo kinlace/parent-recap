@@ -262,8 +262,9 @@ def _form_pattern(form: _Name) -> str:
 _WEAK = ("n", "lla", "llä", "lta", "ltä", "lle", "ssa", "ssä", "sta", "stä", "ksi")
 
 
-_TO_BACK = str.maketrans("äöy", "aou")
-_TO_FRONT = str.maketrans("aou", "äöy")
+_BACK, _FRONT = "aou", "äöy"
+_TO_BACK = str.maketrans(_FRONT, _BACK)
+_TO_FRONT = str.maketrans(_BACK, _FRONT)
 
 
 def _harmonised(name: str, ending: str) -> str:
@@ -271,11 +272,11 @@ def _harmonised(name: str, ending: str) -> str:
     last of its a, o, u, ä, ö and y is a back vowel, else front (Mimiltä, Mäkelältä). The model sees
     no vowels in a placeholder, so it may give either form (#1118). A name with no Latin letters
     (李明) keeps the ending as the model wrote it."""
-    last = name.split()[-1].casefold() if name.split() else ""
+    last = (name.split() or [""])[-1].casefold()
     if not re.search(f"[{_NAME_LETTERS}]", last):
         return ending
-    vowel = next((c for c in reversed(last) if c in "aouäöy"), "")
-    return ending.translate(_TO_BACK if vowel in ("a", "o", "u") else _TO_FRONT)
+    vowel = next((c for c in reversed(last) if c in _BACK + _FRONT), "")
+    return ending.translate(_TO_BACK if vowel and vowel in _BACK else _TO_FRONT)
 
 
 def inflected(name: str, ending: str) -> str:
@@ -458,9 +459,10 @@ class Placeholders:
     def _person_text(self, token: str, ending: str, before: str, after: str) -> str:
         """What a person's placeholder with this Finnish case `ending` stood for: the exact text,
         where the masked text had it so. Otherwise the name as the text wrote it without an ending,
-        or the shortest form of it listed, with the ending."""
+        or the shortest form of it listed, with the ending. The ending's vowels may be the other
+        harmony's (⟦N1⟧:lta for Niemeltä)."""
         seen = self._seen.get(token, [])
-        same = [s for s in seen if s.ending == ending]
+        same = [s for s in seen if s.ending in (ending, _harmonised(s.text, ending))]
         if same:
             return _likeliest(same, before, after)
         bare = [s for s in seen if not s.ending]

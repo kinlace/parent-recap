@@ -6,6 +6,8 @@ from __future__ import annotations
 import copy
 import json
 
+import pytest
+
 from family_brief import ai_filter
 
 MESSAGES = [
@@ -114,13 +116,27 @@ def test_an_ending_put_back_follows_the_names_vowel_harmony():
 
     assert ai_filter.restore(reply, placeholders, PERSON_WORDS) == {
         "text": "Maijalta ja Maijassa, Mimiltä ja Mimikään, Leolla ja Leosta, Daniel:lla."}
-    assert ai_filter.inflected("Virtanen", "ltä") == "Virtaselta"
-    assert ai_filter.inflected("Virtanen", "ä") == "Virtasta"
-    assert ai_filter.inflected("Mäkelä", "lta") == "Mäkelältä"
-    assert ai_filter.inflected("Mäkiaho", "llä") == "Mäkiaholla"   # the last part of a compound decides
-    assert ai_filter.inflected("Maija Mimi", "lta") == "Maija Mimiltä"   # and the last name of a full one
-    assert ai_filter.inflected("Mimi", "kin") == "Mimikin"
-    assert ai_filter.inflected("李明", "ltä") == "李明:ltä"   # no vowels to go by: as the model wrote it
+
+
+def test_a_case_the_text_had_comes_back_as_written_whichever_vowels_the_model_picks():
+    placeholders = people("Pekka Niemi", "Daniel")
+    masked_text(placeholders, "Kysy Niemeltä tai Danielilta.")
+
+    assert ai_filter.restore({"text": "⟦N1⟧:lta ja ⟦N2⟧:ltä"}, placeholders, PERSON_WORDS) == \
+        {"text": "Niemeltä ja Danielilta"}
+
+
+@pytest.mark.parametrize("name, ending, written", [
+    ("Virtanen", "ltä", "Virtaselta"),
+    ("Virtanen", "ä", "Virtasta"),
+    ("Mäkelä", "lta", "Mäkelältä"),
+    ("Mäkiaho", "llä", "Mäkiaholla"),           # the last part of a compound decides
+    ("Maija Mimi", "lta", "Maija Mimiltä"),     # and the last name of a full one
+    ("Mimi", "kin", "Mimikin"),
+    ("李明", "ltä", "李明:ltä"),                 # no vowels to go by: as the model wrote it
+])
+def test_inflected_gives_the_ending_in_the_names_vowel_harmony(name, ending, written):
+    assert ai_filter.inflected(name, ending) == written
 
 
 def test_names_inside_chinese_text_with_no_spaces_are_masked_and_come_back():

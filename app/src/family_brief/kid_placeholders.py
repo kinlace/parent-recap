@@ -92,7 +92,8 @@ class KidPlaceholders:
     def restore(self, text: str) -> str:
         """`text` with each Kid's placeholder as the name the Brief calls them by. A Finnish case
         ending joins a name that ends in a vowel (Kid A:lle as Mialle, Pekalle) and keeps its colon
-        after other consonants, where the right form would need the name's own stem."""
+        after other consonants, where the right form would need the name's own stem. The ending
+        follows the name's vowel harmony (Kid A:lta as Mimiltä)."""
         def one(m: re.Match) -> str:
             i = ord(m.group(1)) - ord("A")
             if i >= len(self.kids):
