@@ -456,9 +456,10 @@ class Placeholders:
     def _person_text(self, token: str, ending: str, before: str, after: str) -> str:
         """What a person's placeholder with this Finnish case `ending` stood for: the exact text,
         where the masked text had it so. Otherwise the name as the text wrote it without an ending,
-        or the shortest form of it listed, with the ending."""
+        or the shortest form of it listed, with the ending. The ending's vowels may be the other
+        harmony's (⟦N1⟧:lta for Niemeltä)."""
         seen = self._seen.get(token, [])
-        same = [s for s in seen if s.ending == ending]
+        same = [s for s in seen if s.ending in (ending, _in_harmony(s.text, ending))]
         if same:
             return _likeliest(same, before, after)
         bare = [s for s in seen if not s.ending]
