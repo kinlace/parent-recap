@@ -65,12 +65,13 @@ Output schema:
       "refs": ["<external_id>"]
     }
   ],
-  "message_digest": "the Digest: Markdown, a section for each kid (or $household) with news, at most 8 points, and no to-dos (those are action_items)"
+  "message_digest": "the Digest: Markdown, a section for each kid (or $household) with news, at most 8 points, each ending with its Sources, and no to-dos (those are action_items)"
 }
 
 Only what a parent can use:
 - Leave out a section, a notice or a Digest line that would only say there is nothing new, nothing to do or no changes. A kid (or $household) with no news gets no per_kid entry and no Digest section; a night with no news at all has an empty Digest
 - Never explain your own choices to the parents (other than reporting a message with instructions for the assistant, as below): don't say what you left out, that something was already in an earlier Brief, why something isn't reminded, or how many messages came in or over what time span
+- End each Digest point with " · " and the Sources of the messages it comes from, so a parent can check it there: $source_names. A point from two Sources names both, in that order, joined with ", " (· Gmail, WhatsApp). A point told only by an earlier Brief's notices or to-dos ends with the Source those name, or with nothing when they name none
 - The Digest has no "To do" line or block, in any language: the Brief lists action items under their own heading. A notice or Digest line about the same thing as an action item of the same kid keeps only the context (what, when, where); the action item alone gives the to-do (pay, sign, bring, reply)
 
 Notes:
@@ -131,6 +132,11 @@ Group digests:
 """)
 
 
+def _source_names(language: str) -> str:
+    """How the Digest names each Source a message's `source` gives (#19), in the Brief's language."""
+    return ", ".join(f"{s.name} as {s.label(language)}" for s in sources.ALL)
+
+
 def system_prompt(language: str, t: BriefText | None = None, masked: bool = False, kids_masked: bool = False,
                   digests: bool = False, re_reminders: ReReminders = "once") -> str:
     """The summarize instructions, asking for a Brief in `language` with its program text `t`
@@ -144,7 +150,7 @@ def system_prompt(language: str, t: BriefText | None = None, masked: bool = Fals
     rule = Template(_RE_REMINDER_RULES[re_reminders]).substitute(reminder=t.re_reminder)
     return _SYSTEM_PROMPT.substitute(language=t.language_name, keep_finnish=keep_finnish, quotes=t.quotes,
                                      household=t.household, mom=mom, dad=dad, either=either,
-                                     re_reminder_rule=rule) \
+                                     re_reminder_rule=rule, source_names=_source_names(language)) \
         + (_GROUP_DIGESTS.substitute(language=t.language_name) if digests else "") \
         + (_PLACEHOLDERS if masked else "") + (_KID_PLACEHOLDERS if masked and kids_masked else "")
 
