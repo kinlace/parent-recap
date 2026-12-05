@@ -90,7 +90,7 @@ Yes. Once Parent Recap is installed, type `parent-recap demo --to you@example.co
 
 ## Thanks
 
-Parent Recap reads Wilma through Antti Karjalainen's [wilma CLI](https://github.com/aikarjal/wilmai) (WilmAI), free and open source under MIT. Without it there would be no Wilma in the Brief.
+Parent Recap reads Wilma through Antti Karjalainen's [wilma CLI](https://github.com/aikarjal/wilmai) (WilmAI), a separate project, free and open source under MIT. Without it there would be no Wilma in the Brief.
 
 You can also find Parent Recap on [ClaudeMarketplace](https://www.claudemarketplace.net/), a directory of skills, MCP servers and plugins for Claude Code.
 
