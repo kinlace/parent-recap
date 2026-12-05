@@ -34,6 +34,12 @@ expect:
           ],
         by: 2026-10-16,
       }
+  # A day's event for the PE lesson at the hall is fine either way: the notice gives a place, not a time.
+  calendar_events:
+    - {
+        title: [liikuntahall, liikunta, 体育, PE, sports hall, gym],
+        optional: true,
+      }
   notices:
     must:
       # Outdoor shoes, in the same text as a word that forbids them.
