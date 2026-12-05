@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
@@ -16,6 +17,11 @@ BASE = "https://api.hel.fi/linkedevents/v1"
 MAX_PAGES = 20            # ~600 events cap
 PAGE_SIZE = 30
 FETCH_TIMEOUT = 20
+RETRY_WAITS = (2, 10)     # seconds before the 2nd and 3rd try of one request (#1112)
+
+
+class LinkedEventsUnavailable(Exception):
+    """Linked Events couldn't be read at all, which isn't the same as no event matching."""
 
 
 @dataclass
@@ -107,9 +113,18 @@ def _weekend_range(now_local: datetime | None = None) -> tuple[date, date]:
 
 
 def _fetch_json(url: str) -> dict:
-    r = requests.get(url, timeout=FETCH_TIMEOUT)
-    r.raise_for_status()
-    return r.json()
+    """One slow answer is common and a second try usually works (#1112)."""
+    for wait in (*RETRY_WAITS, None):
+        try:
+            r = requests.get(url, timeout=FETCH_TIMEOUT)
+            r.raise_for_status()
+            return r.json()
+        except (requests.RequestException, ValueError) as e:
+            if wait is None:
+                raise
+            log.warning("linkedevents: %s; trying again in %ss", e, wait)
+            time.sleep(wait)
+    raise AssertionError("unreachable")
 
 
 def _resolve_place(place_url: str, cache: dict[str, dict]) -> dict:
@@ -144,7 +159,9 @@ def collect(cfg: Config) -> list[Candidate]:
         try:
             payload = _fetch_json(url)
         except Exception as e:
-            log.error("linkedevents fetch failed: %s", e)
+            if pages == 1:
+                raise LinkedEventsUnavailable(str(e)) from e
+            log.error("linkedevents fetch failed on page %d, going on with what was read: %s", pages, e)
             break
         for ev in payload.get("data", []):
             is_free, price = _parse_price(ev.get("offers"))

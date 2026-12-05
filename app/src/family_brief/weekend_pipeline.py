@@ -13,6 +13,7 @@ from typing import Any
 import copy
 import hashlib
 import math
+import time
 from dataclasses import dataclass
 from datetime import timedelta
 from string import Template
@@ -528,6 +529,22 @@ def _archive(cfg: Config, weekend, candidates: list[Candidate],
     (d / f"{sat.isoformat()}.md").write_text(body, encoding="utf-8")
 
 
+LATER_TRIES_WAITS = (15 * 60, 45 * 60)  # seconds; Linked Events is usually back within the hour (#1112)
+
+
+def _collect_with_later_tries(cfg: Config) -> list[Candidate]:
+    """An outage isn't "nothing matched": try again later in the same run before giving up."""
+    for wait in (*LATER_TRIES_WAITS, None):
+        try:
+            return we.collect(cfg)
+        except we.LinkedEventsUnavailable as e:
+            if wait is None:
+                raise
+            log.warning("Linked Events couldn't be read (%s); trying again in %d minutes", e, wait // 60)
+            time.sleep(wait)
+    raise AssertionError("unreachable")
+
+
 def run(cfg: Config, dry_run: bool = False) -> int:
     if not cfg.weekend_events.enabled:
         log.info("weekend_events disabled in config; skipping")
@@ -544,7 +561,11 @@ def run(cfg: Config, dry_run: bool = False) -> int:
         feedback = []
 
     # 2. Fetch + rank
-    candidates = we.collect(cfg)
+    try:
+        candidates = _collect_with_later_tries(cfg)
+    except we.LinkedEventsUnavailable as e:
+        log.error("Linked Events (api.hel.fi) couldn't be read, so no Weekend Picks were sent: %s", e)
+        return 1
     if not candidates:
         log.info("no weekend candidates matched; nothing to send")
         return 0

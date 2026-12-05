@@ -310,3 +310,59 @@ def test_weekend_picks_translation_keeps_finnish_names(harness, monkeypatch):
     instructions = harness.model_calls[1].system_prompt
     assert "2. Keep Finnish event, venue and place names as written" in instructions
     assert "Brief" not in instructions
+
+
+# ── Linked Events answering slowly or not at all (#1112)
+
+class _Answer:
+    def __init__(self, payload: dict) -> None:
+        self._payload = payload
+
+    def raise_for_status(self) -> None:
+        pass
+
+    def json(self) -> dict:
+        return self._payload
+
+
+def linked_events(monkeypatch, *answers) -> list[float]:
+    """Linked Events gives these answers in turn (an exception is raised); returns the waits slept."""
+    from family_brief.collectors import weekend_events as we
+    queue, waits = list(answers), []
+
+    def get(url, timeout):
+        answer = queue.pop(0) if queue else answers[-1]
+        if isinstance(answer, Exception):
+            raise answer
+        return _Answer(answer)
+
+    monkeypatch.setattr(we.requests, "get", get)
+    monkeypatch.setattr(we.time, "sleep", waits.append)
+    monkeypatch.setattr(weekend_pipeline.time, "sleep", waits.append)
+    return waits
+
+
+def weekend_picks_on(harness) -> Config:
+    harness.config["weekend_events"] = {**harness.config.get("weekend_events", {}), "enabled": True}
+    harness.authorize_google_calendar()
+    harness.store_gateway_key()
+    return Config.model_validate(harness.config)
+
+
+def test_one_slow_answer_from_linked_events_is_tried_again(harness, monkeypatch):
+    import requests
+    from family_brief.collectors import weekend_events as we
+    waits = linked_events(monkeypatch, requests.Timeout("read timed out"), {"data": [], "meta": {"next": None}})
+
+    assert we.collect(weekend_picks_on(harness)) == []
+    assert waits == [we.RETRY_WAITS[0]]
+
+
+def test_when_linked_events_cant_be_read_no_weekend_picks_go_out_and_the_run_says_so(harness, monkeypatch, caplog):
+    import requests
+    waits = linked_events(monkeypatch, requests.Timeout("read timed out"))
+
+    assert weekend_pipeline.run(weekend_picks_on(harness)) == 1
+    assert harness.sent == []
+    assert "couldn't be read" in caplog.text and "nothing to send" not in caplog.text
+    assert [w for w in waits if w >= 60] == list(weekend_pipeline.LATER_TRIES_WAITS)  # tried again later
