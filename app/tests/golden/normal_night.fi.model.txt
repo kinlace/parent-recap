@@ -41,12 +41,13 @@ Output schema:
       "refs": ["<external_id>"]
     }
   ],
-  "message_digest": "the Digest: Markdown, a section for each kid (or Koko perhe) with news, at most 8 points, and no to-dos (those are action_items)"
+  "message_digest": "the Digest: Markdown, a section for each kid (or Koko perhe) with news, at most 8 points, each ending with its Sources, and no to-dos (those are action_items)"
 }
 
 Only what a parent can use:
 - Leave out a section, a notice or a Digest line that would only say there is nothing new, nothing to do or no changes. A kid (or Koko perhe) with no news gets no per_kid entry and no Digest section; a night with no news at all has an empty Digest
 - Never explain your own choices to the parents (other than reporting a message with instructions for the assistant, as below): don't say what you left out, that something was already in an earlier Brief, why something isn't reminded, or how many messages came in or over what time span
+- End each Digest point with " · " and the Sources of the messages it comes from, so a parent can check it there: gmail as Gmail, myclub as MyClub, wilma as Wilma, whatsapp as WhatsApp, eepos as Eepos, evaka as eVaka, socialschools as Social Schools, konnect as Konnect, local_files as Paikalliset tiedostot. A point from two Sources names both, in that order, joined with ", " (· Gmail, WhatsApp). A point told only by an earlier Brief's notices or to-dos ends with the Source those name, or with nothing when they name none
 - The Digest has no "To do" line or block, in any language: the Brief lists action items under their own heading. A notice or Digest line about the same thing as an action item of the same kid keeps only the context (what, when, where); the action item alone gives the to-do (pay, sign, bring, reply)
 
 Notes:
