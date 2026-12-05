@@ -262,11 +262,28 @@ def _form_pattern(form: _Name) -> str:
 _WEAK = ("n", "lla", "llä", "lta", "ltä", "lle", "ssa", "ssä", "sta", "stä", "ksi")
 
 
+_TO_BACK = str.maketrans("äöy", "aou")
+_TO_FRONT = str.maketrans("aou", "äöy")
+
+
+def _harmonised(name: str, ending: str) -> str:
+    """`ending` in the vowel harmony of `name`'s last word: back (Maijalta, Virtaselta) when the
+    last of its a, o, u, ä, ö and y is a back vowel, else front (Mimiltä, Mäkelältä). The model sees
+    no vowels in a placeholder, so it may give either form (#1118). A name with no Latin letters
+    (李明) keeps the ending as the model wrote it."""
+    last = name.split()[-1].casefold() if name.split() else ""
+    if not re.search(f"[{_NAME_LETTERS}]", last):
+        return ending
+    vowel = next((c for c in reversed(last) if c in "aouäöy"), "")
+    return ending.translate(_TO_BACK if vowel in ("a", "o", "u") else _TO_FRONT)
+
+
 def inflected(name: str, ending: str) -> str:
-    """`name` with a Finnish case `ending` the masked text never had it with: joined after a vowel
-    (Maijalle), with the stem a -nen name (Virtaselle) or a kk, pp or tt before the last vowel
-    (Pekalle) takes, and after a colon after any other consonant (Daniel:lle), where the right form
-    would need the name's own stem."""
+    """`name` with a Finnish case `ending` the masked text never had it with, in the name's vowel
+    harmony (Maijalta, Mimiltä): joined after a vowel (Maijalle), with the stem a -nen name
+    (Virtaselle) or a kk, pp or tt before the last vowel (Pekalle) takes, and after a colon after
+    any other consonant (Daniel:lle), where the right form would need the name's own stem."""
+    ending = _harmonised(name, ending)
     if not ending or ending in _CLITICS:
         return name + ending
     folded = name.casefold()

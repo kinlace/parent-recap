@@ -106,6 +106,23 @@ def test_a_form_the_text_never_had_is_made_from_the_name_as_the_text_wrote_it():
         {"text": "Ask Maija:she knows. Maija: 040"}
 
 
+def test_an_ending_put_back_follows_the_names_vowel_harmony():
+    # The model sees no vowels in a placeholder, so it may pick either form of an ending (#1118).
+    placeholders = people("Maija Virtanen", "Mimi Mäkelä", "Leo Mäkiaho", "Daniel")
+    masked_text(placeholders, "Maija, Mimi ja Leo tulevat.")
+    reply = {"text": "⟦N1⟧:ltä ja ⟦N1⟧:ssä, ⟦N2⟧:lta ja ⟦N2⟧:kaan, ⟦N3⟧:llä ja ⟦N3⟧:stä, ⟦N4⟧:llä."}
+
+    assert ai_filter.restore(reply, placeholders, PERSON_WORDS) == {
+        "text": "Maijalta ja Maijassa, Mimiltä ja Mimikään, Leolla ja Leosta, Daniel:lla."}
+    assert ai_filter.inflected("Virtanen", "ltä") == "Virtaselta"
+    assert ai_filter.inflected("Virtanen", "ä") == "Virtasta"
+    assert ai_filter.inflected("Mäkelä", "lta") == "Mäkelältä"
+    assert ai_filter.inflected("Mäkiaho", "llä") == "Mäkiaholla"   # the last part of a compound decides
+    assert ai_filter.inflected("Maija Mimi", "lta") == "Maija Mimiltä"   # and the last name of a full one
+    assert ai_filter.inflected("Mimi", "kin") == "Mimikin"
+    assert ai_filter.inflected("李明", "ltä") == "李明:ltä"   # no vowels to go by: as the model wrote it
+
+
 def test_names_inside_chinese_text_with_no_spaces_are_masked_and_come_back():
     # A Latin name, a WhatsApp name with the pupil's name before 妈妈, and a surname before 老师.
     placeholders = people("Maija Virtanen", "李明妈妈", "王老师")
