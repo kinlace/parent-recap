@@ -82,12 +82,12 @@ def config_file(harness) -> Path:
 
 
 def saved(harness) -> list[dict[str, str]]:
-    return (yaml.safe_load(config_file(harness).read_text()).get("calendar_links") or {}).get("links", [])
+    return (yaml.safe_load(config_file(harness).read_text(encoding="utf-8")).get("calendar_links") or {}).get("links", [])
 
 
 def keep(harness) -> None:
     """What the command saved stays in the config the harness writes before the next command."""
-    harness.config["calendar_links"] = yaml.safe_load(config_file(harness).read_text()).get("calendar_links")
+    harness.config["calendar_links"] = yaml.safe_load(config_file(harness).read_text(encoding="utf-8")).get("calendar_links")
 
 
 def result(capsys) -> tuple[dict[str, Any], str]:
@@ -122,7 +122,8 @@ def test_a_link_pasted_in_the_dialog_is_downloaded_and_saved_under_its_name(harn
     # The bracketed query goes to the download as it was saved, over https.
     assert server.downloads == [LINK.replace("webcal://", "https://")]
     assert saved(harness) == [{"name": "Football", "url": LINK, "kid": "Mia"}]
-    assert stat.S_IMODE(config_file(harness).stat().st_mode) == 0o600
+    if sys.platform != "win32":  # Windows has no owner-only mode
+        assert stat.S_IMODE(config_file(harness).stat().st_mode) == 0o600
     assert Config.load(config_file(harness)).calendar_links.links[0].kid == "Mia"
     assert_never_leaked(harness, printed, caplog)
 
@@ -151,11 +152,11 @@ def test_a_second_link_is_saved_beside_the_first_and_the_same_name_gets_the_new_
 def test_the_config_keeps_its_other_lines_and_comments(harness, server):
     path = config_file(harness)
     harness.cli("doctor", "--skip-llm")  # writes the config
-    path.write_text("# The family's config\n" + path.read_text())
+    path.write_text("# The family's config\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
     harness.config.clear()  # the harness would write it again: leave the file as it is
-    harness.config["kids"] = yaml.safe_load(path.read_text())["kids"]
+    harness.config["kids"] = yaml.safe_load(path.read_text(encoding="utf-8"))["kids"]
 
-    text_before = path.read_text()
+    text_before = path.read_text(encoding="utf-8")
     harness.dialog.typed = LINK
     import family_brief.__main__ as program
     from unittest import mock
@@ -163,7 +164,7 @@ def test_the_config_keeps_its_other_lines_and_comments(harness, server):
                                          "--name", "Football"]):
         assert program.main() == 0
 
-    after = path.read_text()
+    after = path.read_text(encoding="utf-8")
     assert after.startswith(text_before.rstrip("\n").splitlines()[0] + "\n")
     assert "# The family's config" in after and "calendar_links:" in after
 
@@ -335,8 +336,9 @@ def test_a_link_is_removed_by_its_name_and_the_blocklist_stays(harness, capsys):
     res, printed = result(capsys)
     assert res == {"result": "removed", "name": "football"}
     assert saved(harness) == [{"name": "Choir", "url": CHOIR}]
-    assert yaml.safe_load(config_file(harness).read_text())["calendar_links"]["blocklist"] == ["sponsor"]
-    assert stat.S_IMODE(config_file(harness).stat().st_mode) == 0o600
+    assert yaml.safe_load(config_file(harness).read_text(encoding="utf-8"))["calendar_links"]["blocklist"] == ["sponsor"]
+    if sys.platform != "win32":  # Windows has no owner-only mode
+        assert stat.S_IMODE(config_file(harness).stat().st_mode) == 0o600
     assert TOKEN not in printed
 
 
@@ -380,7 +382,7 @@ def test_turning_the_calendar_links_off_removes_the_links_and_keeps_the_blocklis
     out = save_answers(harness, {"sources": {"calendar_link": {"enabled": False}}}, monkeypatch, capsys)
 
     assert out["result"] == "saved"
-    assert yaml.safe_load(config_file(harness).read_text())["calendar_links"] == {"blocklist": ["sponsor"]}
+    assert yaml.safe_load(config_file(harness).read_text(encoding="utf-8"))["calendar_links"] == {"blocklist": ["sponsor"]}
 
 
 def test_a_link_is_never_an_answer(harness, monkeypatch, capsys):
@@ -399,7 +401,7 @@ PAGE_LINK, PAGE_TOKEN = LINK, TOKEN
 
 def at_the_calendar_link_step(harness) -> None:
     config_file(harness).parent.mkdir(parents=True, exist_ok=True)
-    config_file(harness).write_text(yaml.safe_dump(harness.config, allow_unicode=True))
+    config_file(harness).write_text(yaml.safe_dump(harness.config, allow_unicode=True), encoding="utf-8")
     save_progress(harness, {"phase": "connect", "source": "calendar_link", "sources": {
         "wilma": "done", "gmail": "done", "ai": "done", "whatsapp": "done", "myclub": "skipped"}})
     harness.source_fakes["whatsapp"].set_up()  # WhatsApp done: paired
@@ -439,7 +441,7 @@ def test_a_good_link_is_checked_saved_and_the_step_stays_until_continue(harness,
     assert out["progress"]["source"] == "calendar_link"
     printed = "".join(capsys.readouterr())
     for shown in [r.body.decode(), call(page.url, "api/state").body.decode(), printed, caplog.text,
-                  progress_file(harness).read_text(), *(a for c in harness.commands for a in c)]:
+                  progress_file(harness).read_text(encoding="utf-8"), *(a for c in harness.commands for a in c)]:
         assert PAGE_TOKEN not in shown
 
     r = call(page.url, "api/calendar-link/done", method="POST", body={})
@@ -545,7 +547,7 @@ def test_skipping_the_calendar_links_removes_them_and_moves_on(harness, page, se
 
     assert out["progress"]["sources"]["calendar_link"] == "skipped" and out["progress"]["source"] == "eepos"
     assert saved(harness) == []
-    assert yaml.safe_load(config_file(harness).read_text())["calendar_links"] == {"blocklist": ["sponsor"]}
+    assert yaml.safe_load(config_file(harness).read_text(encoding="utf-8"))["calendar_links"] == {"blocklist": ["sponsor"]}
     assert server.downloads == [] and statuses(page.url)["calendar_link"] == "skipped"
 
 

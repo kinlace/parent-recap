@@ -72,7 +72,7 @@ def test_a_feed_s_events_within_the_window_become_the_kid_s_calendar_events(harn
     ics = email.calendar().decode()
     assert "Practice" in ics and "Match" in ics and "Long over" not in ics and "Next month" not in ics
     assert "Ice hall" in ics
-    coverage = json.loads((harness.archive_dir / "2026-09-27.raw.json").read_text())["summary"]["_coverage"]
+    coverage = json.loads((harness.archive_dir / "2026-09-27.raw.json").read_text(encoding="utf-8"))["summary"]["_coverage"]
     assert coverage["calendar_link"] == {"count": 3, "error": None}
     assert "Calendar links 3 events" in email.text
 
@@ -154,7 +154,7 @@ def test_one_broken_link_leaves_the_other_s_events_and_never_shows_a_link(harnes
 
     assert queued(harness) == [("📅 Rehearsal", "Kid B")]
     assert "Calendar link Football fetch failed: team.example.nimenhuuto.com" in caplog.text
-    archived = (harness.archive_dir / "2026-09-27.raw.json").read_text()
+    archived = (harness.archive_dir / "2026-09-27.raw.json").read_text(encoding="utf-8")
     error = json.loads(archived)["summary"]["_coverage"]["calendar_link"]["error"]
     assert "Football" in error and "team.example.nimenhuuto.com" in error
     for text in (archived, caplog.text, harness.sent[0].text):

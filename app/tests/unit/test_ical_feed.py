@@ -5,6 +5,7 @@ owner-only."""
 from __future__ import annotations
 
 import stat
+import sys
 from urllib.parse import unquote
 from datetime import datetime, timedelta, timezone
 
@@ -84,44 +85,45 @@ def links(*names: str) -> list[dict[str, str]]:
 
 def test_links_are_written_into_a_config_that_keeps_its_comments_and_is_owner_only(tmp_path):
     config = tmp_path / "config.yaml"
-    config.write_text("# The family\nkids:\n  - name: Mia  # the eldest\ntimezone: Europe/Helsinki\n")
+    config.write_text("# The family\nkids:\n  - name: Mia  # the eldest\ntimezone: Europe/Helsinki\n", encoding="utf-8")
     config.chmod(0o644)
 
     collector.save_links(config, links("Football"))
 
-    text = config.read_text()
+    text = config.read_text(encoding="utf-8")
     assert text.startswith("# The family\nkids:\n  - name: Mia  # the eldest\ntimezone: Europe/Helsinki\n")
     assert yaml.safe_load(text)["calendar_links"] == {"links": links("Football")}
-    assert stat.S_IMODE(config.stat().st_mode) == 0o600
+    if sys.platform != "win32":  # Windows has no owner-only mode
+        assert stat.S_IMODE(config.stat().st_mode) == 0o600
 
 
 def test_links_replace_the_section_in_place_and_keep_its_blocklist_and_what_follows(tmp_path):
     config = tmp_path / "config.yaml"
     config.write_text("kids: []\ncalendar_links:\n  links:\n    - name: Old\n      url: https://old.example.fi/x\n"
-                      "  blocklist: [sponsor]\n\n# Mail next\ngmail:\n  username: a@example.com\n")
+                      "  blocklist: [sponsor]\n\n# Mail next\ngmail:\n  username: a@example.com\n", encoding="utf-8")
 
     collector.save_links(config, links("Football", "Choir"))
 
-    data = yaml.safe_load(config.read_text())
+    data = yaml.safe_load(config.read_text(encoding="utf-8"))
     assert data["calendar_links"] == {"links": links("Football", "Choir"), "blocklist": ["sponsor"]}
     assert data["gmail"] == {"username": "a@example.com"}
-    assert "# Mail next" in config.read_text()
+    assert "# Mail next" in config.read_text(encoding="utf-8")
 
 
 def test_the_last_link_removed_takes_the_section_out_unless_it_has_a_blocklist(tmp_path):
     config = tmp_path / "config.yaml"
-    config.write_text("kids: []\ncalendar_links:\n  links:\n    - name: Old\n      url: https://old.example.fi/x\n")
+    config.write_text("kids: []\ncalendar_links:\n  links:\n    - name: Old\n      url: https://old.example.fi/x\n", encoding="utf-8")
 
     collector.save_links(config, [])
 
-    assert yaml.safe_load(config.read_text()) == {"kids": []}
+    assert yaml.safe_load(config.read_text(encoding="utf-8")) == {"kids": []}
 
     config.write_text("kids: []\ncalendar_links:\n  links:\n    - name: Old\n      url: https://old.example.fi/x\n"
-                      "  blocklist: [sponsor]\n")
+                      "  blocklist: [sponsor]\n", encoding="utf-8")
 
     collector.save_links(config, [])
 
-    assert yaml.safe_load(config.read_text()) == {"kids": [], "calendar_links": {"blocklist": ["sponsor"]}}
+    assert yaml.safe_load(config.read_text(encoding="utf-8")) == {"kids": [], "calendar_links": {"blocklist": ["sponsor"]}}
 
 
 def test_at_most_ten_links_each_with_a_name_of_its_own_and_a_web_address():
