@@ -29,6 +29,11 @@ def check(cfg: Config, add: Add, config: str | None = None) -> None:
                 subject=link.name)
             continue
         n = text.count("BEGIN:VEVENT")
+        if n == 0:
+            # Some apps answer a wrong or expired link with HTTP 200 and an empty calendar.
+            add(WARN, "calendar_link", f"the link opens, but its calendar is empty, so the link may "
+                f"be wrong or expired ({fix})", subject=link.name)
+            continue
         if link.kid and link.kid.casefold() not in kids:
             add(WARN, "calendar_link", f"{n} events, but its Kid isn't one of the Kids in the "
                 "config, so its events have no Kid", subject=link.name)

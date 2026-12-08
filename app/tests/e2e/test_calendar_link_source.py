@@ -193,6 +193,17 @@ def test_doctor_counts_each_link_s_events(harness, capsys):
     assert "Calendar link (Choir)" in choir and "2 events" in choir
 
 
+def test_doctor_warns_of_a_link_that_opens_to_an_empty_calendar(harness, capsys):
+    save(harness, ("Football", FOOTBALL, "Mia"))
+    harness.sources["calendar_link"] = []
+
+    [line] = doctor_lines(harness, capsys)
+
+    assert "Calendar link (Football)" in line and "calendar is empty" in line
+    assert "wrong or expired" in line and "setup calendar-link --name Football" in line
+    assert "2 events" not in line and TOKEN not in line and "auth[" not in line
+
+
 def test_doctor_warns_of_a_link_whose_kid_is_not_in_the_config(harness, capsys):
     save(harness, ("Football", FOOTBALL, "Nobody"))
     harness.sources["calendar_link"] = [event("nh-1", "Practice")]
