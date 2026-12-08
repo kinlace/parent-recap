@@ -17,6 +17,7 @@ Every evening Parent Recap reads the places your kids' news comes from, has your
 - **Wilma**: school messages, announcements and the next school day's timetable, with its usual hours when that day starts or ends at another time
 - **WhatsApp**: the parent, team and hobby groups you pick, and for a group you choose, a few lines on what else it talked about
 - **MyClub**: the club's training and match calendar
+- **Calendar links**: the calendar of a team or club app, such as Nimenhuuto, laget.se, Holdsport, SpielerPlus, TeamSnap or Vklass, from the iCal link it gives you
 - **Gmail**: mail from the schools, teachers and clubs you pick
 
 The Brief is grouped by Kid, with Action Items and their due dates. New events come as a calendar attachment you add with one tap.

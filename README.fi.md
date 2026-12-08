@@ -17,6 +17,7 @@ Joka ilta Parent Recap lukee paikat, joista lastesi asiat tulevat, antaa oman Cl
 - **Wilma**: koulun viestit, tiedotteet ja seuraavan koulupäivän lukujärjestys ja tavalliset koulutunnit, kun päivä alkaa tai päättyy eri aikaan kuin yleensä
 - **WhatsApp**: valitsemasi vanhempien, joukkueiden ja harrastusten ryhmät, ja haluamistasi ryhmistä muutaman rivin yhteenveto muusta keskustelusta
 - **MyClub**: seuran harjoitusten ja otteluiden kalenteri
+- **Kalenterilinkit**: joukkueen tai seuran sovelluksen kalenteri, kuten Nimenhuuto, laget.se, Holdsport, SpielerPlus, TeamSnap tai Vklass, sovelluksen antamasta iCal-linkistä
 - **Gmail**: valitsemiesi koulujen, opettajien ja seurojen sähköpostit
 
 Kooste on ryhmitelty lapsittain, ja siinä ovat hoidettavat asiat määräaikoineen. Uudet tapahtumat tulevat kalenteriliitteenä, jonka lisäät kalenteriisi yhdellä napautuksella.
