@@ -14,6 +14,10 @@
 // A MESSAGE is {"chat": "...", "text": "..."}, with "media" (a content type such as
 // "imageMessage") instead of "text", or "content" for the whole message content, and optional
 // "id", "sender", "fromMe" and "time" (seconds).
+//
+// fetchLatestWaWebVersion answers with the scenario's "webVersions" in turn, one per ask, each a
+// version such as [2, 3000, 1] or {"error": "..."}, as Baileys answers when it can't tell; with
+// none left, the last again, and with none at all, an error. Each ask is recorded.
 
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -93,6 +97,16 @@ function recorded(target, prefix) {
   });
 }
 
+let asked = 0;
+export async function fetchLatestWaWebVersion() {
+  const answers = scenario.webVersions ?? [];
+  const answer = answers[Math.min(asked++, answers.length - 1)] ?? { error: "no version" };
+  record({ call: "fetchLatestWaWebVersion", at: Date.now() });
+  return Array.isArray(answer)
+    ? { version: answer, isLatest: true }
+    : { version: [2, 3000, 0], isLatest: false, error: { message: answer.error } };
+}
+
 export function makeWASocket(config) {
   const steps = scenario.sockets[opened++] ?? [];
   const { auth, logger } = config;
@@ -101,6 +115,7 @@ export function makeWASocket(config) {
     at: Date.now(),
     options: {
       browser: config.browser,
+      version: config.version ?? null,
       markOnlineOnConnect: config.markOnlineOnConnect,
       syncFullHistory: config.syncFullHistory,
       me: auth.creds.me ?? null,
