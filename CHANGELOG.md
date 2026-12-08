@@ -2,6 +2,12 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
+## Unreleased
+
+### Added
+
+- A parent can add the calendar link of a team or club app, such as Nimenhuuto, laget.se, Holdsport, SpielerPlus, TeamSnap or Vklass, on a new Calendar links step of the setup page or with Claude or Codex, and its upcoming events come in the Brief's calendar. Each link has a name and, if it is about one Kid, that Kid.
+
 ## 0.25.0 · 2026-12-08
 
 ### Added
