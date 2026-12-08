@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Literal
 
 import yaml
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from . import sources
 from .brief_text import Language
@@ -268,6 +268,10 @@ RETIRED_SECTIONS = frozenset({"feedback"})
 
 
 class Config(BaseModel):
+    # The config holds secret links (a calendar link, a Kid's MyClub link), and a validation error
+    # quotes its input unless the model it is raised for hides it: this is the root, so it counts.
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     timezone: str = "Europe/Helsinki"
     summary_language: Language = "en"   # the language of Recipients who haven't picked one
     city: str | None = None             # the Household's town, in Finnish, as in Wilma's list

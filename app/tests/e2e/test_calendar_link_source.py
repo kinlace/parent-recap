@@ -236,3 +236,32 @@ def test_uninstall_says_the_links_stay_valid_in_the_team_apps_only_when_there_ar
 
     assert "personal token" in note and TOKEN not in note
     assert sources.CALENDAR_LINK.account is False  # not an account of the family's
+
+
+# ── a config that doesn't validate never quotes a link
+
+def bad_sections() -> dict:
+    def link(name: str, url: str) -> dict:
+        return {"name": name, "url": url}
+    return {
+        "not-a-web-address": {"links": [link("Football", f"http://x.example/c?auth[signature]={TOKEN}")]},
+        "eleven": {"links": [link(f"Team {i}", f"https://t{i}.example/c?auth[signature]={TOKEN}")
+                             for i in range(11)]},
+        "same-name": {"links": [link("Football", f"https://a.example/c?auth[signature]={TOKEN}"),
+                                link("football", f"https://b.example/c?auth[signature]={TOKEN}")]},
+    }
+
+
+@pytest.mark.parametrize("section", list(bad_sections()))
+def test_a_calendar_links_section_that_does_not_validate_never_quotes_a_link(harness, capsys, section):
+    from family_brief.config import Config
+    harness.config["calendar_links"] = bad_sections()[section]
+
+    with pytest.raises(ValueError) as error:
+        Config.model_validate(harness.config)
+
+    assert TOKEN not in str(error.value) and "auth[" not in str(error.value)
+    harness.cli("doctor", "--skip-llm")
+    out = capsys.readouterr()
+    assert "couldn't read" in out.out
+    assert TOKEN not in out.out + out.err and "auth[" not in out.out + out.err
