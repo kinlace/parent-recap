@@ -340,6 +340,21 @@ def test_a_link_is_removed_by_its_name_and_the_blocklist_stays(harness, capsys):
     assert TOKEN not in printed
 
 
+def test_a_link_that_makes_the_config_invalid_can_still_be_listed_and_removed(harness, capsys):
+    harness.config["calendar_links"] = {"links": [
+        {"name": f"Team {i}", "url": f"https://t{i}.example.fi/ical/{TOKEN}"} for i in range(11)]}
+
+    assert harness.cli("setup", "calendar-link", "--list") == 0
+    res, printed = result(capsys)
+    assert len(res["links"]) == 11 and TOKEN not in printed
+
+    assert harness.cli("setup", "calendar-link", "--remove", "Team 10") == 0
+
+    assert result(capsys)[0]["result"] == "removed"
+    assert len(saved(harness)) == 10
+    Config.load(config_file(harness))  # valid again
+
+
 def test_removing_a_name_nothing_has_says_so(harness, capsys):
     two_links(harness)
 
