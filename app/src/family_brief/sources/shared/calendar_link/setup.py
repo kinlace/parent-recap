@@ -145,14 +145,10 @@ def run(args: argparse.Namespace) -> int:
     """`setup calendar-link`: lists or removes a link by name, or asks for one in a dialog, or a
     hidden Terminal prompt, and saves it with `save_link`."""
     path = Path(os.path.expanduser(os.path.expandvars(args.config or "~/.family/config.yaml")))
-    try:
-        kids = [k.name for k in Config.load(path).kids]
-    except FileNotFoundError:
-        return report("no-config", "The config isn't written yet. Write it with the Kids first, "
-                      "then run this again.")
-    except Exception:  # not its error: a config check quotes values, which can be links
-        return report("bad-config", f"The config at {path} can't be read. Run {program()} "
-                      "doctor, fix what it names, then run this again.")
+    if (args.list or args.remove is not None) and not path.exists():
+        return report("no-config", "The config isn't written yet, so no link is saved.")
+    # Listing and removing read the raw section, so a link that makes the config invalid can still
+    # be removed with the tool.
     if args.list:
         return report("read", links=named(path))
     if args.remove is not None:
@@ -161,6 +157,14 @@ def run(args: argparse.Namespace) -> int:
                                "calendar-link --list shows the names.",
                                "remove-failed": "The link couldn't be removed from the config."
                                }.get(result), **({"name": args.remove} if result == "removed" else {}))
+    try:
+        kids = [k.name for k in Config.load(path).kids]
+    except FileNotFoundError:
+        return report("no-config", "The config isn't written yet. Write it with the Kids first, "
+                      "then run this again.")
+    except Exception:  # not its error: a config check quotes values, which can be links
+        return report("bad-config", f"The config at {path} can't be read. Run {program()} "
+                      "doctor, fix what it names, then run this again.")
     if not (args.name or "").strip():
         return report("no-name", f"Run it again with --name and what the family calls the "
                       f"calendar, such as Football: {program()} setup calendar-link --name NAME "
