@@ -43,12 +43,11 @@ import pytest
 import requests
 
 import fake_node
-from family_brief import linked_device, own_node, sources as registry
+from family_brief import ical_feed, linked_device, own_node, sources as registry
 from family_brief.collectors import gmail, local_files
 from family_brief.collectors.base import CalendarEvent, Collected, Message
 from family_brief.sources.fi.eepos import collector as eepos
 from family_brief.sources.fi.evaka import collector as evaka
-from family_brief.sources.fi.myclub import collector as myclub
 from family_brief.sources.fi.myclub.config import myclub_links
 from family_brief.sources.nl.konnect import collector as konnect
 from family_brief.sources.nl.socialschools import collector as socialschools
@@ -234,7 +233,7 @@ class MyClub(SourceFake):
         self.gets: list[str] = []
         self.feeds: dict[str, list[str]] = {}  # a link: the external ids of its events
         self._other = requests.get
-        mp.setattr(myclub.requests, "get", self.get)
+        mp.setattr(ical_feed.requests, "get", self.get)
 
     def get(self, url: str, *a: Any, **k: Any) -> Any:
         # A webcal:// link is downloaded over https://.

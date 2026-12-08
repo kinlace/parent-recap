@@ -30,12 +30,11 @@ except ImportError:  # the browser fixture skips the tests and says why
 import fake_node
 from conftest import CLASS_GROUP, PIANO_GROUP, eepos_student, evaka_child
 from fake_sources import EEPOS_PASSWORD, EVAKA_PASSWORD
-from family_brief import (failure, gateway, linked_device, ops, setup_connect, setup_gmail,
+from family_brief import (failure, gateway, ical_feed, linked_device, ops, setup_connect, setup_gmail,
                           setup_wilma, update)
 from family_brief.config import Config
 from family_brief.llm import claude as claude_backend
 from family_brief.sources.fi.evaka import collector as evaka
-from family_brief.sources.fi.myclub import collector as myclub
 from fake_system import MACOS
 from setup_page import (CAN_LISTEN, PAGE_DIR, at_finish, at_the_check_step, config_file,
                         more_progress, progress_file, save_progress, to_do_again, wait_for)
@@ -124,7 +123,7 @@ def family(harness, wilma_cli, monkeypatch):  # noqa: F811
     install_program(harness)
     for var in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "TMUX"):
         monkeypatch.delenv(var, raising=False)
-    monkeypatch.setattr(myclub.requests, "get", Web().get)
+    monkeypatch.setattr(ical_feed.requests, "get", Web().get)
     school_mail(harness)
     school = harness.source_fakes["eepos"].school("emo")  # where Mia takes piano lessons
     school.accounts[PARENT] = EEPOS_PASSWORD
