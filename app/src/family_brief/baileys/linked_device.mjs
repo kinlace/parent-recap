@@ -49,6 +49,13 @@ const BROWSER = ["Parent Recap", "Chrome", "1.0"];
 // How long pair, groups and logout wait; follow doesn't stop.
 const SECONDS = { pair: 300, groups: 60, logout: 30, follow: null };
 const RECONNECT_MS = 2000;
+// WhatsApp turns away a client whose WhatsApp Web version is too old: every connection closes
+// with this status before a QR code, as with the version Baileys came with in December 2026
+// (#1122). So the program asks WhatsApp Web for its current version at start, and again after
+// such a close, and keeps the last one it got, or Baileys' own if none, when the ask fails.
+const OUTDATED = 405;
+const VERSION_SECONDS = 10;
+let webVersion; // the version sockets open with; undefined: Baileys' own
 const MOST_RECONNECT_MS = 5 * 60_000;
 // What the store keeps for a message without text, by its content type; others aren't kept.
 const PLACEHOLDERS = {
@@ -100,6 +107,22 @@ function baileysLogger() {
 
 // The tree's Baileys, imported by its package's own entry point: an import by name would look
 // next to this program, not in the tree.
+async function askWebVersion(baileys) {
+  if (typeof baileys.fetchLatestWaWebVersion !== "function") return;
+  try {
+    const got = await baileys.fetchLatestWaWebVersion({
+      signal: AbortSignal.timeout(VERSION_SECONDS * 1000) });
+    if (got?.error || !Array.isArray(got?.version)) {
+      log("warn", `WhatsApp Web's version unknown: ${got?.error?.message ?? "no version"}`);
+      return;
+    }
+    webVersion = got.version;
+    log("info", `WhatsApp Web ${webVersion.join(".")}`);
+  } catch (e) {
+    log("warn", `WhatsApp Web's version unknown: ${e?.message ?? e}`);
+  }
+}
+
 async function loadBaileys(tree) {
   const root = join(tree, "node_modules", "@whiskeysockets", "baileys");
   const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
@@ -240,6 +263,7 @@ function connect(baileys, auth, handlers, events = {}) {
   const makeSocket = baileys.makeWASocket ?? baileys.default;
   const socket = makeSocket({
     auth: auth.state,
+    ...(webVersion ? { version: webVersion } : {}),
     browser: BROWSER,
     markOnlineOnConnect: false,
     syncFullHistory: false,
@@ -425,6 +449,7 @@ async function follow(baileys, auth, { picked, store, status }) {
         return ended();
       }
       await disconnected();
+      if (code === OUTDATED) await askWebVersion(baileys);
       const pause = code === DisconnectReason.restartRequired
         ? 0 : Math.min(RECONNECT_MS * 2 ** drops++, MOST_RECONNECT_MS);
       log("info", `connecting again in ${pause / 1000} seconds`);
@@ -488,6 +513,7 @@ async function main() {
     log("warn", "no auth state: needs a new pairing");
     return finish(following ? EXIT.linkEnded : EXIT.needsPairing);
   }
+  await askWebVersion(baileys);
   if (following) return follow(baileys, auth, values);
 
   setTimeout(() => {
@@ -550,6 +576,7 @@ async function main() {
       // A scan ends with WhatsApp asking for a restart, which needs a new socket at once. The
       // phone lists the device from then on, so the pairing is kept even if that socket never
       // opens.
+      if (status === OUTDATED) await askWebVersion(baileys);
       const restart = status === DisconnectReason.restartRequired;
       if (restart && auth.state.creds.me) await keep();
       setTimeout(() => (current = connect(baileys, auth, handle)), restart ? 0 : RECONNECT_MS);

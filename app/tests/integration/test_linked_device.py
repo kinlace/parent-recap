@@ -34,7 +34,7 @@ LOGOUT = {"close": 401}
 # Calls that only read: opening the socket, listening, listing the groups and one group's
 # details, closing it.
 READS = {"makeWASocket", "ev.on", "groupFetchAllParticipating", "groupMetadata", "end",
-         "keys.get"}
+         "keys.get", "fetchLatestWaWebVersion"}
 
 
 class Run:
@@ -62,12 +62,14 @@ def device(tmp_path: Path):
     runs = iter(range(100))
 
     def run(mode: str, sockets: list[list[dict[str, Any]]], timeout: int = 20,
-            during: Callable[[subprocess.Popen], None] | None = None) -> Run:
+            during: Callable[[subprocess.Popen], None] | None = None,
+            web_versions: list[Any] | None = None) -> Run:
         """`during`, if given, is called with the program's process while it runs, as the fake's
         {"wait": NAME} steps wait for it to make their files with `go`."""
         n = next(runs)
         scenario, calls = tmp_path / f"scenario-{n}.json", tmp_path / f"calls-{n}.jsonl"
-        scenario.write_text(json.dumps({"sockets": sockets, "groups": GROUPS}), encoding="utf-8")
+        scenario.write_text(json.dumps({"sockets": sockets, "groups": GROUPS,
+                                        "webVersions": web_versions or []}), encoding="utf-8")
         calls.write_text("", encoding="utf-8")
         log = tmp_path / "logs" / f"linked-device-{n}.log"
         log.parent.mkdir(exist_ok=True)
@@ -204,6 +206,26 @@ def test_the_auth_state_is_only_the_users(device, tmp_path):
         assert stat.S_IMODE(f.stat().st_mode) == 0o600, f.name
     log = next((tmp_path / "logs").iterdir())
     assert stat.S_IMODE(log.stat().st_mode) == 0o600
+
+
+def test_pair_opens_with_whatsapp_webs_current_version(device, tmp_path):
+    run = device("pair", [[{"qr": "2@first"}, *PAIRED, {"open": True}]],
+                 web_versions=[[2, 3000, 1031]])
+
+    assert run.code == 0, run.stderr
+    assert run.options()[0]["version"] == [2, 3000, 1031]
+    assert "WhatsApp Web 2.3000.1031" in run.log
+
+
+def test_pair_asks_again_for_the_version_when_whatsapp_turns_the_old_one_away(device, tmp_path):
+    # #1122: an outdated version is closed with 405 before any QR code.
+    run = device("pair", [[{"close": 405}], [{"qr": "2@first"}, *PAIRED, {"open": True}]],
+                 web_versions=[{"error": "no answer"}, [2, 3000, 1031]])
+
+    assert run.code == 0, run.stderr
+    assert [o["version"] for o in run.options()] == [None, [2, 3000, 1031]]
+    assert run.printed[0] == {"qr": "2@first"}
+    assert "WhatsApp Web's version unknown: no answer" in run.log
 
 
 def test_pair_not_paired_in_time_exits_and_leaves_no_auth_state(device, tmp_path):
