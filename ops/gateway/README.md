@@ -427,6 +427,12 @@ cd / && sudo -u ph-0123abcd -H -- /usr/local/lib/parent-recap/bin/parent-recap s
 
 The first line sets the time in its config, written as the sign-up writes it. The second reinstalls its evening job at that time and prints it (`Brief: every day at 16:00`). `sudo admin households` then shows the new time. Its line in `households.json` keeps its old slot, which stays taken; that is harmless.
 
+**How long a Household's archive is kept.** After each evening run, the program deletes the Household's Briefs, messages and Weekend Picks of evenings more than 30 days ago, and the lines of its logs written before then (ADR 0057). To keep another number of days for one Household, set `archive.keep_days` in its config as above, here 60, as its user; its next evening run deletes by it. Say so in SECURITY.md's "The hosted version" when it changes for every Household.
+
+```sh
+cd / && sudo -u ph-0123abcd -H -- /usr/local/lib/parent-recap/current/app/.venv/bin/python -I -c 'import yaml; p = "/home/ph-0123abcd/.family/config.yaml"; d = yaml.safe_load(open(p, encoding="utf-8")); d.setdefault("archive", {}).update(keep_days=60); open(p, "w", encoding="utf-8").write(yaml.safe_dump(d, allow_unicode=True, sort_keys=False))'
+```
+
 **Find a Household.** Only its note, its Invite Link's with the name the family gave, says which family a label is. When a parent asks about their Brief, or a family on its own computer about its Gateway Key, find it from a Recipient address they give, or the holder's name:
 
 ```sh
