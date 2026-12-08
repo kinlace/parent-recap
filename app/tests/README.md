@@ -127,14 +127,14 @@ the import path, so a test may import a helper from a test in another layer.
 | --------------------------------- | --------------------------------------------------------------------------------------- |
 | `test_nightly_brief.py`           | The Brief a normal night makes, failures at the edges                                   |
 | `test_nightly_continuity.py`      | Nights in a row, quiet nights, catching up a missed evening within 10 hours             |
-| `test_run_report.py`             | The Run Report each run leaves (ADR 0048), however it ended, and doctor's line for it   |
-| `test_run_report_sent.py`        | The Run Report sent to the gateway after each run, with its key or an id; one not taken goes with the next run's; doctor's line (#923) |
+| `test_run_report.py`, `test_run_report_sent.py` | The Run Report each run leaves (ADR 0048), however it ended, and doctor's line for it; sent to the gateway after each run, with its key or an id, one not taken going with the next run's (#923) |
 | `test_problem_report.py`         | The Problem Report Parent Recap Check offers (#925): shown whole, only a yes sends, in the family's language, only the program's own log lines, with a key or an id, never from doctor run otherwise |
 | `test_setup_run_report.py`       | The setup page's switch for it (#927): on through the gateway, asked when own-Gmail sending is turned on, kept once set, none for a Hosted Household; its words, and manage's row |
 | `test_nightly_google_calendar.py` | Google Calendar mode                                                                    |
 | `test_nightly_languages.py`       | Recipients in their own languages                                                       |
 | `test_nightly_placeholders.py`, `test_nightly_held_back.py` | The AI filter end to end: placeholders and Held-back Messages (ADR 0013) |
 | `test_nightly_week_ahead.py`      | Sunday's Week Ahead: no model call, each thing once, only Sundays, translated (ADR 0053) |
+| `test_archive_kept.py`            | How long the archive is kept (ADR 0057): a Hosted Household's older than `archive.keep_days` deleted after the run, nothing on a family's own computer |
 | `test_nightly_new_source.py`      | A Source added only to the registry is read, counted, caught up                         |
 | `test_any_language.py`            | A Recipient in a language without reviewed program text (ADR 0004)                      |
 | `test_busy_model.py`              | How long each model call may wait for a busy model                                      |

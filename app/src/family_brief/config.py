@@ -212,6 +212,10 @@ class AIFilterConfig(BaseModel):
 
 class ArchiveConfig(BaseModel):
     dir: str = "~/ParentRecap"
+    # On a Hosted Household only, how many days its Briefs, raw messages, Weekend Picks and log
+    # lines are kept: older ones are deleted after each evening run (ADR 0057). A family's own
+    # computer keeps its archive whatever this says.
+    keep_days: int = Field(default=30, ge=1)
 
     def resolved_dir(self) -> Path:
         return Path(_expand(self.dir))
