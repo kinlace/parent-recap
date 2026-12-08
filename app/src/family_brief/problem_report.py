@@ -47,7 +47,7 @@ CUT = "\n…"  # ends doctor's output when it had to be cut
 TOO_MANY = 429  # the gateway's answer to a key or caller past the day's count
 
 # A line the program itself wrote, with its time first: the evening run's logging
-# (`21:00:01 INFO family_brief.run | …`, the setup preview's with its date before), or the
+# (`2026-11-15 21:00:01 INFO family_brief.run | …`, before 0.26 without the date), or the
 # update's log (`2026-11-15T23:54:44+02:00 install: …`). Anything else is left out.
 OWN_LINE = re.compile(
     r"(\d{4}-\d\d-\d\d )?\d\d:\d\d:\d\d (DEBUG|INFO|WARNING|ERROR|CRITICAL) family_brief[\w.]* \| "
