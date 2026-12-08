@@ -2,6 +2,24 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
+## 0.25.0 · 2026-12-08
+
+### Added
+
+- Every line of the Digest now ends with where it came from, as to-dos already do, for example "Maths test next Monday · Wilma", so a parent who wants to check a point knows where to look.
+
+### Changed
+
+- When a school message changes a day's hours, such as a later start for a celebration, the Brief gives those times in a Notice even days ahead, and on the evening before it no longer calls that day usual because the timetable shows the normal lessons.
+- When a notice forbids two things (say outdoor shoes, and socks alone), the Brief says each one plainly as not allowed, on the first night and when the to-do is reminded again, so it can't be read as allowing one of them.
+- The README's credit for the wilma CLI says it is a separate project, as its maintainer asked.
+
+### Fixed
+
+- A Finnish Brief no longer writes a teacher's or a Kid's name with the wrong vowel in its ending, such as "Kysy Maijaltä" instead of "Kysy Maijalta".
+- One slow answer from the City of Helsinki's event service no longer means no Weekend Picks that week: the Friday run tries again, and later that afternoon if the service is down, and the log says plainly when it still can't read it.
+- Trying the demo Brief before setup no longer leaves a ~/.family folder behind.
+
 ## 0.24.1 · 2026-12-08
 
 ### Fixed
