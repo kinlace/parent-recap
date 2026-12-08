@@ -159,7 +159,7 @@ def test_a_hosted_household_reads_evaka_and_isn_t_told_the_hosted_version_doesn_
 
     assert harness.run() == 0
 
-    assert coverage(harness).endswith("eVaka 2 events\nWhatsApp isn't read in the hosted version.")
+    assert coverage(harness).endswith("eVaka 2 events\nWhatsApp and Calendar links aren't read in the hosted version.")
 
 
 BULLETIN = "Hei Kotiloisten perheet! Perjantaina 2.10. on pehmolelupäivä. Oman pehmolelun saa tuoda mukaan."

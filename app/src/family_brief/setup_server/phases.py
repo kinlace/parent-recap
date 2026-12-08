@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from .ai import AISignIn
 from .chat import Chat
+from .calendar_link import CalendarLinks
 from .check import Check
 from .connect import Connect
 from .first_brief import FirstBrief
@@ -18,5 +19,5 @@ from .welcome import Welcome
 from .whatsapp import WhatsApp
 from .wilma import Wilma
 
-PHASES = (Welcome, Connect, Wilma, Gmail, AISignIn, WhatsApp, MyClub, Eepos, Evaka, Check, Health,
+PHASES = (Welcome, Connect, Wilma, Gmail, AISignIn, WhatsApp, MyClub, CalendarLinks, Eepos, Evaka, Check, Health,
           FirstBrief, Finish, RunReport, Updates, Chat)

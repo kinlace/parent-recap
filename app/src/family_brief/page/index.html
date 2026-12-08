@@ -393,6 +393,44 @@
         </div>
       </div>
     </div>
+    <div id="source-calendar_link" class="source" hidden>
+      <h2 data-text="source.calendar_link"></h2>
+      <p data-text="calendar_link.explain"></p>
+      <details class="more">
+        <summary data-text="calendar_link.where"></summary>
+        <p data-text="calendar_link.where.how"></p>
+      </details>
+      <div id="calendar-link-saved" hidden>
+        <p data-text="calendar_link.saved-list"></p>
+        <ul id="calendar-link-list" class="signins"></ul>
+      </div>
+      <div id="calendar-link-list-slot" class="slot"></div>
+      <form id="calendar-link-form" class="details">
+        <div class="field">
+          <label for="calendar-link-name" data-text="calendar_link.name"></label>
+          <input type="text" id="calendar-link-name" autocomplete="off" maxlength="60" required>
+        </div>
+        <div class="field">
+          <label for="calendar-link-kid" data-text="calendar_link.kid"></label>
+          <select id="calendar-link-kid"></select>
+        </div>
+        <div class="field">
+          <label for="calendar-link-url" data-text="calendar_link.link"></label>
+          <input type="password" id="calendar-link-url" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+        </div>
+        <div class="slot" data-default></div>
+        <div class="actions">
+          <button type="submit" id="calendar-link-save" data-text="calendar_link.save"></button>
+          <button type="button" class="link" data-skip hidden></button>
+        </div>
+      </form>
+      <div id="calendar-link-more" class="details" hidden>
+        <p class="hint" data-text="calendar_link.more"></p>
+        <div class="actions">
+          <button type="button" id="calendar-link-continue" data-text="continue"></button>
+        </div>
+      </div>
+    </div>
     <div id="source-eepos" class="source" hidden>
       <h2 data-text="source.eepos"></h2>
       <p data-text="eepos.explain"></p>

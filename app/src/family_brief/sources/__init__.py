@@ -21,6 +21,7 @@ from .nl.konnect.record import KONNECT
 from .nl.socialschools.record import SOCIALSCHOOLS
 from .record import (EVERY_SYSTEM, HOSTED_SYSTEM, NEEDS_PAIRING, Add, Source, Unread, Window,
                      _collector, _in, _same_everywhere)
+from .shared.calendar_link.record import CALENDAR_LINK
 
 if TYPE_CHECKING:
     from ..config import Config
@@ -69,7 +70,7 @@ LOCAL_FILES = Source("local_files", {"en": "Local Files", "fi": "Paikalliset tie
                      check=_in("ops", "check_local_files"), notes=_in("uninstall", "local_files_notes"),
                      account=False, group=lambda m: m.chat_name)
 
-ALL: tuple[Source, ...] = (GMAIL, MYCLUB, WILMA, WHATSAPP, EEPOS, EVAKA, SOCIALSCHOOLS, KONNECT, LOCAL_FILES)
+ALL: tuple[Source, ...] = (GMAIL, MYCLUB, CALENDAR_LINK, WILMA, WHATSAPP, EEPOS, EVAKA, SOCIALSCHOOLS, KONNECT, LOCAL_FILES)
 
 
 def named(name: str) -> Source | None:

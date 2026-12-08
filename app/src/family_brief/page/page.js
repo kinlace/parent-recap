@@ -5,7 +5,7 @@ const PHASES = ["welcome", "connect", "working", "check", "first-brief", "finish
 const page = {
   text: null, language: "en", chosen: null, languages: [], system: "macos", ais: [], installs: [],
   about: null,
-  progress: null, welcome: null, connect: null, gmail: null, myclub: null, wilma: null,
+  progress: null, welcome: null, connect: null, gmail: null, myclub: null, calendar_links: null, wilma: null,
   eepos: null, evaka: null,
   sending: null, runReport: null, updates: null,
   check: null, brief: null, welcomeShown: false, connectShown: false, workingShown: false,
@@ -508,6 +508,12 @@ const STEPS = {
     working: () => ["working.myclub", null],
     label: "MyClub",
   },
+  calendar_link: {
+    setUp: setUpCalendarLinks, first: refreshCalendarLinks, again: renderCalendarLinks,
+    leave: () => { document.getElementById("calendar-link-url").value = ""; },
+    working: () => ["working.calendar_link", null],
+    label: "Calendar links",
+  },
   eepos: {
     setUp: () => setUpSignins("eepos"), first: () => renderSignins("eepos"),
     again: () => renderSignins("eepos"), leave: () => leaveSignins("eepos"),
@@ -949,6 +955,8 @@ const SLOTS = [
   [["wilma.removed"], "wilma-signins-slot"],
   [["myclub.added", "myclub.kid-exists"], "myclub-kid-slot"],
   [["myclub.removed", "myclub.no-such-link", "myclub.remove-failed"], "myclub-links-slot"],
+  [["calendar_link.removed", "calendar_link.no-such-link", "calendar_link.remove-failed"],
+   "calendar-link-list-slot"],
   [["eepos.added", "eepos.kid-exists"], "eepos-kid-slot"],
   [["evaka.added", "evaka.kid-exists"], "evaka-kid-slot"],
   // A Source just done: by the hand-off, as the next Source's step is shown.
@@ -971,6 +979,9 @@ const FAILED = [
   "gateway.keychain-not-reachable", "gateway.keychain-failed",
   "myclub.pick-kid", "myclub.not-a-myclub-link", "myclub.link-failed", "myclub.not-a-calendar",
   "myclub.save-failed", "myclub.same-link", "myclub.kid-exists", "myclub.remove-failed",
+  "calendar_link.no-name", "calendar_link.not-a-link", "calendar_link.link-failed",
+  "calendar_link.not-a-calendar", "calendar_link.save-failed", "calendar_link.name-exists",
+  "calendar_link.already-saved", "calendar_link.too-many", "calendar_link.remove-failed",
   ...["eepos", "evaka"].flatMap((name) => [
     "no-username", "wrong-password", "changed", "no-answer", "keychain-not-reachable",
     "not-stored", "save-failed",
@@ -2212,6 +2223,125 @@ async function leaveMyClub() {
   }
 }
 
+// ── Connect: calendar links. Any iCal or webcal link a parent pastes, each saved under a name the
+// family gives it and, when it is about one Kid, that Kid. The link goes into a masked field and
+// is never shown again: the list has names and Kids only. The step stays for another calendar
+// until Continue.
+
+function setUpCalendarLinks() {
+  document.getElementById("calendar-link-form").addEventListener("submit", saveCalendarLink);
+  document.getElementById("calendar-link-continue").addEventListener("click", leaveCalendarLinks);
+}
+
+// The Kids as they are now: Wilma may have listed them since the page opened.
+async function refreshCalendarLinks() {
+  try {
+    page.calendar_links = (await getJSON("api/state")).calendar_links;
+    renderCalendarLinks();
+  } catch (e) {
+    failed(e);
+  }
+}
+
+function renderCalendarLinks() {
+  const { links, kids } = page.calendar_links;
+  const kid = document.getElementById("calendar-link-kid");
+  const picked = kid.value;
+  const none = document.createElement("option");
+  none.value = "";
+  setText(none, "calendar_link.kid.none");
+  kid.replaceChildren(none, ...kids.map((name) => {
+    const option = document.createElement("option");
+    option.value = name;
+    option.textContent = name;
+    return option;
+  }));
+  kid.value = kids.includes(picked) ? picked : "";
+  document.getElementById("calendar-link-saved").hidden = links.length === 0;
+  document.getElementById("calendar-link-list").replaceChildren(...links.map((link) => {
+    const item = document.createElement("li");
+    const shown = document.createElement("span");
+    if (link.kid) setText(shown, "calendar_link.item.kid", { name: link.name, kid: link.kid });
+    else shown.textContent = link.name;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "link";
+    setText(remove, "calendar_link.remove");
+    remove.addEventListener("click", () => removeCalendarLink(link.name, remove));
+    item.append(shown, " ", remove);
+    return item;
+  }));
+  document.getElementById("calendar-link-more").hidden = page.progress.sources.calendar_link !== "done";
+  if (currentSource() === "calendar_link") {
+    showSkips(connectSteps().find((s) => s.name === "calendar_link"),
+              page.progress.sources.calendar_link);
+  }
+}
+
+async function removeCalendarLink(name, button) {
+  clearError();
+  button.disabled = true;
+  try {
+    const out = await post("api/calendar-link/remove", { name });
+    page.calendar_links.links = out.links;
+    renderCalendarLinks();
+    showSource("calendar_link." + out.result);
+  } catch (e) {
+    failed(e);
+    button.disabled = false;
+  }
+}
+
+async function saveCalendarLink(event) {
+  event.preventDefault();
+  clearError();
+  const button = event.submitter;
+  button.disabled = true;
+  showSource("calendar_link.checking");
+  const name = document.getElementById("calendar-link-name");
+  const link = document.getElementById("calendar-link-url");
+  const kid = document.getElementById("calendar-link-kid");
+  try {
+    const out = await postNewest(
+      "api/calendar-link", { name: name.value, kid: kid.value || null, link: link.value },
+      "calendar_link");
+    // Kept only when trying again may work as it is.
+    const again = ["link-failed", "save-failed", ...FIRST_RESULTS];
+    if (!again.includes(out.result)) link.value = "";
+    if (out.result === "saved") {
+      page.progress = out.progress;
+      page.calendar_links.links = out.links;
+      name.value = "";
+      kid.value = "";
+      renderSources();
+    }
+    if (!showFirst(out, "calendar_link")) showSource("calendar_link." + out.result);
+    // The result is shown under the whole step: bring it into view next to the button.
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById("source-status").scrollIntoView({ behavior: still ? "auto" : "smooth",
+                                                              block: "nearest" });
+  } catch (e) {
+    showSource(null);
+    failed(e);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+// Moves on once a link is saved.
+async function leaveCalendarLinks() {
+  clearError();
+  try {
+    const out = await post("api/calendar-link/done", {});
+    page.progress = out.progress;
+    document.getElementById("calendar-link-url").value = "";
+    showSource(null);
+    renderSources();
+  } catch (e) {
+    failed(e);
+  }
+}
+
 // ── Connect: Eepos and eVaka (#791). A guardian's sign-in at a music or art school on Eepos, or in
 // a city's eVaka, typed into the page's own fields. The server checks it with the service and
 // keeps the password in the secret store only once it works. The step lists the sign-ins kept,
@@ -2443,6 +2573,7 @@ async function refreshState() {
   const state = await getJSON("api/state");
   page.check = state.check;
   page.myclub = state.myclub;
+  page.calendar_links = state.calendar_links;
 }
 
 async function startReading() {
@@ -2781,7 +2912,7 @@ function healthResult(out) {
     const item = document.createElement("li");
     item.dataset.status = check.status;
     const language = page.languages.find((l) => l.code === check.language);
-    const values = { kid: check.kid, school: check.school, city: check.city, portal: check.portal, language: language ? language.name : check.language };
+    const values = { kid: check.kid, link: check.link, school: check.school, city: check.city, portal: check.portal, language: language ? language.name : check.language };
     const name = document.createElement("span");
     setText(name, "health.check." + check.check, values);
     const status = document.createElement("span");
@@ -3778,7 +3909,7 @@ function failedChecks(checks) {
     const item = document.createElement("li");
     item.dataset.status = check.status;
     const language = page.languages.find((l) => l.code === check.language);
-    const values = { kid: check.kid, school: check.school, city: check.city, portal: check.portal, language: language ? language.name : check.language };
+    const values = { kid: check.kid, link: check.link, school: check.school, city: check.city, portal: check.portal, language: language ? language.name : check.language };
     const name = document.createElement("span");
     setText(name, "health.check." + check.check, values);
     const status = document.createElement("span");
@@ -3934,6 +4065,7 @@ async function start() {
   page.connect = state.connect;
   page.gmail = state.gmail;
   page.myclub = state.myclub;
+  page.calendar_links = state.calendar_links;
   page.eepos = state.eepos;
   page.evaka = state.evaka;
   page.whatsapp = state.whatsapp;

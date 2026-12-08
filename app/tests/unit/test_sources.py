@@ -29,8 +29,9 @@ def test_the_connect_list_puts_wilma_first_and_gmail_last():
     # eVaka have steps of their own since #791, before Gmail's. Konnect has none (#905): it is set
     # up from a terminal, so a family elsewhere doesn't see a step for it.
     assert [s.name for s in sources.in_connect_order() if s.setup_page] == \
-        ["wilma", "whatsapp", "myclub", "eepos", "evaka", "gmail"]
-    assert setup_save.SOURCES == ("wilma", "ai", "whatsapp", "myclub", "eepos", "evaka", "gmail")
+        ["wilma", "whatsapp", "myclub", "calendar_link", "eepos", "evaka", "gmail"]
+    assert setup_save.SOURCES == ("wilma", "ai", "whatsapp", "myclub", "calendar_link", "eepos",
+                                  "evaka", "gmail")
 
 
 @pytest.mark.parametrize("profile", [MACOS, WINDOWS], ids=["macos", "windows"])
@@ -44,9 +45,10 @@ def test_the_hosted_version_never_reads_whatsapp(system):
     system.profile = LINUX
     cfg = Config(kids=[_KID], wilma={"enabled": True})
 
-    assert [s.name for s in sources.available()] == ["gmail", "myclub", "wilma", "eepos", "evaka", "konnect"]
-    assert [s.name for s in sources.in_connect_order()] == ["wilma", "myclub", "eepos", "evaka", "gmail",
-                                                            "konnect"]
+    assert [s.name for s in sources.available()] == ["gmail", "myclub", "calendar_link", "wilma", "eepos",
+                                                         "evaka", "konnect"]
+    assert [s.name for s in sources.in_connect_order()] == ["wilma", "myclub", "calendar_link", "eepos",
+                                                            "evaka", "gmail", "konnect"]
     assert [s.name for s in sources.used(cfg)] == ["wilma"]
     assert cfg.other_sources() == ["wilma"]
 
@@ -56,9 +58,10 @@ def test_a_hosted_household_can_t_have_whatsapp_or_gmail_wherever_it_s_asked(sys
     system.profile = profile  # ADR 0029: no WhatsApp on its server; ADR 0031: no Gmail step
     # #769: the hosted sign-up can add an Eepos sign-in; #768: eVaka has no sign-up step yet, but
     # the maintainers can add its sign-ins. Konnect has no sign-up step either (#905), but the
-    # maintainers can add it too. So none of them is here
+    # maintainers can add it too. So none of them is here. The calendar links have no hosted
+    # sign-up step yet (a separate decision), so a Hosted Household can't have them
 
-    assert sources.not_hosted() == [sources.WHATSAPP, sources.GMAIL]
+    assert sources.not_hosted() == [sources.WHATSAPP, sources.CALENDAR_LINK, sources.GMAIL]
 
 
 def test_a_source_is_found_by_its_name_and_any_other_name_is_its_own_label():

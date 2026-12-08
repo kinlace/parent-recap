@@ -438,12 +438,13 @@ def test_the_source_list_shows_each_entry_with_its_status(harness, page):
     # WhatsApp is a Linked Device on every system (ADR 0027), in the slot after the AI sign-in,
     # then MyClub, Eepos and eVaka (#791), and Gmail comes last (#708).
     assert [(s["name"], s["skippable"]) for s in state["connect"]["sources"]] == [
-        ("wilma", True), ("ai", False), ("whatsapp", True), ("myclub", True), ("eepos", True),
-        ("evaka", True), ("gmail", True)]
+        ("wilma", True), ("ai", False), ("whatsapp", True), ("myclub", True),
+        ("calendar_link", True), ("eepos", True), ("evaka", True), ("gmail", True)]
     assert state["progress"]["source"] == "gmail"
     assert state["progress"]["sources"] == {"wilma": "done", "gmail": "to-do", "ai": "to-do",
                                             "whatsapp": "to-do", "myclub": "to-do",
-                                            "eepos": "to-do", "evaka": "to-do"}
+                                            "calendar_link": "to-do", "eepos": "to-do",
+                                            "evaka": "to-do"}
     # The WhatsApp for Mac step's calls are gone.
     for path in ("api/whatsapp/open", "api/whatsapp/back"):
         assert call(page.url, path, method="POST", body={}).status == 404, path
@@ -520,8 +521,8 @@ def test_a_skipped_source_moves_setup_on_and_can_be_come_back_to(harness, page):
 def test_skipping_the_last_source_leaves_none_to_do(harness, page):
     save_progress(harness, {"phase": "connect", "source": "gmail",
                             "sources": {"wilma": "done", "myclub": "done", "ai": "done",
-                                        "whatsapp": "skipped", "eepos": "skipped",
-                                        "evaka": "skipped"}})
+                                        "whatsapp": "skipped", "calendar_link": "skipped",
+                                        "eepos": "skipped", "evaka": "skipped"}})
 
     assert source(page.url, "gmail", "skip").json()["progress"]["source"] is None
 

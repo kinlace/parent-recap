@@ -338,6 +338,7 @@ fieldset .field label {
 .status[data-result="claude.saved"],
 .status[data-result="gateway.saved"],
 .status[data-result="myclub.saved"],
+.status[data-result="calendar_link.saved"],
 .status[data-result="whatsapp.paired"],
 .status[data-result="health.ok"],
 .status[data-result="codex.signed-in"],
@@ -472,6 +473,9 @@ fieldset .field label {
 
 /* MyClub's "Where to find the link" sits between its button and its form. */
 #source-myclub > .more { margin: 0 0 16px; }
+
+/* The calendar links' "Where to find the link" sits between its text and its form. */
+#source-calendar_link > .more { margin: 0 0 16px; }
 
 /* Adding a Kid, under the link form once there's a Kid to link: set apart from it. */
 #myclub-form:not([hidden]) + #myclub-kid-form {

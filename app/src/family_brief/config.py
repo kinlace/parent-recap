@@ -16,6 +16,7 @@ from .sources.fi.evaka.config import EvakaConfig
 from .sources.fi.myclub.config import MyClubConfig, myclub_links
 from .sources.nl.konnect.config import KonnectConfig
 from .sources.nl.socialschools.config import SocialSchoolsConfig
+from .sources.shared.calendar_link.config import CalendarLinksConfig
 from .system import macos_only
 
 
@@ -140,6 +141,7 @@ class CalendarConfig(BaseModel):
     # google: written straight into Google Calendar via OAuth, with dedup + auto-invites
     mode: Literal["ics", "google", "off"] = "ics"
     ics_include_myclub: bool = False  # usually subscribe to the MyClub feed in the calendar app instead
+    ics_include_calendar_links: bool = False  # the same for the calendar links' feeds
     calendar_id: str = "primary"
     lookahead_days_context: int = 7
     invite_attendees: list[str] = Field(default_factory=list)   # emails to add to every event
@@ -277,6 +279,7 @@ class Config(BaseModel):
     gmail: GmailConfig = GmailConfig()
     wilma: WilmaConfig = WilmaConfig()
     myclub: MyClubConfig = MyClubConfig()
+    calendar_links: CalendarLinksConfig = CalendarLinksConfig()
     eepos: EeposConfig = EeposConfig()
     evaka: EvakaConfig = EvakaConfig()
     socialschools: SocialSchoolsConfig = SocialSchoolsConfig()

@@ -133,10 +133,12 @@ def walk_to_finish(harness, url: str, reads_gmail: bool = True) -> dict[str, Any
     assert save_recipients(url, {"address": PARENT, "language": "en"}).json()["result"] == "saved"
 
     listed = [s["name"] for s in call(url, "api/state").json()["connect"]["sources"]]
-    assert listed == ["wilma", "ai", "whatsapp", "myclub", "eepos", "evaka", "gmail"]
+    assert listed == ["wilma", "ai", "whatsapp", "myclub", "calendar_link", "eepos", "evaka",
+                      "gmail"]
     for name in listed:
-        # The school has no Wilma, the family skips WhatsApp, and Mia isn't in daycare.
-        if name in ("wilma", "whatsapp", "evaka"):
+        # The school has no Wilma, the family skips WhatsApp, has no team app's calendar, and Mia
+        # isn't in daycare.
+        if name in ("wilma", "whatsapp", "calendar_link", "evaka"):
             assert source(url, name, "skip").status == 200, name
         elif name == "gmail":
             if reads_gmail:
@@ -148,7 +150,7 @@ def walk_to_finish(harness, url: str, reads_gmail: bool = True) -> dict[str, Any
         elif name == "myclub":
             assert add_kid(url, "Mia").json()["result"] == "added"
             out = save_link(url, "Mia", MYCLUB_LINK).json()
-            assert out["result"] == "saved" and out["progress"]["source"] == "eepos"
+            assert out["result"] == "saved" and out["progress"]["source"] == "calendar_link"
         elif name == "eepos":  # the password typed into the page goes to the secret store
             out = call(url, "api/eepos", method="POST", body={
                 "school": "emo", "username": PARENT, "password": EEPOS_PASSWORD}).json()

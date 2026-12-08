@@ -1,5 +1,5 @@
 """Each Source's fake, at its transport, where the real thing varies (ADR 0022): Gmail's IMAP
-server, the MyClub feed over HTTP, the wilma CLI on Parent Recap's own Node, the Linked
+server, the MyClub feed and each calendar link's feed over HTTP, the wilma CLI on Parent Recap's own Node, the Linked
 Device's message store and status file, each Eepos school's portal, each city's eVaka, Social
 Schools' sign-in and API and each Konnect parent portal over HTTP, and the Local Files folder.
 FakeSources, the `sources` fixture, installs the fake of each Source in the registry, so the real
@@ -13,6 +13,7 @@ only the fields its transport carries, and the id the collector makes of it:
   - Wilma: `message:<id>` or `news:<id>`, or `message:<tag>:<id>` once a Wilma is signed in to;
   - WhatsApp: its message id;
   - MyClub: the event's UID;
+  - calendar links: the event's UID;
   - Eepos: a calendar entry as its portal's JSON has it (conftest's eepos_entry), not an event;
   - eVaka: a calendar event as its citizen API's JSON has it (conftest's evaka_event);
   - Social Schools: a post or an event as its API's JSON has it (conftest's socialschools_post and
@@ -260,16 +261,16 @@ class _Feed:
         self.status_code, self.text = status, text
 
 
-def _ics(events: list[CalendarEvent]) -> str:
+def _ics(events: list[CalendarEvent], source: str = "myclub", prefix: str = "⚽ ") -> str:
     cal = icalendar.Calendar()
-    cal.add("prodid", "-//MyClub//fake//EN")
+    cal.add("prodid", f"-//{source}//fake//EN")
     cal.add("version", "2.0")
     for e in events:
-        assert e.source == "myclub" and not e.all_day, e
-        assert e.title.startswith("⚽ "), f"the collector puts ⚽ before a MyClub title: {e.title}"
+        assert e.source == source and not e.all_day, e
+        assert e.title.startswith(prefix), f"the collector puts {prefix!r} before a {source} title: {e.title}"
         ev = icalendar.Event()
         ev.add("uid", e.external_id)
-        ev.add("summary", e.title[2:])
+        ev.add("summary", e.title[len(prefix):])
         ev.add("dtstart", e.start.astimezone(timezone.utc))
         if e.end:
             ev.add("dtend", e.end.astimezone(timezone.utc))
@@ -279,6 +280,43 @@ def _ics(events: list[CalendarEvent]) -> str:
             ev.add("description", e.description)
         cal.add_component(ev)
     return cal.to_ical().decode()
+
+
+# ── Calendar links: each link's feed over HTTP
+
+class CalendarLink(SourceFake):
+    """The servers of the Household's calendar links, which give at each link in the config
+    (`calendar_links.links`) tonight's events as iCal, every event at every link unless `feeds`
+    lists a link's: a link in `feeds` gives only the events whose external ids it lists. Each
+    event's title is the feed's SUMMARY behind the 📅 the collector puts before it. `failures`
+    lists what each next download does instead: an exception it raises, or an HTTP status the
+    server answers with. `gets` is each address requested, exactly as `requests.get` got it.
+    Any other address goes to whatever requests.get was before."""
+    name = "calendar_link"
+
+    def __init__(self, sources: FakeSources, mp: pytest.MonkeyPatch) -> None:
+        super().__init__(sources)
+        self.failures: list[BaseException | int] = []
+        self.gets: list[str] = []
+        self.feeds: dict[str, list[str]] = {}  # a link: the external ids of its events
+        self._other = requests.get
+        mp.setattr(ical_feed.requests, "get", self.get)
+
+    def get(self, url: str, *a: Any, **k: Any) -> Any:
+        def https(link: str) -> str:
+            return re.sub(r"^webcal://", "https://", link)
+        links = [link["url"] for link in (self.sources.config.get("calendar_links") or {}).get("links", [])]
+        if url not in [https(link) for link in links]:
+            return self._other(url, *a, **k)
+        feed = next((ids for link, ids in self.feeds.items() if url == https(link)), None)
+        self.gets.append(url)
+        failure = self.failures.pop(0) if self.failures else None
+        if isinstance(failure, BaseException):
+            raise failure
+        if failure is not None:
+            return _Feed(failure, "")
+        return _Feed(200, _ics([e for e in self.tonight() if feed is None or e.external_id in feed],
+                               "calendar_link", "📅 "))
 
 
 # ── Wilma: the wilma CLI on Parent Recap's own Node
@@ -1110,7 +1148,7 @@ class LocalFiles(SourceFake):
 
 # The fake of each Source, by its name in the registry.
 FAKES: dict[str, Callable[[FakeSources, pytest.MonkeyPatch], SourceFake]] = {
-    f.name: f for f in (Gmail, MyClub, Wilma, WhatsApp, Eepos, Evaka, SocialSchools, Konnect,
+    f.name: f for f in (Gmail, MyClub, CalendarLink, Wilma, WhatsApp, Eepos, Evaka, SocialSchools, Konnect,
                         LocalFiles)}
 
 

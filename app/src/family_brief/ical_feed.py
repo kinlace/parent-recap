@@ -32,8 +32,9 @@ def normalize_url(url: str) -> str:
 
 def download(url: str, what: str = "the calendar link") -> str:
     """The calendar at `url` (webcal:// or https://), as iCal text. `what` names the Source in
-    the log and in an error with no host to name. The link goes to `requests` as it is: a query
-    such as `auth[user_id]=1&auth[signature]=x` is sent with its brackets."""
+    the log and in an error with no host to name. The link goes to `requests` as it is. A query such
+    as `auth[user_id]=1&auth[signature]=x` goes out with each bracket written %5B or %5D, as
+    requests and urllib3 always write it, which a server decodes to the same keys."""
     url = normalize_url(url)
     host = urlsplit(url).hostname or what
     try:

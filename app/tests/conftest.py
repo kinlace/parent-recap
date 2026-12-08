@@ -564,6 +564,15 @@ def myclub_event(ext_id: str, title: str, start: str, end: str, kid: str = "Mia"
                          location="Leppävaara field", description="MyClub", kid=kid)
 
 
+def calendar_link_event(ext_id: str, title: str, start: str, end: str,
+                        kid: str | None = None) -> CalendarEvent:
+    """An event of a calendar link's feed, titled `title` there, as the calendar links Source gives
+    it; `kid` is the Kid of the link it came through."""
+    return CalendarEvent(source="calendar_link", external_id=ext_id, title=f"📅 {title}",
+                         start=datetime.fromisoformat(start), end=datetime.fromisoformat(end),
+                         location="Ice hall", description="From the team app", kid=kid)
+
+
 def eepos_student(student_id: int, first: str, last: str, nickname: str | None = None) -> dict[str, Any]:
     """One of a guardian's students as an Eepos school's portal lists them: with the address,
     phone, birth date and start of the henkilötunnus the portal sends too, which Parent Recap

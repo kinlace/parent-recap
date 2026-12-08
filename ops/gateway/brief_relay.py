@@ -707,8 +707,8 @@ REPORT_SYSTEMS = ("macos", "windows", "linux")
 REPORT_AI_RESULTS = ("ok", "busy", "timed-out", "failed")
 REPORT_BACKENDS = ("claude", "codex", "gateway")
 REPORT_UPDATES = ("none", "updated", "failed", "switched-back", "waiting-for-family")
-REPORT_SOURCES = ("gmail", "myclub", "wilma", "whatsapp", "eepos", "evaka", "socialschools",
-                  "konnect", "local_files")
+REPORT_SOURCES = ("gmail", "myclub", "calendar_link", "wilma", "whatsapp", "eepos", "evaka",
+                  "socialschools", "konnect", "local_files")
 _R_VERSION = re.compile(r"[0-9]+(\.[0-9]+)*([.+-][0-9A-Za-z.]+)?|unknown")
 _R_SYSTEM_VERSION = re.compile(r"[0-9][0-9A-Za-z.+_-]{0,39}|unknown")
 _R_TYPE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]{0,99}")
