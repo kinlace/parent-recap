@@ -25,9 +25,8 @@ import pytest
 import requests
 import yaml
 
-from family_brief import setup_server
+from family_brief import ical_feed, setup_server
 from family_brief.config import Config
-from family_brief.sources.fi.myclub import collector as myclub
 from setup_page import PAGE_DIR, call, progress_file, save_progress, source, statuses
 from setup_page import clock, page  # noqa: F401
 from setup_page import assert_never_leaked as assert_never_leaked_by_page
@@ -71,7 +70,7 @@ class MyClubServer:
 @pytest.fixture
 def server(harness, monkeypatch) -> MyClubServer:
     s = MyClubServer()
-    monkeypatch.setattr(myclub.requests, "get", s.get)
+    monkeypatch.setattr(ical_feed.requests, "get", s.get)
     del harness.config["kids"][0]["myclub_ical_url"]  # Mia has no link yet
     return s
 
@@ -370,7 +369,7 @@ MYCLUB_LINK, MYCLUB_TOKEN = LINK, TOKEN
 def myclub_server(harness, monkeypatch) -> MyClubServer:
     """MyClub's server, as test_setup_myclub.py fakes it, with no Kid's link saved yet."""
     s = MyClubServer()
-    monkeypatch.setattr(myclub.requests, "get", s.get)
+    monkeypatch.setattr(ical_feed.requests, "get", s.get)
     for kid in harness.config["kids"]:
         kid.pop("myclub_ical_url", None)
     return s
@@ -541,7 +540,7 @@ def test_a_slow_myclub_holds_up_no_other_save(harness, page, myclub_server, monk
         downloading.set()
         answer.wait(5)
         return get(url, **k)
-    monkeypatch.setattr(myclub.requests, "get", slow)
+    monkeypatch.setattr(ical_feed.requests, "get", slow)
     saved: list[Response] = []
     thread = threading.Thread(target=lambda: saved.append(save_link(page.url, "Mia")))
     thread.start()

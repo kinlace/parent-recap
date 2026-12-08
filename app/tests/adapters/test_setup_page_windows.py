@@ -19,11 +19,10 @@ import yaml
 
 from conftest import REAL_RUN, eepos_student, msg
 from fake_sources import EEPOS_PASSWORD
-from family_brief import gateway, ops
+from family_brief import gateway, ical_feed, ops
 from family_brief.config import Config
 from family_brief.setup_server.gmail import MAX_RECIPIENTS
 from family_brief.sources.fi.eepos import collector as eepos
-from family_brief.sources.fi.myclub import collector as myclub
 from family_brief.system import jobs, jobs_windows, secrets, wake, wake_windows, windows_only
 from setup_page import (APP_PASSWORD, call, check_page, clock, config_file,  # noqa: F401
                         finish, finished, health_result, page, source, wait_for)
@@ -93,7 +92,7 @@ def fresh_install(harness, monkeypatch):
     python.parent.mkdir(parents=True, exist_ok=True)
     python.write_text("")
     monkeypatch.setattr(sys, "executable", str(python))
-    monkeypatch.setattr(myclub.requests, "get", Web().get)
+    monkeypatch.setattr(ical_feed.requests, "get", Web().get)
     school_mail(harness)
     school = harness.source_fakes["eepos"].school("emo")  # where Mia takes piano lessons
     school.accounts[PARENT] = EEPOS_PASSWORD

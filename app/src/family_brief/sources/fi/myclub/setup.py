@@ -16,7 +16,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from .... import secret_dialog
+from .... import ical_feed, secret_dialog
 from ....config import Config
 from ....setup_report import program, report
 from ....system import desktop
@@ -118,7 +118,7 @@ def same_link(a: str, b: str) -> bool:
     """Whether two MyClub links are one calendar, as a link made with several members ticked is
     for each of them (#207)."""
     def plain(url: str) -> str:
-        return myclub._normalize_url("".join(url.split())).rstrip("/")
+        return ical_feed.normalize_url("".join(url.split())).rstrip("/")
     return plain(a) == plain(b)
 
 
