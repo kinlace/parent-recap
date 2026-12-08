@@ -22,7 +22,9 @@ from .system import jobs
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s %(name)s | %(message)s",
-    datefmt="%H:%M:%S",
+    # Dated, so a log line can be read days later and a Hosted Household's dropped after
+    # `archive.keep_days` (actions/archive.prune)
+    datefmt="%Y-%m-%d %H:%M:%S",
 )
 log = logging.getLogger("family_brief")
 

@@ -5,6 +5,9 @@ Sunday 2026-09-27 21:00 in Helsinki. Assertions are on the files left and on the
 from __future__ import annotations
 
 import os
+import re
+import subprocess
+import sys
 from datetime import timedelta
 
 import pytest
@@ -16,9 +19,11 @@ from test_nightly_week_ahead import earlier_brief, week_part
 
 KEPT_DAY = "2026-08-28"   # 30 days before tonight: kept
 GONE_DAY = "2026-08-27"   # 31 days before: deleted
-OLD_LINE = b"2026-08-20 21:00:01,123 INFO family_brief.run | Archive written to /home/x/2026-08-20.md\n"
+# Lines as the program's logging writes them (__main__), and one an older version wrote, undated.
+UNDATED = b"21:00:01 INFO family_brief.run | Archive written to /home/x/2026-08-19.md\n"
+OLD_LINE = b"2026-08-20 21:00:01 INFO family_brief.run | Archive written to /home/x/2026-08-20.md\n"
 OLD_TRACE = b"Traceback (most recent call last):\n  File \"run.py\", line 1\n"
-NEW_LINE = b"2026-09-26 21:00:02,456 INFO family_brief.run | Archive written to /home/x/2026-09-26.md\n"
+NEW_LINE = b"2026-09-26 21:00:02 INFO family_brief.run | Archive written to /home/x/2026-09-26.md\n"
 
 
 def an_old_archive(h) -> None:
@@ -35,7 +40,7 @@ def an_old_archive(h) -> None:
         (weekend / f"{saturday}.md").write_text("# Picks\n")
     logs = archive / "logs"
     logs.mkdir()
-    (logs / "run-stderr.log").write_bytes(OLD_LINE + OLD_TRACE + NEW_LINE)
+    (logs / "run-stderr.log").write_bytes(UNDATED + OLD_LINE + OLD_TRACE + NEW_LINE)
     (logs / "weekend-events-stderr.log").write_bytes(OLD_LINE)
     aged(logs / "weekend-events-stderr.log", 35)
     # Written to since, but with no line of its own since: emptied, as a job may write to it now.
@@ -77,9 +82,18 @@ def test_a_hosted_household_s_archive_older_than_30_days_is_deleted_after_the_ru
         f"{KEPT_DAY}.md", f"{KEPT_DAY}.raw.json", "2026-09-27.md", "2026-09-27.raw.json",
         "weekend_events/2026-08-29.json", "weekend_events/2026-08-29.md",
         "logs/run-stderr.log", "logs/run-stdout.log", "logs/run-now-stderr.log", "app/2026-01-01.md"}
-    # The old lines go, with the traceback under them; the newer ones stay.
+    # The old lines go, with the traceback under them and an older version's undated ones before
+    # them; the newer ones stay.
     assert (harness.archive_dir / "logs" / "run-stderr.log").read_bytes() == NEW_LINE
     assert (harness.archive_dir / "logs" / "run-now-stderr.log").read_bytes() == b""
+
+
+def test_the_program_s_log_lines_carry_their_date():
+    # The evening job's log is one file it appends to every night: only a dated line can go.
+    said = subprocess.run(
+        [sys.executable, "-c", "import logging, family_brief.__main__; logging.getLogger('family_brief.run').info('x')"],
+        capture_output=True, text=True, check=True).stderr
+    assert re.fullmatch(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d INFO family_brief\.run \| x\n", said), said
 
 
 def test_on_a_family_s_own_computer_nothing_is_deleted(harness):
@@ -91,7 +105,7 @@ def test_on_a_family_s_own_computer_nothing_is_deleted(harness):
 
     assert len(harness.sent) == 1
     assert left(harness) == before | {"2026-09-27.md", "2026-09-27.raw.json"}
-    assert (harness.archive_dir / "logs" / "run-stderr.log").read_bytes() == OLD_LINE + OLD_TRACE + NEW_LINE
+    assert (harness.archive_dir / "logs" / "run-stderr.log").read_bytes() == UNDATED + OLD_LINE + OLD_TRACE + NEW_LINE
 
 
 def test_the_setting_changes_the_number_of_days(harness):
