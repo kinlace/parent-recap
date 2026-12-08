@@ -43,7 +43,8 @@ PROFILE = Profile(
     codex_apps=False,
     chats=frozenset(),
     # A Hosted Household's sign-up mints its Gateway Key, and it reads no Gmail yet (ADR 0031).
-    page_skips=frozenset({"ai", "gmail"}),
+    # Nor has it the calendar links yet: its sign-up has no step for them.
+    page_skips=frozenset({"ai", "gmail", "calendar_link"}),
     pseudo_terminal=True,
     login_shell=True,
     program_endings=("",),

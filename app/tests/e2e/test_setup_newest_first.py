@@ -130,16 +130,19 @@ def test_a_release_that_needs_the_family_installs_with_its_dialogs_as_one_they_s
 
 def test_every_source_with_a_part_of_its_own_has_the_same_step(github, harness, mac, capsys):  # noqa: F811
     with_parts = [s.name for s in sources.ALL if s.part is not None]
-    assert sorted(with_parts) == ["eepos", "evaka", "konnect", "myclub", "socialschools"]
+    assert sorted(with_parts) == ["calendar_link", "eepos", "evaka", "konnect", "myclub",
+                                  "socialschools"]
     arguments = {"eepos": ("--school", "emo", "--username", "a"),
                  "evaka": ("--city", "espoo", "--username", "a"),
                  "konnect": ("--portal", "mijnbso", "--username", "a"),
-                 "socialschools": ("--username", "a"), "myclub": ("--kid", "Mia")}
+                 "socialschools": ("--username", "a"), "myclub": ("--kid", "Mia"),
+                 "calendar_link": ("--name", "Football")}
     out_on_stable(github, "0.20.0", parts(**{name: "0.20.0" for name in with_parts}))
     github.files.clear()  # the release can't be downloaded, so each step stops at the update
 
     for name in with_parts:
-        code, out, _ = step(harness, capsys, "setup", name, *arguments[name], typed=None)
+        code, out, _ = step(harness, capsys, "setup", name.replace("_", "-"), *arguments[name],
+                                 typed=None)
         assert (code, out["result"]) == (1, "update-failed"), name
     assert mac.version() == INSTALLED
 

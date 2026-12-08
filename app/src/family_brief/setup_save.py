@@ -17,6 +17,7 @@ answers as JSON on stdin, every key optional:
                "whatsapp": {"enabled": true, "chats": [{"name": "3B", "id": "120363@g.us",
                                                         "kid": "Mia Virtanen", "label": "class"}]},
                "myclub": {"enabled": false},
+               "calendar_link": {"enabled": false},
                "local_files": {"enabled": true, "folder": "~/ParentRecap/inbox"}},
    "progress": {"phase": "connect", "source": "gmail", "sources": {"wilma": "done"},
                 "partner": {"address": "partner@gmail.com", "language": "fi"},
@@ -40,7 +41,9 @@ into it.
 What the answers don't mention stays as it was. The Kids given are the Household's Kids: a Kid
 left out is removed, and each one given keeps what the answers don't say about them, such as a
 MyClub link, which only `setup myclub` and the setup page's MyClub field save; `"myclub":
-{"enabled": false}` removes every Kid's, as skipping MyClub on the setup page does. Turning Local Files
+{"enabled": false}` removes every Kid's, as skipping MyClub on the setup page does, and `"calendar_link":
+{"enabled": false}` removes every calendar link, which only `setup calendar-link` and the setup page's
+Calendar links field save. Turning Local Files
 on creates its folder if it isn't there, and is refused for a Hosted Household (ADR 0044). The
 merged config is checked against the config model before it's written. `--read` saves nothing and only
 reads the progress back.
@@ -123,6 +126,12 @@ class MyClubAnswer(_Strict):
     enabled: Literal[False]
 
 
+class CalendarLinkAnswer(_Strict):
+    """Only turning the calendar links off, which removes every link: a link is saved by `setup
+    calendar-link` and the setup page's Calendar links field, never as an answer."""
+    enabled: Literal[False]
+
+
 class LocalFilesAnswer(_Strict):
     """Local Files turned on or off (ADR 0044), and the folder it reads, which turning it on
     creates when it isn't there yet. Only the manage skill saves it."""
@@ -135,6 +144,7 @@ class SourcesAnswer(_Strict):
     wilma: WilmaAnswer | None = None
     whatsapp: WhatsAppAnswer | None = None
     myclub: MyClubAnswer | None = None
+    calendar_link: CalendarLinkAnswer | None = None
     local_files: LocalFilesAnswer | None = None
 
 
@@ -359,6 +369,10 @@ def _merge(data: dict[str, Any], a: Answers) -> None:
         for kid in data.get("kids") or []:
             if isinstance(kid, dict):
                 kid.pop("myclub_ical_url", None)
+    if sources.calendar_link is not None and isinstance(data.get("calendar_links"), dict):
+        data["calendar_links"].pop("links", None)
+        if not data["calendar_links"]:
+            del data["calendar_links"]
 
 
 def _given(answer: BaseModel) -> dict[str, Any]:

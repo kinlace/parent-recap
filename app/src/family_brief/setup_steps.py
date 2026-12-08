@@ -15,6 +15,10 @@ setup sending — send the Brief from the Household's own Gmail, after checking 
 setup myclub — open MyClub, ask for a Kid's calendar link in a macOS dialog, download it once,
                save it in the owner-only config, in place of the Kid's links or, with --another,
                beside them for another club (#810)
+setup calendar-link — ask for a calendar link (iCal or webcal, from a team or club app) in a macOS
+                      dialog with hidden input, download it once and save it in the owner-only
+                      config under a name, for a Kid when it is about one; --list and --remove
+                      NAME show and remove the saved ones by name
 setup eepos — have an Eepos school's guardian password typed at the secret store's own prompt in
               the terminal, sign in with it, match the students to the Kids and save the sign-in,
               as the setup page's Eepos step does
@@ -36,7 +40,8 @@ a step does, which the setup page does too, is in its own module: setup_gmail, s
 setup_ai, and a Source in a folder of its own (ADR 0051) has its command there too, which this
 module only lists: MyClub's is in sources/fi/myclub/setup, Eepos's in sources/fi/eepos/setup,
 eVaka's in sources/fi/evaka/setup, Social Schools's in sources/nl/socialschools/setup and
-Konnect's in sources/nl/konnect/setup.
+Konnect's in sources/nl/konnect/setup and the calendar links' in
+sources/shared/calendar_link/setup.
 
 Each prints one line of JSON for the assistant, and nothing else: `result` says what happened
 and, when something went wrong, `next` says what the family does about it. A secret is never in
@@ -128,9 +133,11 @@ def register(sub) -> None:
 
     # The steps of the Sources in folders of their own (ADR 0051), each added by its own module.
     from .sources.nl.konnect import setup as konnect_setup
+    from .sources.shared.calendar_link import setup as calendar_link_setup
     from .sources.nl.socialschools import setup as socialschools_setup
     socialschools_setup.register(steps)  # before Konnect's, as setup's help has always listed them
     konnect_setup.register(steps)
+    calendar_link_setup.register(steps)
 
     from . import setup_save, setup_server, setup_status
     setup_save.register(steps)
@@ -140,8 +147,9 @@ def register(sub) -> None:
     # The step of a Source in a folder of its own updates Parent Recap first when that Source
     # changed since the installed version (ADR 0051).
     for source in sources.ALL:
-        if source.part is not None and source.name in steps.choices:
-            step = steps.choices[source.name]
+        command = source.name.replace("_", "-")  # calendar_link's is `setup calendar-link`
+        if source.part is not None and command in steps.choices:
+            step = steps.choices[command]
             step.set_defaults(func=_newest_first(source, step.get_default("func")))
 
     # Every step but `status`, which only reads, writes what the evening Brief reads.

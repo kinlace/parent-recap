@@ -16,13 +16,15 @@ HEALTH_CHECKS = {"config": "config", "recipients": "recipients", "language": "la
                  "gateway-key": "gateway", "gateway-sends": "gateway", "gmail-sends": "gmail-sends",
                  "wilma": "wilma", "whatsapp": "whatsapp",
                  "whatsapp-library": "whatsapp-library",
-                 "myclub": "myclub", "eepos": "eepos", "evaka": "evaka", "local_files": "local_files",
+                 "myclub": "myclub", "calendar_link": "calendar_link", "eepos": "eepos", "evaka": "evaka", "local_files": "local_files",
                  "socialschools": "socialschools", "konnect": "konnect",
                  "calendar": "calendar",
                  "weekend": "weekend"}
-# A language's, a Kid's MyClub, an Eepos school's, an eVaka city's and a Konnect portal's checks
-# carry the language, the Kid, the school, the city or the portal too, from their subject.
-HEALTH_SUBJECTS = {"language": "language", "myclub": "kid", "eepos": "school", "evaka": "city",
+# A language's, a Kid's MyClub, a calendar link's, an Eepos school's, an eVaka city's and a Konnect
+# portal's checks carry the language, the Kid, the link's name, the school, the city or the portal
+# too, from their subject.
+HEALTH_SUBJECTS = {"language": "language", "myclub": "kid", "calendar_link": "link",
+                   "eepos": "school", "evaka": "city",
                    "konnect": "portal"}
 # The scheduled job's checks, which aren't run before Finish installs it; Windows adds the last two.
 SCHEDULE_CHECKS = frozenset({"schedule", "last-run", "wake", "sign-in-after-update"})

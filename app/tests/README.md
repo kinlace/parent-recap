@@ -46,8 +46,7 @@ the import path, so a test may import a helper from a test in another layer.
 | File                          | What it covers                                                   |
 | ----------------------------- | ---------------------------------------------------------------- |
 | `test_ai_filter.py`           | The AI filter on its own: messages in, masked text and names out |
-| `test_baileys_pin.py`         | The committed npm files pin Baileys and its tree, with hashes    |
-| `test_wilma_pin.py`           | The committed npm files pin the wilma CLI and its tree (#975)    |
+| `test_baileys_pin.py`, `test_wilma_pin.py` | The committed npm files pin Baileys and the wilma CLI (#975) and their trees, with hashes |
 | `test_brief.py`               | The Brief read from the archive and written back; old archives   |
 | `test_brief_text.py`          | The program's own Brief and Weekend Picks text                   |
 | `test_citations.py`           | The model's citations checked against what the program supplied  |
@@ -57,6 +56,7 @@ the import path, so a test may import a helper from a test in another layer.
 | `test_evaka.py`               | eVaka: a city and its host, a child as a Kid, events, closed days, the deadline |
 | `test_socialschools.py`       | Social Schools: a post's HTML as text, its times, whole days, a child and a post as a Kid's |
 | `test_konnect.py`             | Konnect: a portal's address, a child as a Kid, message HTML as text, the lists as Messages, planned times |
+| `test_ical_feed.py`           | The iCal download MyClub and the calendar links share: the link as saved, errors with the host only, the window; the links written into the config |
 | `test_eval_scoring.py`        | The eval's deterministic scoring                                 |
 | `test_failure.py`             | Why a setup step failed, as the setup page shows and copies it   |
 | `test_held_back.py`           | Which texts look sensitive, against `sensitive_words.yaml`       |
@@ -104,6 +104,7 @@ the import path, so a test may import a helper from a test in another layer.
 | `test_evaka_collector.py`       | eVaka's collector on a fake eVaka: the sign-in, the device cookie, the events, the messages, failures, two cities |
 | `test_socialschools_collector.py` | Social Schools' collector on a fake Social Schools: the iOS app's sign-in, only GETs, posts, events, failures, two schools |
 | `test_konnect_collector.py`     | Konnect's collector on a fake portal: the sign-in, the lists read and the timeline never, planned times, messages, failures, two portals |
+| `test_ical_feed_wire.py`        | The iCal download on a real local server: a bracketed query reaches it with its keys and values |
 | `test_email_gateway.py`         | The Brief sent through the gateway's relay: the request, refusals, a key, binding, doctor                    |
 | `test_email_gmail.py`           | The Brief sent from the Household's own Gmail (ADR 0034): the message, which way, refusals                   |
 | `test_eval_runner.py`           | The eval runner end to end, only the model process faked                                                     |
@@ -148,7 +149,7 @@ the import path, so a test may import a helper from a test in another layer.
 | `test_eepos_source.py`            | Eepos lessons in the Brief, a wrong password or a changed portal, two schools (#755)    |
 | `test_evaka_source.py`            | eVaka events, closed days, the deadline and messages in the Brief, failures, two cities |
 | `test_socialschools_source.py`    | Social Schools' announcements and events in the Brief, a wrong password or a Google sign-in, nothing written |
-| `test_konnect_source.py`          | Konnect messages, news and planned times in the Brief, once; a wrong or expired password, a changed portal |
+| `test_konnect_source.py`, `test_calendar_link_source.py` | Konnect messages, news and planned times in the Brief, once, a wrong or expired password, a changed portal; calendar links' events in the Brief, once, in the window, the blocklist, two links, a broken link, doctor |
 | `test_local_files_source.py`      | Local Files in the Brief, once each, the AI filter, a broken file, doctor, `setup save` |
 | `test_nightly_whatsapp.py`        | WhatsApp from the Linked Device's store; a link needing a pairing; Group Digests        |
 | `test_overlapping_runs.py`        | Runs never overlap; `bg` says when its run didn't finish                                |
@@ -167,7 +168,7 @@ The nights and helpers more than one `test_nightly_*.py` uses are in `e2e/nights
 | `test_setup_page.py`                       | The page's server, its safeguards, the language, resuming, Source list |
 | `test_setup_welcome.py`                    | Welcome                                                                |
 | `test_setup_ai.py`                         | The AI sign-in, the gateway, changing the AI on Finish                 |
-| `test_setup_gmail.py`, `_wilma`, `_myclub`, `_konnect` | Each Source's `setup` command, then its step on the page, if any |
+| `test_setup_gmail.py`, `_wilma`, `_myclub`, `_calendar_link`, `_konnect` | Each Source's `setup` command, then its step on the page, if any |
 | `test_setup_eepos.py`                      | `setup eepos` from a terminal, the page's Eepos step and its Kids (#796), doctor, uninstall |
 | `test_setup_evaka.py`                      | `setup evaka` from a terminal, the page's eVaka step and its Kids (#796), doctor, uninstall |
 | `test_setup_socialschools.py`              | `setup socialschools` from a terminal, other sign-ins refused, doctor, uninstall |
@@ -276,7 +277,7 @@ per outside edge of the program, each with its fakes in a module of its own:
 
 - `sources` (`fake_sources.py`): each Source's fake at its transport (Gmail's IMAP server, the
   MyClub feed, the wilma CLI, the Linked Device's store and status file, each Eepos school's
-  portal, each city's eVaka, Social Schools' sign-in and API, each Konnect parent portal, the Local Files folder), as `sources.fakes[name]`, serving what `sources.tonight[name]` holds to the real
+  portal, each city's eVaka, Social Schools' sign-in and API, each Konnect parent portal, each calendar link's feed, the Local Files folder), as `sources.fakes[name]`, serving what `sources.tonight[name]` holds to the real
   collector. One is installed for each Source in the
   registry (ADR 0022), so a new Source adds its fake to `FAKES`. A test gives each Message the id
   its Source makes of it, and only the fields its transport carries.

@@ -191,7 +191,8 @@ def at_the_eepos_step(harness) -> None:
     config_file(harness).parent.mkdir(parents=True, exist_ok=True)
     config_file(harness).write_text(yaml.safe_dump(harness.config, allow_unicode=True))
     save_progress(harness, {"phase": "connect", "source": "eepos", "sources": {
-        "wilma": "done", "gmail": "done", "ai": "done", "whatsapp": "done", "myclub": "skipped"}})
+        "wilma": "done", "gmail": "done", "ai": "done", "whatsapp": "done", "myclub": "skipped",
+        "calendar_link": "skipped"}})
     harness.source_fakes["whatsapp"].set_up()  # WhatsApp done: paired
 
 

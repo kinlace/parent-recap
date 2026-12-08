@@ -137,10 +137,10 @@ def test_a_linked_device_that_needs_a_new_pairing_is_not_read_since_then(languag
 
 @pytest.mark.parametrize("language, lines", [
     ("en", "📥 Read tonight: MyClub 1 event · Wilma 2 messages\n"
-           "WhatsApp and Gmail aren't read in the hosted version."),
-    ("zh", "📥 今晚读取：MyClub 1 个日程 · Wilma 2 条\n托管版不读取 WhatsApp 和 Gmail。"),
+           "WhatsApp and Calendar links and Gmail aren't read in the hosted version."),
+    ("zh", "📥 今晚读取：MyClub 1 个日程 · Wilma 2 条\n托管版不读取 WhatsApp 和 Calendar links 和 Gmail。"),
     ("fi", "📥 Luettu tänä iltana: MyClub 1 tapahtuma · Wilma 2 viestiä\n"
-           "WhatsApp ja Gmail eivät ole mukana ylläpidetyssä versiossa."),
+           "WhatsApp ja Calendar links ja Gmail eivät ole mukana ylläpidetyssä versiossa."),
 ])
 def test_a_hosted_household_s_coverage_line_names_every_source_it_can_t_have(system, language,
                                                                               lines):
@@ -157,9 +157,9 @@ def test_a_hosted_household_s_coverage_line_names_every_source_it_can_t_have(sys
 
 
 @pytest.mark.parametrize("language, line", [
-    ("en", "WhatsApp isn't read in the hosted version."),
-    ("zh", "托管版不读取 WhatsApp。"),
-    ("fi", "WhatsApp ei ole mukana ylläpidetyssä versiossa."),
+    ("en", "WhatsApp and Calendar links aren't read in the hosted version."),
+    ("zh", "托管版不读取 WhatsApp 和 Calendar links。"),
+    ("fi", "WhatsApp ja Calendar links eivät ole mukana ylläpidetyssä versiossa."),
 ])
 def test_a_source_a_hosted_household_read_tonight_is_not_named_as_unread(system, language, line):
     system.profile = LINUX

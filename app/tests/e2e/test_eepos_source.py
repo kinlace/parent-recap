@@ -134,4 +134,4 @@ def test_a_hosted_household_reads_eepos_and_isn_t_told_the_hosted_version_doesn_
 
     assert harness.run() == 0
 
-    assert coverage(harness).endswith("Eepos 1 event\nWhatsApp isn't read in the hosted version.")
+    assert coverage(harness).endswith("Eepos 1 event\nWhatsApp and Calendar links aren't read in the hosted version.")

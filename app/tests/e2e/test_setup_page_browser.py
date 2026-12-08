@@ -300,8 +300,17 @@ def connect_up_to_myclub(tab) -> None:
     expect(tab.get_by_label(text("myclub.add.name"))).to_be_visible()
 
 
+def skip_calendar_links(tab) -> None:
+    """The calendar links' step, after MyClub's, skipped: no team or club app has a link to add."""
+    expect(tab.get_by_label(text("calendar_link.name"))).to_be_visible()
+    skip(tab, "calendar_link").click()
+    expect(source_listed(tab, "calendar_link", "skipped")).to_be_visible()
+
+
 def skip_eepos_and_evaka(tab) -> None:
-    """Eepos's and eVaka's steps, after MyClub's, skipped: no Kid takes lessons or is in daycare."""
+    """The calendar links', Eepos's and eVaka's steps, after MyClub's, skipped: no team app, no Kid
+    takes lessons or is in daycare."""
+    skip_calendar_links(tab)
     expect(tab.get_by_label(text("eepos.school"), exact=True)).to_be_visible()
     skip(tab, "eepos").click()
     expect(tab.get_by_label(text("evaka.city"), exact=True)).to_be_visible()
@@ -365,7 +374,8 @@ def test_a_family_goes_from_the_language_to_finish_in_the_browser(tab):
     button(tab, "myclub.save").click()
     expect(tab.get_by_text(text("myclub.saved"))).to_be_visible()
     expect(tab.get_by_text(text("connect.handoff", done=text("source.myclub"),
-                                next=text("source.eepos")))).to_be_visible()
+                                next=text("source.calendar_link")))).to_be_visible()
+    skip_calendar_links(tab)
     # Eepos's sign-in, typed into the page (#791): a wrong password is said to be wrong.
     tab.get_by_label(text("eepos.school"), exact=True).fill("emo")
     tab.get_by_label(text("eepos.username")).fill(PARENT)
@@ -748,7 +758,7 @@ def test_a_kid_in_two_clubs_gets_a_link_from_each_and_one_can_be_removed(tab, fa
     button(tab, "myclub.add").click()
     tab.get_by_label(text("myclub.link")).fill(MYCLUB_LINK)
     button(tab, "myclub.save").click()
-    expect(tab.get_by_label(text("eepos.school"), exact=True)).to_be_visible()
+    expect(tab.get_by_label(text("calendar_link.name"))).to_be_visible()
 
     source_listed(tab, "myclub", "done").click()
     expect(tab.get_by_role("radio", name=re.compile("^Mia"))).to_be_checked()
@@ -772,7 +782,48 @@ def test_a_kid_in_two_clubs_gets_a_link_from_each_and_one_can_be_removed(tab, fa
     expect(tab.get_by_text(text("myclub.kid.linked"))).to_be_visible()
     assert yaml.safe_load(config_file(family).read_text())["kids"][0]["myclub_ical_url"] == swim
     tab.locator("#myclub-continue").click()
-    expect(tab.get_by_label(text("eepos.school"), exact=True)).to_be_visible()
+    expect(tab.get_by_label(text("calendar_link.name"))).to_be_visible()
+
+
+@pytest.fixture
+def team_app(family, monkeypatch):
+    """A team app's calendar server for the calendar links' step, beside the rest of the web."""
+    from test_setup_calendar_link import TeamApp
+    app, web = TeamApp(), ical_feed.requests.get
+    monkeypatch.setattr(ical_feed.requests, "get",
+                        lambda url, **k: app.get(url, **k) if "nimenhuuto" in url else web(url, **k))
+    return app
+
+
+def test_a_calendar_link_is_saved_under_its_name_for_a_kid_listed_and_removed(tab, family, team_app):
+    from test_setup_calendar_link import LINK, TOKEN
+    connect_up_to_myclub(tab)
+    tab.get_by_label(text("myclub.add.name")).fill("Mia")
+    button(tab, "myclub.add").click()
+    expect(tab.get_by_text(text("myclub.added"))).to_be_visible()
+    skip(tab, "myclub").click()
+    expect(tab.get_by_label(text("calendar_link.name"))).to_be_visible()
+    assert tab.locator("#calendar-link-url").get_attribute("type") == "password"
+
+    tab.locator("#calendar-link-name").fill("Football")
+    tab.locator("#calendar-link-kid").select_option(label="Mia")
+    tab.locator("#calendar-link-url").fill(LINK)
+    button(tab, "calendar_link.save").click()
+
+    expect(tab.get_by_text(text("calendar_link.saved"))).to_be_visible()
+    expect(tab.locator("#calendar-link-list li")).to_have_text([
+        f"{text('calendar_link.item.kid', name='Football', kid='Mia')} {text('calendar_link.remove')}"])
+    expect(source_listed(tab, "calendar_link", "done")).to_be_visible()
+    assert TOKEN not in tab.content()
+    assert yaml.safe_load(config_file(family).read_text())["calendar_links"]["links"] == [
+        {"name": "Football", "url": LINK, "kid": "Mia"}]
+    assert team_app.downloads == [LINK.replace("webcal://", "https://")]
+
+    tab.locator("#calendar-link-list").get_by_role("button", name=text("calendar_link.remove")).click()
+
+    expect(tab.get_by_text(text("calendar_link.removed"))).to_be_visible()
+    expect(tab.locator("#calendar-link-list li")).to_have_count(0)
+    assert "calendar_links" not in yaml.safe_load(config_file(family).read_text())
 
 
 # ── Each Recipient's confirmation as it happens (#712): the page asks every few seconds, and
@@ -969,6 +1020,7 @@ def test_a_skipped_source_is_listed_as_skipped_and_can_be_opened_again(tab):
 def test_evaka_s_city_is_picked_from_the_list_and_a_city_added_is_removed_again(tab, family):
     connect_up_to_myclub(tab)
     skip(tab, "myclub").click()
+    skip_calendar_links(tab)
     skip(tab, "eepos").click()
     city = tab.get_by_label(text("evaka.city"), exact=True)
     expect(city).to_be_visible()
@@ -1074,6 +1126,12 @@ def test_each_source_a_family_can_do_without_offers_skip_beside_its_main_button(
     expect(kid_form.get_by_role("button", name=text("source.skip", source="MyClub"))).to_be_visible()
     expect(tab.get_by_role("button", name=re.compile(r"^Skip "))).to_have_count(1)
     skip(tab, "myclub").click()
+    actions = tab.locator("#calendar-link-form .actions")
+    expect(actions.get_by_role("button", name=text("calendar_link.save"))).to_be_visible()
+    expect(actions.get_by_role("button", name=text("source.skip", source=text("source.calendar_link")))
+           ).to_be_visible()
+    expect(tab.get_by_role("button", name=re.compile(r"^Skip "))).to_have_count(1)
+    skip(tab, "calendar_link").click()
     for name in ("eepos", "evaka"):  # #791
         actions = tab.locator(f"#{name}-form .actions")
         expect(actions.get_by_role("button", name=text(f"{name}.save"))).to_be_visible()
@@ -1159,7 +1217,7 @@ def test_a_wilma_kept_from_before_while_wilma_is_to_do_goes_on_to_check(tab, fam
     tab.get_by_label(text("gateway.key"), exact=True).fill(GATEWAY_KEY)
     button(tab, "gateway.save").click()
     expect(source_listed(tab, "ai", "done")).to_be_visible()
-    for name in ("whatsapp", "myclub", "eepos", "evaka", "gmail"):
+    for name in ("whatsapp", "myclub", "calendar_link", "eepos", "evaka", "gmail"):
         skip(tab, name).click()
         expect(source_listed(tab, name, "skipped")).to_be_visible()
     to_do_again(family, "wilma")
@@ -1186,6 +1244,7 @@ def test_an_eepos_or_evaka_sign_in_kept_while_its_step_is_to_do_goes_on_with_con
     # remove the sign-ins kept.
     connect_up_to_myclub(tab)
     skip(tab, "myclub").click()
+    skip_calendar_links(tab)
     if name == "eepos":
         type_the_eepos_sign_in(tab)
     else:
@@ -2355,7 +2414,8 @@ def test_a_link_that_ended_is_paired_again_and_whatsapp_turned_off_at_finish(
 def test_finish_names_the_whatsapp_groups_and_changes_them_with_nothing_skipped(
         tab, family, health, page):  # noqa: F811
     at_finish(family)
-    more_progress(family, sources={"myclub": "done", "eepos": "done", "evaka": "done"})  # none skipped
+    more_progress(family, sources={"myclub": "done", "calendar_link": "done", "eepos": "done",
+                                   "evaka": "done"})  # none skipped
     tab.reload()
 
     expect(heading(tab, "finish.title")).to_be_visible()
@@ -2390,7 +2450,8 @@ def test_finish_names_the_whatsapp_groups_and_changes_them_with_nothing_skipped(
 
 def test_a_linked_whatsapp_opened_from_connect_s_list_goes_on_without_a_code(tab, family):
     at_the_whatsapp_step(family)
-    more_progress(family, sources={"whatsapp": "done", "myclub": "skipped", "eepos": "skipped",
+    more_progress(family, sources={"whatsapp": "done", "myclub": "skipped",
+                                   "calendar_link": "skipped", "eepos": "skipped",
                                    "evaka": "skipped"})
     tab.reload()
 

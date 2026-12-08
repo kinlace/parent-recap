@@ -217,7 +217,7 @@ def at_the_evaka_step(harness) -> None:
     config_file(harness).write_text(yaml.safe_dump(harness.config, allow_unicode=True))
     save_progress(harness, {"phase": "connect", "source": "evaka", "sources": {
         "wilma": "done", "gmail": "done", "ai": "done", "whatsapp": "done", "myclub": "skipped",
-        "eepos": "skipped"}})
+        "calendar_link": "skipped", "eepos": "skipped"}})
     harness.source_fakes["whatsapp"].set_up()  # WhatsApp done: paired
 
 

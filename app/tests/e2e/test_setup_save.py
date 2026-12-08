@@ -265,7 +265,8 @@ def test_progress_is_saved_and_read_back(harness, capsys):
     assert res["result"] == "read"
     assert res["progress"] == {"phase": "connect", "source": "gmail",
                                "sources": {"wilma": "done", "gmail": "to-do", "ai": "to-do",
-                                           "whatsapp": "to-do", "myclub": "to-do", "eepos": "to-do",
+                                           "whatsapp": "to-do", "myclub": "to-do",
+                                           "calendar_link": "to-do", "eepos": "to-do",
                                            "evaka": "to-do"}}
     assert stat.S_IMODE(progress_file(harness).stat().st_mode) == 0o600
     assert not config_file(harness).exists()  # progress alone doesn't make a config
@@ -277,8 +278,8 @@ def test_before_any_progress_it_reads_as_the_start(harness, capsys):
     res, _ = result(capsys)
     assert res["progress"] == {"phase": "welcome", "source": None,
                                "sources": {s: "to-do" for s in
-                                           ("wilma", "gmail", "ai", "whatsapp", "myclub", "eepos",
-                                            "evaka")}}
+                                           ("wilma", "gmail", "ai", "whatsapp", "myclub",
+                                            "calendar_link", "eepos", "evaka")}}
 
 
 @pytest.mark.parametrize("phase, status", [("connect", "to-do"), ("check", "skipped"),

@@ -32,6 +32,8 @@ from setup_page import (CAN_LISTEN, PAGE_DIR, assert_never_leaked, call, config_
 from setup_page import clock, health, page, schedule  # noqa: F401
 from test_setup_eepos import SECRET, at_the_eepos_step, portal, sign_in  # noqa: F401
 from test_setup_evaka import portal as evaka_portal  # noqa: F401
+from test_setup_calendar_link import at_the_calendar_link_step, server as team_app  # noqa: F401
+from test_setup_calendar_link import save_link as save_calendar_link
 from test_setup_myclub import at_the_myclub_step, myclub_server, save_link  # noqa: F401
 from test_setup_updates import update_now, updates
 from test_update import INSTALLED, github, mac, release_zip, signature, update_log  # noqa: F401
@@ -149,6 +151,19 @@ def test_adding_myclub_and_evaka_update_first_too(github, harness, mac, page, my
 
     assert r.json()["result"] == "updating-first" and evaka_portal.requests == []
     wait_for(lambda: check(page.url)["result"] != "updating")
+    assert mac.version() == INSTALLED and not page.context.restart
+
+
+def test_adding_a_calendar_link_updates_first_too(github, harness, mac, page, team_app):  # noqa: F811
+    at_the_calendar_link_step(harness)
+    out_on_stable(github, "0.20.0", parts(calendar_link="0.20.0"))
+    github.files.clear()  # the release can't be downloaded: the update fails, and nothing restarts
+
+    r = save_calendar_link(page.url)
+
+    assert r.json() == {"result": "updating-first", "version": "0.20.0"}
+    wait_for(lambda: check(page.url)["result"] != "updating")
+    assert check(page.url)["result"] == "failed" and team_app.downloads == []
     assert mac.version() == INSTALLED and not page.context.restart
 
 
@@ -410,7 +425,7 @@ def test_the_page_says_each_of_them_in_all_three_languages():
 
 def test_the_page_s_script_sends_each_of_those_steps_again_after_the_update():
     script = (PAGE_DIR / "page.js").read_text(encoding="utf-8")
-    for sent in ('postNewest("api/myclub", ', "postNewest(`api/${name}`, "):
+    for sent in ('postNewest("api/myclub", ', '"api/calendar-link", {', "postNewest(`api/${name}`, "):
         assert sent in script, sent
     for result in step.FIRST_RESULTS:
         assert f'"{result}"' in script or f'"source.{result}"' in script, result

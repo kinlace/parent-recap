@@ -411,7 +411,8 @@ def test_the_page_is_given_the_update_state_for_the_report_a_family_copies(house
 def test_a_page_opened_again_after_setup_stays_open_where_the_program_updates_itself(
         harness, mac, schedule, opened_again):  # noqa: F811
     at_finish(harness)
-    more_progress(harness, sources={"myclub": "done", "eepos": "done", "evaka": "done"})
+    more_progress(harness, sources={"myclub": "done", "calendar_link": "done", "eepos": "done",
+                                          "evaka": "done"})
     again = opened_again()
     finish(again.url)
 
