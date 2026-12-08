@@ -1695,7 +1695,7 @@ def _report_text(r: dict) -> tuple[list[str], list[str]]:
         brief_text = f"brief {brief['outcome']}={brief['cause']}"
     else:
         brief_text = f"brief {brief['outcome']}"
-    failed = [f"{name}={result['failed']}{_not_connected(result)}"
+    failed = [f"{name}={result['failed']}{_not_connected_suffix(result)}"
               for name, result in (r.get("sources") or {}).items() if "failed" in result]
     ai = r.get("ai")
     if ai and ai["result"] != "ok":
@@ -1717,10 +1717,10 @@ def not_connected_long(result: dict) -> bool:
     """Whether a Source's result says its Linked Device was without a connection over
     NOT_CONNECTED_MARKED (#1130)."""
     hours = result.get(REPORT_NOT_CONNECTED_HOURS)
-    return isinstance(hours, int) and timedelta(hours=hours) > NOT_CONNECTED_MARKED
+    return _r_whole(hours) and timedelta(hours=hours) > NOT_CONNECTED_MARKED
 
 
-def _not_connected(result: dict) -> str:
+def _not_connected_suffix(result: dict) -> str:
     """What a line adds after a Source's count or failure when its Linked Device was without a
     connection over NOT_CONNECTED_MARKED, else nothing."""
     if not not_connected_long(result):
@@ -1731,7 +1731,7 @@ def _not_connected(result: dict) -> str:
 def _read_text(r: dict, marked_only: bool = False) -> list[str]:
     """Each Source that read, as `name=count`, any long time without a connection after it; with
     `marked_only`, only those with one."""
-    return [f"{name}={result['read']}{_not_connected(result)}"
+    return [f"{name}={result['read']}{_not_connected_suffix(result)}"
             for name, result in (r.get("sources") or {}).items()
             if "read" in result and (not marked_only or not_connected_long(result))]
 
@@ -1739,12 +1739,17 @@ def _read_text(r: dict, marked_only: bool = False) -> list[str]:
 def not_connected_households(keys: Bifrost, state: Path) -> list[str]:
     """The nightly check's (#1130): each Household whose last two Run Reports both say a Linked
     Device was without a connection over NOT_CONNECTED_MARKED, by the label `admin reports` gives
-    it, sorted. Two in a row, so one evening after a long sleep isn't one. Bifrost is asked for the
+    it, sorted. Two runs in a row, so one evening after a long sleep isn't one: a run's report
+    kept twice, as one sent again after its answer was lost, counts once. Bifrost is asked for the
     keys' names only when there is such a Household."""
     def marked(k: Kept) -> bool:
         return any(not_connected_long(result) for result in (k.report.get("sources") or {}).values())
+
+    def last_two(runs: list[Kept]) -> list[Kept]:
+        by_run = {k.report["at"]: k for k in runs}  # oldest first, so the later copy stays
+        return list(by_run.values())[-2:]
     kept = {who: runs for who, runs in kept_reports(state / "reports").items()
-            if len(runs) >= 2 and all(marked(k) for k in runs[-2:])}
+            if len(two := last_two(runs)) == 2 and all(marked(k) for k in two)}
     if not kept:
         return []
     named = _report_names(keys, kept, holders=True)

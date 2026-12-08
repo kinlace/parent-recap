@@ -303,3 +303,10 @@ def test_the_check_doesn_t_mail_one_report_alone_or_one_before_a_connected_one(s
     keep(server, f"id-{REPORT_ID}", "2026-11-15T09:00:00Z", unconnected(24))
     assert mailed(server) is None
     assert "nothing wrong" in capsys.readouterr().out
+
+
+def test_the_check_counts_one_run_s_report_kept_twice_once(server):
+    # Sent again after the gateway's answer was lost: the same run, not two in a row.
+    keep(server, "key-id-4", "2026-11-15T09:00:00Z", unconnected(62))
+    keep(server, "key-id-4", "2026-11-15T09:30:00Z", unconnected(62))
+    assert mailed(server) is None

@@ -22,10 +22,10 @@ maintainers from the Brief's address through Email Delivery, as the relay sends,
 something is wrong. The mail holds only the status lines of the Households marked ❌, ⚠️ or ❓,
 the services' names, the reboot, the Finnish egress for Wilma (ADR 0046) when it doesn't
 answer, never its address, and the labels `admin reports` gives the Households whose last two Run
-Reports both say WhatsApp's Linked Device was without a connection for over a day (#1130). `signed-up LABEL` (#814), which the sign-up service runs
-through sudo once it has made a Household, mails them the same way that Household's label, its
-note in households.json, with the name the family gave, and the time its Brief comes: nothing else
-of it.
+Reports both say WhatsApp's Linked Device was without a connection for over a day (#1130).
+`signed-up LABEL` (#814), which the sign-up service runs through sudo once it has made a
+Household, mails them the same way that Household's label, its note in households.json, with the
+name the family gave, and the time its Brief comes: nothing else of it.
 
 Python's standard library only, so it runs on the host's own python3.
 """
