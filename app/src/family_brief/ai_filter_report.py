@@ -8,7 +8,9 @@ A message archived on several evenings, as versions before the Wilma Source's lo
 archived some, counts once, on the first. It prints counts only, never message text, a name or a
 link, and it makes no network call. The counts decide whether a local name-recognition model is
 worth adding, and whether the Kids' own names can be masked too (ADR 0013). It works with the
-filter switched off as well: it then says what the filter would do.
+filter switched off as well: it then says what the filter would do. A Hosted Household's archive
+keeps a Held-back Message without its text (#1133): it counts as held back, by the words its
+sender or subject still have, or else as "text not kept".
 
 With --held-back it also lists each Held-back Message with the word that matched and the text
 around it, so the parent can see which words hold back routine notices. That is the messages' own
@@ -37,6 +39,9 @@ from .system import desktop
 _EVENING = re.compile(r"\d{4}-\d{2}-\d{2}\.raw\.json")  # one evening's messages, as archive.write names it
 _PLACEHOLDER = re.compile(r"⟦([PELN])[0-9]+⟧")
 HELD_BACK_LIST = "held-back-list.txt"  # --held-back's list, in the archive folder, written again each run
+# The category of a Held-back Message a Hosted Household's archive keeps without its text (#1133),
+# whose sender and subject have no sensitive word: the evening it was held back said so.
+TEXT_NOT_KEPT = "text not kept"
 
 # ── Likely misses: a name the filter didn't mask where a name usually stands, in the masked text.
 # A capitalised word after a role or a title (opettaja Korhoselta, Mrs Taylor) or after a person's
@@ -113,6 +118,8 @@ class Report:
         for m in messages:
             message = Message.from_dict(m)
             found = held_back.match_message(message)
+            if found is None and held_back.kept_as_held_back(message):  # its words went with its text
+                found = held_back.Match(TEXT_NOT_KEPT, "", 0, 0)
             if found:
                 self.held_back[found.category] += 1
                 self.held.append((message, found))
@@ -190,6 +197,9 @@ def _print(report: Report, folder: Path, first: str, last: str, on: bool) -> Non
     print(f"\nHeld back from the AI: {sum(report.held_back.values())}")
     for category in held_back.CATEGORIES:
         print(f"  {category}: {report.held_back[category]}")
+    if report.held_back[TEXT_NOT_KEPT]:  # on a Hosted Household only
+        print(f"  {TEXT_NOT_KEPT}: {report.held_back[TEXT_NOT_KEPT]} (held back on their evening; the server "
+              "doesn't keep their text, so their words can't be told)")
     print(f"\nIn the {report.to_the_ai} messages that go to the AI, these become placeholders:")
     print(f"  Names: {names} ({report.names_in_senders} in senders, "
           f"{names - report.names_in_senders} in subjects and text)")
@@ -247,17 +257,26 @@ def _excerpt(text: str, start: int, end: int) -> str:
 def _held_back_line(m: Message, found: held_back.Match, zone: ZoneInfo) -> str:
     """A Held-back Message as --held-back lists it: its date, Source and category, the word that
     matched as the message writes it, its sender and subject (a chat's name, for WhatsApp and Local
-    Files), and the text around the word."""
+    Files), and the text around the word. One a Hosted Household's archive keeps without its text,
+    with no sensitive word left, has no word and no text."""
+    day = m.timestamp.astimezone(zone).date().isoformat()
+    if found.field is None:
+        return (f"  {day}  {sources.label_of(m.source):<8}  {found.category}  {_sender_and_subject(m)} · "
+                "(held back, and its text isn't kept on the server)")
     text = held_back.fields(m)[found.field]
     start, end = _run_start(_LETTERS, text, found.start), _run_end(_LETTERS, text, found.end)
     excerpt = _excerpt(text, start, end)
+    return (f"  {day}  {sources.label_of(m.source):<8}  {found.category:<8}  "
+            f"[{_one_line(text[start:end])}]  {_sender_and_subject(m)} · \"{excerpt}\"")
+
+
+def _sender_and_subject(m: Message) -> str:
+    """A Held-back Message's sender · subject, or chat's name for a Source whose messages have none."""
     sender = _one_line(held_back.fields(m)["sender"]) or _one_line(m.sender or "")
     source = sources.named(m.source)
-    group = source.group if source else None  # a chat's name, for a Source whose messages have none
+    group = source.group if source else None
     subject = _one_line((group(m) if group else m.subject) or "") or "(no subject)"
-    day = m.timestamp.astimezone(zone).date().isoformat()
-    return (f"  {day}  {sources.label_of(m.source):<8}  {found.category:<8}  "
-            f"[{_one_line(text[start:end])}]  {sender or '(no sender)'} · {subject} · \"{excerpt}\"")
+    return f"{sender or '(no sender)'} · {subject}"
 
 
 def _list_held_back(report: Report, cfg: Config, folder: Path, first: str, last: str) -> None:

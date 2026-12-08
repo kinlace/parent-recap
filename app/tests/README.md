@@ -134,7 +134,7 @@ the import path, so a test may import a helper from a test in another layer.
 | `test_nightly_languages.py`       | Recipients in their own languages                                                       |
 | `test_nightly_placeholders.py`, `test_nightly_held_back.py` | The AI filter end to end: placeholders and Held-back Messages (ADR 0013) |
 | `test_nightly_week_ahead.py`      | Sunday's Week Ahead: no model call, each thing once, only Sundays, translated (ADR 0053) |
-| `test_archive_kept.py`            | How long the archive is kept (ADR 0057): a Hosted Household's older than `archive.keep_days` deleted after the run, nothing on a family's own computer |
+| `test_archive_kept.py`, `test_archive_held_back.py` | What a Hosted Household's archive keeps (ADR 0057): what is older than `archive.keep_days` is deleted after the run, and a Held-back Message is kept only as the Brief lists it (#1133); a family's own computer keeps it all |
 | `test_nightly_new_source.py`      | A Source added only to the registry is read, counted, caught up                         |
 | `test_any_language.py`            | A Recipient in a language without reviewed program text (ADR 0004)                      |
 | `test_busy_model.py`              | How long each model call may wait for a busy model                                      |

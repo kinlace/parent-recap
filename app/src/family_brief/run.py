@@ -978,7 +978,13 @@ def _report(cfg: Config, code: int, seconds: float, report: last_run.Report, sen
 
 def _prune_archive(cfg: Config) -> None:
     """On a Hosted Household, deletes what its archive holds from before `archive.keep_days`
-    (ADR 0057). Never fails the run: what is left is tried again the next evening."""
+    (ADR 0057), and strips the Held-back Messages an older version kept whole to what the Brief
+    listed (#1133). Never fails the run: what is left is tried again the next evening."""
+    try:
+        if stripped := archive.strip_held_back(cfg):
+            log.info("Stripped the held-back messages' text from %d archived evenings", stripped)
+    except Exception:  # noqa: BLE001 - the Brief is out
+        log.exception("Stripping the held-back messages' text from the archive stopped; the next evening tries again")
     try:
         if pruned := archive.prune(cfg):
             log.info("Deleted or shortened %d archive files older than %d days", pruned, cfg.archive.keep_days)

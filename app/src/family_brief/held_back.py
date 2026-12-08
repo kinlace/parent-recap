@@ -13,6 +13,9 @@ notice to the whole school from a message about one child, but the Sources can, 
 (`sources`). One whose record can't tell is checked. match_message() holds that rule, so the
 evening run and ai-filter-report both follow it.
 
+A Hosted Household's archive keeps a Held-back Message only as as_listed() gives it, without its
+body and marked as held back (#1133, ADR 0057), so it is held back again when read from there.
+
 The module knows nothing of the Brief, so other tools can check text with it too."""
 from __future__ import annotations
 
@@ -22,6 +25,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -199,6 +203,37 @@ def withheld(message: Message) -> bool:
     return bool(source and source.withheld(message))
 
 
+# In a Message's metadata: a Hosted Household's archive keeps it without its body because it was
+# held back (#1133), so it is held back again whatever words are left.
+KEPT_AS_HELD_BACK = "held_back"
+
+
+def as_listed(message: Message) -> dict[str, Any]:
+    """A Held-back Message as a Hosted Household's archive keeps it (#1133, ADR 0057): only what
+    the Brief shows of it, its Source, sender, subject (or, for a Source that lists by a group,
+    such as WhatsApp, that group), time and link, with its id to tell it apart, and marked as held
+    back. Never its body, nor anything else its Source gave, but whether it was the Household's own
+    WhatsApp post, so the AI filter still leaves its sender's name as it is."""
+    source = sources.named(message.source)
+    link = source.held_back_link(message) if source else None
+    group = source.group if source else None
+    out: dict[str, Any] = {"source": message.source, "external_id": message.external_id,
+                           "timestamp": message.timestamp.isoformat(), "sender": message.sender}
+    if group:
+        out["chat_name"] = group(message)
+    else:
+        out["subject"] = message.subject
+    if link and link.startswith("https://"):
+        out["url"] = link
+    out["metadata"] = {KEPT_AS_HELD_BACK: True, **({"from_me": True} if message.metadata.get("from_me") else {})}
+    return out
+
+
+def kept_as_held_back(message: Message) -> bool:
+    """Whether the archive kept `message` only as as_listed gives it, without its body."""
+    return message.metadata.get(KEPT_AS_HELD_BACK) is True
+
+
 def hold_back(messages: Iterable[Message], words: bool = True) -> tuple[list[Message], list[Message]]:
     """`messages` split into those that may go to the AI and those held back, each in its order:
     those their Source withheld, and with `words`, those that look sensitive."""
@@ -208,6 +243,11 @@ def hold_back(messages: Iterable[Message], words: bool = True) -> tuple[list[Mes
         if withheld(m):
             held.append(m)
             log.info("Held back %s message %s from the AI: its Source gave only that it exists",
+                     m.source, m.external_id)
+            continue
+        if kept_as_held_back(m):
+            held.append(m)
+            log.info("Held back %s message %s from the AI: the archive kept it as held back, without its text",
                      m.source, m.external_id)
             continue
         found = category(m) if words else None
