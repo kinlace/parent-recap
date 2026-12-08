@@ -2284,7 +2284,9 @@ async function removeCalendarLink(name, button) {
   try {
     const out = await post("api/calendar-link/remove", { name });
     page.calendar_links.links = out.links;
+    if (out.progress) page.progress = out.progress; // the last one removed: to do again
     renderCalendarLinks();
+    renderSources();
     showSource("calendar_link." + out.result);
   } catch (e) {
     failed(e);
