@@ -182,6 +182,19 @@ def test_the_wilma_cli_s_sign_in_and_session_are_made_owner_only_on_the_next_run
     assert _mode(folder / "config.json") == 0o600 and _mode(folder / "wilmai-sessions.json") == 0o600
 
 
+def test_a_config_error_about_a_kid_s_myclub_link_never_quotes_it(harness, capsys):
+    from family_brief.config import Config
+    harness.config["kids"][0]["myclub_ical_url"] = {"link": LINK}  # not a link or a list of them
+
+    with pytest.raises(ValueError) as error:
+        Config.model_validate(harness.config)
+
+    assert TOKEN not in str(error.value)
+    harness.cli("doctor", "--skip-llm")
+    out = capsys.readouterr()
+    assert "couldn't read" in out.out and TOKEN not in out.out + out.err
+
+
 def test_installer_makes_the_install_folder_owner_only():
     installer = (Path(__file__).parents[3] / "install.sh").read_text()
     assert 'chmod 700 "$TARGET"' in installer
