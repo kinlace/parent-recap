@@ -2,7 +2,7 @@
 which `family_brief.config` lists among the Sources' sections."""
 from __future__ import annotations
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 MAX_LINKS = 10
 
@@ -11,6 +11,9 @@ class CalendarLinkEntry(BaseModel):
     """One iCal or webcal subscription link a guardian pasted. The link carries a personal token,
     so it is a secret: it is never printed, logged or put in an error, and the config file that
     holds it is owner-only."""
+    # A validation error quotes its input, which here is the link: never let it.
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     name: str                       # what the family calls the calendar, such as "Football"
     url: str = Field(repr=False)    # a secret
     kid: str | None = None          # the Kid it is about, as under kids: in the config
@@ -38,6 +41,8 @@ class CalendarLinkEntry(BaseModel):
 
 
 class CalendarLinksConfig(BaseModel):
+    model_config = ConfigDict(hide_input_in_errors=True)
+
     links: list[CalendarLinkEntry] = Field(default_factory=list)
     # Case-insensitive substrings; matching events are dropped, as MyClub's blocklist does.
     blocklist: list[str] = Field(default_factory=list)
