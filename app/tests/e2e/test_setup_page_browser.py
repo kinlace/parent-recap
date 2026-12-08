@@ -370,7 +370,7 @@ def test_a_family_goes_from_the_language_to_finish_in_the_browser(tab):
     button(tab, "myclub.add").click()
     expect(tab.get_by_text(text("myclub.added"))).to_be_visible()
     expect(tab.get_by_role("radio", name=re.compile("^Mia"))).to_be_checked()
-    tab.get_by_label(text("myclub.link")).fill(MYCLUB_LINK)
+    tab.locator("#myclub-link").fill(MYCLUB_LINK)
     button(tab, "myclub.save").click()
     expect(tab.get_by_text(text("myclub.saved"))).to_be_visible()
     expect(tab.get_by_text(text("connect.handoff", done=text("source.myclub"),
@@ -479,7 +479,7 @@ def test_a_family_that_reads_no_mail_skips_gmail_and_setup_finishes_without_it(t
     tab.get_by_label(text("myclub.add.name")).fill("Mia")
     button(tab, "myclub.add").click()
     expect(tab.get_by_role("radio", name=re.compile("^Mia"))).to_be_checked()
-    tab.get_by_label(text("myclub.link")).fill(MYCLUB_LINK)
+    tab.locator("#myclub-link").fill(MYCLUB_LINK)
     button(tab, "myclub.save").click()
     skip_eepos_and_evaka(tab)
     expect(tab.get_by_text(text("gmail.explain"))).to_be_visible()
@@ -724,7 +724,7 @@ def test_with_codex_parent_recap_gets_a_key_for_sending_and_setup_finishes(tab, 
     tab.get_by_label(text("myclub.add.name")).fill("Mia")
     button(tab, "myclub.add").click()
     expect(tab.get_by_role("radio", name=re.compile("^Mia"))).to_be_checked()
-    tab.get_by_label(text("myclub.link")).fill(MYCLUB_LINK)
+    tab.locator("#myclub-link").fill(MYCLUB_LINK)
     button(tab, "myclub.save").click()
     skip_eepos_and_evaka(tab)
     skip(tab, "gmail").click()
@@ -756,7 +756,7 @@ def test_a_kid_in_two_clubs_gets_a_link_from_each_and_one_can_be_removed(tab, fa
     connect_up_to_myclub(tab)
     tab.get_by_label(text("myclub.add.name")).fill("Mia")
     button(tab, "myclub.add").click()
-    tab.get_by_label(text("myclub.link")).fill(MYCLUB_LINK)
+    tab.locator("#myclub-link").fill(MYCLUB_LINK)
     button(tab, "myclub.save").click()
     expect(tab.get_by_label(text("calendar_link.name"))).to_be_visible()
 
@@ -2341,7 +2341,7 @@ def test_whatsapp_pairs_with_a_qr_code_and_its_groups_are_ticked_on_the_check_pa
     expect(tab.get_by_text(text("whatsapp.paired", system=on))).to_be_visible()
     expect(qr_code(tab)).to_be_hidden()
     expect(source_listed(tab, "whatsapp", "done")).to_be_visible()
-    expect(tab.get_by_label(text("myclub.link"))).to_be_visible()  # on to the next Source
+    expect(tab.locator("#myclub-link")).to_be_visible()  # on to the next Source
 
     more_progress(family, phase="check", sources={"myclub": "skipped"}, gmail_senders=[])
     tab.reload()
