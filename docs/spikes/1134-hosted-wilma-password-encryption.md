@@ -20,7 +20,7 @@ Checked in the pinned 2.5.0 ([`setup_wilma.WILMA_CLI_VERSION`](../../app/src/fam
 - **Environment variables.** `WILMA_TENANT`, `WILMA_USERNAME`, `WILMA_PASSWORD` and optionally `WILMA_TOTP_SECRET` give one account. When all three are set, they win over the saved config ([`dist/credentials.js`](https://unpkg.com/@wilm-ai/wilma-cli@2.5.0/dist/credentials.js), `ENV_VARS`, `resolveAccount`, `resolveAccounts`). The README documents this for "agents that keep secrets in their own store" ([README](https://unpkg.com/@wilm-ai/wilma-cli@2.5.0/README.md), Login). The environment of a running process is readable only by its own user and root.
 - **Only one account per process.** With the variables set, `resolveAccounts` returns exactly that one account. A Household with two Wilmas (#647) would need the collector to run the CLI once per sign-in. Today it reads all of them in one call with `--all-students` ([`collectors/wilma.py`](../../app/src/family_brief/collectors/wilma.py)). The hosted sign-up makes one Wilma, so this matters only if a maintainer adds a second one.
 - **Caveat: a hash of the password ends up in the sessions file.** For an environment login, the CLI saves the Wilma session under two keys ([`dist/session-keys.js`](https://unpkg.com/@wilm-ai/wilma-cli@2.5.0/dist/session-keys.js) `fileLoginKeys`; [`dist/agent-data.js`](https://unpkg.com/@wilm-ai/wilma-cli@2.5.0/dist/agent-data.js) `saveUnder`). One of them, v1, is an unsalted SHA-256 of the address, username and password, written to `wilmai-sessions.json` beside the config ([`dist/session-store.js`](https://unpkg.com/@wilm-ai/wilma-cli@2.5.0/dist/session-store.js)). Anyone with a backup could test guessed passwords against it offline, fast. Whichever option is chosen, the implementation has to deal with that, by one of:
-  - removing v1 keys from that file after each CLI call. The program can compute them, and the session is still found by its v2 key, which holds no password.
+  - removing v1 keys from that file after each CLI call. The program can compute them, and the session is still found by its v2 key, which holds no password. The CLI writes v1 again on every save, so a backup or snapshot taken while a run is going can still catch one. Snapshots are taken with no evening run running, but weekly backups can't be timed that way.
   - asking upstream ([aikarjal/wilmai](https://github.com/aikarjal/wilmai)) for an environment login that saves only v2 keys, as keychain logins already do (`keychainLoginKeys`).
   - `WILMAI_NO_SESSION_CACHE=1`. Ruled out: the CLI would sign in on every command, and each sign-in signs the parent out of Wilma in their own browser (comment at the top of `session-store.js`).
 - The CLI can't read a password from a file descriptor or a command, apart from `--password-stdin` for `wilma login`, which saves the login to its file ([`dist/index.js`](https://unpkg.com/@wilm-ai/wilma-cli@2.5.0/dist/index.js), around line 691). So every option below hands the password over through the `WILMA_*` variables. The saved profile can't stay in the config with its password taken out: a profile without a readable password fails with "can't be read. Log in again" (`accountFor` in `credentials.js`).
@@ -56,7 +56,7 @@ A key, such as `/etc/parent-recap/secrets.key`, readable by the `parent-recap-ho
 - **Sign-up and evening run:**
   - The evening job is a user unit. Per systemd's documentation, a per-user service manager can only decrypt credentials made for that user with `systemd-creds --user`, and that arrived in systemd 256. The server is Ubuntu 24.04 ([`host-setup.sh`](../../ops/gateway/host-setup.sh)), which ships systemd 255. On 255, the Households' jobs would have to become system units with `User=ph-…`, which means rewriting the Linux jobs adapter and how `signup household` and `schedule uninstall` install and remove the jobs.
   - Encrypting with the host key needs root, or, on 256 and later, the `io.systemd.Credentials` Varlink service for `--user`. So the sign-up would need one more sudo rule.
-  - `doctor` and `signup health`, which also run the CLI outside the unit, would need their own way to the credential.
+  - `doctor`, and `signup health` through it, which run the CLI outside the unit, would need their own way to the credential.
 - **Maintainers' operations:**
   - nothing new to run day to day.
   - restoring a backup on a new VM works only while the host key comes with it, and with a TPM2 it doesn't work at all: every Household signs in again.
@@ -78,13 +78,13 @@ What each part does:
 - **Protects against:**
   - a stolen backup or snapshot, and a copied home. The ciphertext is useless without the Vault key, which isn't on any disk of the VM.
   - one Household's user decrypting another's.
-  - a bug in the sign-up service. It still sees the password at sign-up, as today, but gets no new way to read it later.
+  - a bug in the sign-up service, partly. It still sees the password at sign-up, as today. Later, it runs a few commands as the Household (`signup.sudoers`), and the decrypt service would accept those, since they run with the Household's uid. Of those commands, only `signup health`, which signs in to Wilma through `doctor`, needs the password. The ADR should keep it from printing or returning the password, as today.
 - **Doesn't protect against:**
   - root on the running server, which can ask the decrypt service or the metadata endpoint.
   - the evening run itself.
   - someone who controls the OCI tenancy: they could boot a restored backup into the dynamic group, or change the policy.
 - **Sign-up and evening run:**
-  - `signup household` asks the decrypt service to encrypt (or encrypts with the public API, which needs no secret) and stores the ciphertext, tenant and username.
+  - `signup household` asks the decrypt service to encrypt and stores the ciphertext, tenant and username. KMS Encrypt is an authenticated call, like Decrypt, and a Vault symmetric key has no public half.
   - each CLI call asks the service for the password first. That is one Vault call per run, a few hundred milliseconds.
   - when Vault or the service doesn't answer, Wilma is left out of the Brief, which says so, as when the Finnish egress is down (ADR 0046).
 - **Maintainers' operations:**
@@ -97,16 +97,16 @@ What each part does:
 
 ## Comparison
 
-|                                             | A: key on the server        | B: systemd-creds                                     | C: OCI Vault via root service |
-| ------------------------------------------- | --------------------------- | ---------------------------------------------------- | ----------------------------- |
-| Root on the live server                     | Not protected               | Not protected                                        | Not protected                 |
-| Stolen boot volume backup / deploy snapshot | Not protected (key on disk) | Only with a TPM2                                     | Protected                     |
-| A home copied alone                         | Protected                   | Protected                                            | Protected                     |
-| Another Household's user                    | Holds the key for all       | Protected                                            | Protected (uid check)         |
-| Sign-up service bug                         | As today                    | As today, plus one sudo rule                         | As today                      |
-| Evening run changes                         | Decrypt in Python           | Jobs become system units on systemd 255              | Ask the decrypt service       |
-| New operations                              | A key file                  | None day to day; re-sign-in after a VM move with TPM | Vault, policy, one service    |
-| wilma CLI                                   | `WILMA_*` env               | `WILMA_*` env                                        | `WILMA_*` env                 |
+|                                             | A: key on the server        | B: systemd-creds                                     | C: OCI Vault via root service         |
+| ------------------------------------------- | --------------------------- | ---------------------------------------------------- | ------------------------------------- |
+| Root on the live server                     | Not protected               | Not protected                                        | Not protected                         |
+| Stolen boot volume backup / deploy snapshot | Not protected (key on disk) | Only with a TPM2                                     | Protected                             |
+| A home copied alone                         | Protected, without `/etc`   | Protected, without the host key or TPM               | Protected                             |
+| Another Household's user                    | Holds the key for all       | Protected                                            | Protected (uid check)                 |
+| Sign-up service bug                         | As today                    | As today, plus one sudo rule                         | As today; `signup health` can decrypt |
+| Evening run changes                         | Decrypt in Python           | Jobs become system units on systemd 255              | Ask the decrypt service               |
+| New operations                              | A key file                  | None day to day; re-sign-in after a VM move with TPM | Vault, policy, one service            |
+| wilma CLI                                   | `WILMA_*` env               | `WILMA_*` env                                        | `WILMA_*` env                         |
 
 Every option also needs the v1 session-key scrub (or the upstream change), or a backup still holds a fast hash of the password.
 
