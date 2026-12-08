@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from .. import languages
 from ..brief import ActionItem, Brief, EarlierBrief, KidSection, RunNotes, from_archive, to_archive
@@ -134,6 +136,65 @@ def earlier_nights(cfg: Config, today: str, days: int = NIGHTS_BACK) -> list[Ear
         brief, _ = from_archive(data.get("summary"))
         out.append(EarlierNight(day, brief, third_parties(cfg, data.get("messages") or [])))
     return out
+
+
+# An evening's Brief and its messages, or a weekend's Picks, named by the day they are for.
+_DATED = re.compile(r"^(\d{4}-\d{2}-\d{2})\.(md|raw\.json|json)$")
+# A log line as the program's logging starts it (__main__); the lines after it without one, such as
+# a traceback's, are its own.
+_LOGGED_AT = re.compile(rb"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})")
+
+
+def prune(cfg: Config) -> int:
+    """Deletes what a Hosted Household's archive holds from more than `archive.keep_days` days ago
+    (ADR 0057): each evening's Brief and messages and each weekend's Picks dated before then, the
+    log lines written before then, and a log file not written to since. Only those: anything else
+    in the folders, such as a program kept beside the archive, stays. A family's own computer keeps
+    its archive, so there it deletes nothing. Returns how many files it deleted or shortened."""
+    if not cfg.hosted:
+        return 0
+    today = datetime.now(ZoneInfo(cfg.timezone)).date()  # the Household's, as the archive is dated
+    oldest_day = (today - timedelta(days=cfg.archive.keep_days)).isoformat()
+    cutoff = datetime.now() - timedelta(days=cfg.archive.keep_days)  # the log lines' own clock
+    pruned = 0
+    for folder in dict.fromkeys((cfg.archive.resolved_dir(), cfg.weekend_events.resolved_dir())):
+        for path in _files(folder):
+            if (m := _DATED.match(path.name)) and m.group(1) < oldest_day:
+                path.unlink()
+                pruned += 1
+    for path in _files(cfg.archive.resolved_dir() / "logs", recursive=True):
+        pruned += _prune_log(path, cutoff)
+    return pruned
+
+
+def _files(folder: Path, recursive: bool = False) -> list[Path]:
+    """The plain files in `folder`, never through a link, so nothing outside it is touched."""
+    if not folder.is_dir() or folder.is_symlink():
+        return []
+    found = folder.rglob("*") if recursive else folder.iterdir()
+    return [p for p in found if p.is_file() and not p.is_symlink()]
+
+
+def _prune_log(path: Path, cutoff: datetime) -> int:
+    """Drops the lines of the log at `path` written before `cutoff`, or the file, when it has none
+    since. A file whose lines carry no time, such as a model's reply kept to look into, goes by
+    when it was last written. Shortened in place, so a job writing to it now goes on writing."""
+    lines = path.read_bytes().splitlines(keepends=True)
+    times = [(i, m.group(1).decode()) for i, line in enumerate(lines) if (m := _LOGGED_AT.match(line))]
+    written_since = datetime.fromtimestamp(path.stat().st_mtime) >= cutoff
+    if not times:
+        recent = 0 if written_since else len(lines)
+    else:
+        recent = next((i for i, at in times if datetime.fromisoformat(at) >= cutoff), len(lines))
+    if recent == len(lines) and not written_since:
+        path.unlink()
+        return 1
+    if recent == 0:
+        return 0
+    with path.open("r+b") as f:
+        f.write(b"".join(lines[recent:]))
+        f.truncate()
+    return 1
 
 
 def has_re_reminder(points: list[EarlierBrief], today: str, re_reminders: ReReminders = "once") -> bool:

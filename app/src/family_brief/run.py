@@ -958,6 +958,7 @@ def run_unless_caught_up(cfg: Config, options: Options, io: IO,
         _report(cfg, 1, time.monotonic() - started, report, send=isinstance(e, Exception))
         raise
     _report(cfg, ended.code, time.monotonic() - started, report)
+    _prune_archive(cfg)
     if then is not None and _updates_after(cfg, options, by_hand, caught_up, ended):
         try:
             then()
@@ -973,6 +974,17 @@ def _report(cfg: Config, code: int, seconds: float, report: last_run.Report, sen
         run_report.queue(cfg)
         if send:
             run_report.send(cfg)
+
+
+def _prune_archive(cfg: Config) -> None:
+    """On a Hosted Household, deletes what its archive holds from before `archive.keep_days`
+    (ADR 0057). Never fails the run: what is left is tried again the next evening."""
+    try:
+        if pruned := archive.prune(cfg):
+            log.info("Deleted or shortened %d archive files older than %d days", pruned, cfg.archive.keep_days)
+    except Exception:  # noqa: BLE001 - the Brief is out
+        log.exception("Deleting the archive older than %d days stopped; the next evening tries again",
+                      cfg.archive.keep_days)
 
 
 def _how_started(options: Options, by_hand: bool, caught_up: bool) -> str:
