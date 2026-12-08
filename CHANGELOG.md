@@ -2,6 +2,12 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
+## 0.24.1 · 2026-12-08
+
+### Fixed
+
+- Linking WhatsApp on the setup page shows the QR code again, on Mac and Windows, instead of waiting until the code expires: WhatsApp had stopped accepting the WhatsApp Web version Parent Recap connected with.
+
 ## 0.24.0 · 2026-12-03
 
 ### Added
