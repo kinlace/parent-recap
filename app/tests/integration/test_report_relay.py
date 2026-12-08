@@ -180,6 +180,9 @@ FREE_TEXT = ["teacher.3b@kilo.example.fi", SECRET, "/Users/anna/ParentRecap/stat
     *({"causes": [t]} for t in FREE_TEXT),
     *({"sources": {"gmail": {"failed": t}}} for t in FREE_TEXT),
     *({"sources": {t: {"read": 1}}} for t in FREE_TEXT),
+    {"sources": {"gmail": {"read": 1, "not_connected_hours": 3}}},
+    {"sources": {"whatsapp": {"read": 1, "not_connected_hours": -1}}},
+    {"sources": {"whatsapp": {"read": 1, "not_connected_hours": "72"}}},
     *({"ai": {"backend": "claude", "result": t}} for t in FREE_TEXT),
     *({"brief": {"outcome": "failed", "cause": t}} for t in FREE_TEXT),
     *({"exception": {"type": t}} for t in FREE_TEXT),
@@ -228,6 +231,8 @@ def test_the_gateways_list_is_the_programs():
     assert br.REPORT_BACKENDS == tuple(last_run.BACKENDS)
     assert br.REPORT_UPDATES == last_run.UPDATES
     assert set(br.REPORT_SOURCES) == {s.name for s in ALL}
+    assert br.REPORT_NOT_CONNECTED == last_run.NOT_CONNECTED
+    assert br.REPORT_NOT_CONNECTED_HOURS == last_run.NOT_CONNECTED_HOURS
     for ours, theirs in [(br._R_VERSION, last_run._VERSION),
                          (br._R_SYSTEM_VERSION, last_run._SYSTEM_VERSION),
                          (br._R_TYPE, last_run._TYPE), (br._R_WHERE, last_run._WHERE)]:
@@ -238,7 +243,7 @@ def _values() -> list[object]:
     """Values of every shape a field may take, good and bad, for both lists to judge."""
     keys = [*last_run.CAUSES, *last_run.STARTED, *last_run.SYSTEMS, *last_run.AI_RESULTS,
             *last_run.BACKENDS, *last_run.UPDATES, "installed", "sent", "nothing-to-tell",
-            "failed", "read", "outcome", "cause", "backend", "result", "type", "at", "message", "nightly", "teams",
+            "failed", "read", "not_connected_hours", "outcome", "cause", "backend", "result", "type", "at", "message", "nightly", "teams",
             *(s.name for s in ALL), *FREE_TEXT]
     scalars: list[object] = [*keys, 0, -1, 42, True, None, 1.5, "0.12.0", "0.12.0+dev.3", "15.1",
                              "10.0.26100", "6.8.0-45-generic", "2026-11-14T19:00:00+00:00",
@@ -248,7 +253,10 @@ def _values() -> list[object]:
     for a in keys:
         for b in [*keys, 3, "OSError", "run.py:12"]:
             shapes += [{a: b}, {"outcome": a, "cause": b}, {"backend": a, "result": b},
-                       {"type": "OSError", a: b}, {a: {"read": 1}}, {"gmail": {a: b}}]
+                       {"type": "OSError", a: b}, {a: {"read": 1}}, {"gmail": {a: b}},
+                       {a: {"read": 1, "not_connected_hours": 3}},
+                       {"whatsapp": {"read": 1, a: b}}, {"whatsapp": {"failed": a,
+                                                                      "not_connected_hours": b}}]
     return shapes
 
 
@@ -277,6 +285,20 @@ def test_a_report_the_program_writes_is_taken(tmp_path, day):
                                     **report.fields()})
     assert br.report_ok(written)
     assert post(make_relay(tmp_path, day), written)[0] == 200
+
+
+def test_a_report_with_whatsapp_s_hours_without_a_connection_is_taken(tmp_path, day):
+    report = last_run.Report()
+    report.read("whatsapp", 0)
+    report.not_connected("whatsapp", 168)
+    with_hours = {**REPORT, "sources": {**REPORT["sources"], **report.fields()["sources"]}}
+    assert with_hours["sources"]["whatsapp"] == {"read": 0, "not_connected_hours": 168}
+    assert post(make_relay(tmp_path, day), with_hours)[0] == 200
+
+
+def test_a_report_from_an_older_program_without_the_hours_is_taken(tmp_path, day):
+    older = {**REPORT, "sources": {**REPORT["sources"], "whatsapp": {"read": 2}}}
+    assert post(make_relay(tmp_path, day), older)[0] == 200
 
 
 # ── 30 days

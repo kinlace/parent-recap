@@ -709,6 +709,10 @@ REPORT_BACKENDS = ("claude", "codex", "gateway")
 REPORT_UPDATES = ("none", "updated", "failed", "switched-back", "waiting-for-family")
 REPORT_SOURCES = ("gmail", "myclub", "calendar_link", "wilma", "whatsapp", "eepos", "evaka",
                   "socialschools", "konnect", "local_files")
+# The Sources read through a Linked Device, whose result may also say how many whole hours it has
+# been without a connection (#1130), and that field's name.
+REPORT_NOT_CONNECTED = frozenset({"whatsapp"})
+REPORT_NOT_CONNECTED_HOURS = "not_connected_hours"
 _R_VERSION = re.compile(r"[0-9]+(\.[0-9]+)*([.+-][0-9A-Za-z.]+)?|unknown")
 _R_SYSTEM_VERSION = re.compile(r"[0-9][0-9A-Za-z.+_-]{0,39}|unknown")
 _R_TYPE = re.compile(r"[A-Za-z_][A-Za-z0-9_.]{0,99}")
@@ -748,7 +752,13 @@ def _r_object(required: dict[str, Callable[[object], bool]],
     return check
 
 
-_R_SOURCE_RESULT = (_r_object({"read": _r_whole}), _r_object({"failed": _r_one_of(REPORT_CAUSES)}))
+def _r_source_result(name: str, value: object) -> bool:
+    extra = ({REPORT_NOT_CONNECTED_HOURS: lambda v: _r_whole(v) and v >= 0}
+             if name in REPORT_NOT_CONNECTED else None)
+    return (_r_object({"read": _r_whole}, extra)(value)
+            or _r_object({"failed": _r_one_of(REPORT_CAUSES)}, extra)(value))
+
+
 _R_BRIEF = (_r_object({"outcome": _r_one_of(("sent", "nothing-to-tell"))}),
             _r_object({"outcome": _r_one_of(("failed",)), "cause": _r_one_of(REPORT_CAUSES)}))
 
@@ -763,7 +773,7 @@ REPORT_FIELDS: dict[str, Callable[[object], bool]] = {
     "peak_mb": _r_whole,
     "causes": lambda v: isinstance(v, list) and all(_r_one_of(REPORT_CAUSES)(c) for c in v),
     "sources": lambda v: isinstance(v, dict) and all(
-        name in REPORT_SOURCES and any(ok(result) for ok in _R_SOURCE_RESULT)
+        name in REPORT_SOURCES and _r_source_result(name, result)
         for name, result in v.items()),
     "ai": _r_object({"backend": _r_one_of(REPORT_BACKENDS), "result": _r_one_of(REPORT_AI_RESULTS)}),
     "brief": lambda v: any(ok(v) for ok in _R_BRIEF),
@@ -1581,6 +1591,10 @@ def print_cost(keys: Bifrost, today: str) -> None:
 # evening run didn't report, so its computer was off, asleep or signed out, or the job never
 # started (ADR 0048).
 REPORT_STALE = timedelta(days=1)
+# A Linked Device's Source whose result says it was without a connection longer than this is marked
+# by `admin reports` beside its count, and two such reports in a row by the nightly check (#1130).
+# A laptop asleep overnight stays under it.
+NOT_CONNECTED_MARKED = timedelta(hours=24)
 # The zone `admin reports` gives times in: the Households' and the maintainers'.
 REPORT_ZONE = "Europe/Helsinki"
 
@@ -1681,8 +1695,8 @@ def _report_text(r: dict) -> tuple[list[str], list[str]]:
         brief_text = f"brief {brief['outcome']}={brief['cause']}"
     else:
         brief_text = f"brief {brief['outcome']}"
-    failed = [f"{name}={result['failed']}" for name, result in (r.get("sources") or {}).items()
-              if "failed" in result]
+    failed = [f"{name}={result['failed']}{_not_connected(result)}"
+              for name, result in (r.get("sources") or {}).items() if "failed" in result]
     ai = r.get("ai")
     if ai and ai["result"] != "ok":
         failed.append(f"ai={ai['result']}")
@@ -1699,6 +1713,44 @@ def _report_text(r: dict) -> tuple[list[str], list[str]]:
     return [r.get("version", "?"), system or "?", f"exit {r['exit']}"], outcome
 
 
+def not_connected_long(result: dict) -> bool:
+    """Whether a Source's result says its Linked Device was without a connection over
+    NOT_CONNECTED_MARKED (#1130)."""
+    hours = result.get(REPORT_NOT_CONNECTED_HOURS)
+    return isinstance(hours, int) and timedelta(hours=hours) > NOT_CONNECTED_MARKED
+
+
+def _not_connected(result: dict) -> str:
+    """What a line adds after a Source's count or failure when its Linked Device was without a
+    connection over NOT_CONNECTED_MARKED, else nothing."""
+    if not not_connected_long(result):
+        return ""
+    return f" (not connected {_ago(timedelta(hours=result[REPORT_NOT_CONNECTED_HOURS]))})"
+
+
+def _read_text(r: dict, marked_only: bool = False) -> list[str]:
+    """Each Source that read, as `name=count`, any long time without a connection after it; with
+    `marked_only`, only those with one."""
+    return [f"{name}={result['read']}{_not_connected(result)}"
+            for name, result in (r.get("sources") or {}).items()
+            if "read" in result and (not marked_only or not_connected_long(result))]
+
+
+def not_connected_households(keys: Bifrost, state: Path) -> list[str]:
+    """The nightly check's (#1130): each Household whose last two Run Reports both say a Linked
+    Device was without a connection over NOT_CONNECTED_MARKED, by the label `admin reports` gives
+    it, sorted. Two in a row, so one evening after a long sleep isn't one. Bifrost is asked for the
+    keys' names only when there is such a Household."""
+    def marked(k: Kept) -> bool:
+        return any(not_connected_long(result) for result in (k.report.get("sources") or {}).values())
+    kept = {who: runs for who, runs in kept_reports(state / "reports").items()
+            if len(runs) >= 2 and all(marked(k) for k in runs[-2:])}
+    if not kept:
+        return []
+    named = _report_names(keys, kept, holders=True)
+    return sorted(named[who].label for who in kept)
+
+
 def _run_failed(r: dict) -> bool:
     return r["exit"] != 0 or (r.get("brief") or {}).get("outcome") == "failed"
 
@@ -1711,7 +1763,8 @@ def _ago(delta: timedelta) -> str:
 def print_reports(keys: Bifrost, state: Path, now: datetime, which: str | None = None) -> None:
     """`admin reports [KEY-OR-ID]`: the Households' Run Reports (ADR 0048, #924), for the
     maintainers. Without `which`, each Household that reported in the last REPORT_DAYS days, one
-    line each: its last run's time, version, system, exit, the Brief's outcome, any Source or AI
+    line each: its last run's time, version, system, exit, a Linked Device's count when it was
+    without a connection over NOT_CONNECTED_MARKED (#1130), the Brief's outcome, any Source or AI
     failure by key and how the last update went unless that is none, marked ⚠️ and listed first
     when its last report came over REPORT_STALE ago, else ❌ when that run failed, else ✅. With `which`, a Gateway Key's name or id or a report's
     id, that Household's runs, one line each, oldest first.
@@ -1740,8 +1793,10 @@ def print_reports(keys: Bifrost, state: Path, now: datetime, which: str | None =
             stale = now - last_came > REPORT_STALE
             mark = "⚠️" if stale else "❌" if _run_failed(last.report) else "✅"
             came = f"  no report for {_ago(now - last_came)}" if stale else ""
+            run, outcome = _report_text(last.report)
             rows.append((not stale, names[who], f"{mark} {names[who]}  last {local(_ran_at(last))}"
-                         f"{came}  " + "  ".join(sum(_report_text(last.report), []))))
+                         f"{came}  " + "  ".join(
+                             [*run, *_read_text(last.report, marked_only=True), *outcome])))
         print(f"Each Household's last Run Report (times in {REPORT_ZONE}); ⚠️ none came in the "
               "last day:")
         for _, _, row in sorted(rows):
@@ -1759,8 +1814,7 @@ def print_reports(keys: Bifrost, state: Path, now: datetime, which: str | None =
           f"{REPORT_DAYS} days (times in {REPORT_ZONE}):")
     for k in runs:
         r = k.report
-        read = [f"{name}={result['read']}" for name, result in (r.get("sources") or {}).items()
-                if "read" in result]
+        read = _read_text(r)
         ai = r.get("ai")
         extra = [r.get("started", "?"),
                  *(f"{r[f]} {unit}" for f, unit in (("seconds", "s"), ("peak_mb", "MB")) if f in r),
