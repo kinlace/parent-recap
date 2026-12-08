@@ -47,10 +47,10 @@ _HTML_PAGE = "<html><body style='font-family:-apple-system,Helvetica,Arial;font-
 
 # ── What the Brief says about its Sources
 
-def source_name(source: str) -> str:
-    """What the Brief calls `source`: a Source, a brand written the same in every language, or the
-    Google Calendar a conflict Notice cites (citations.py)."""
-    return "Calendar" if source == "calendar" else source_registry.label_of(source)
+def source_name(source: str, t: BriefText) -> str:
+    """What the Brief calls `source` in its language: a Source by its label, or the Google
+    Calendar a conflict Notice cites (citations.py)."""
+    return "Calendar" if source == "calendar" else source_registry.label_of(source, t.code)
 
 
 def _problem(err: str) -> Literal["unreadable", "pairing", "permission", "login", "unreachable",
@@ -88,7 +88,7 @@ def _coverage_note(coverage: dict[str, dict], t: BriefText, hosted: bool) -> str
         return ""
     read, missed = [], []
     for source, c in coverage.items():
-        name = source_name(source)
+        name = source_name(source, t)
         counts_events = source_registry.named(source).counts_events
         counted = (t.events if counts_events else t.messages)(c["count"])
         if c.get("messages"):  # a Source that counts its events, with Messages tonight too
@@ -104,7 +104,7 @@ def _coverage_note(coverage: dict[str, dict], t: BriefText, hosted: bool) -> str
     if missed:
         note += "\n" + t.may_be_incomplete.format(missed=t.missed_sep.join(missed))
     if hosted and (not_read := [s.name for s in source_registry.not_hosted() if s.name not in coverage]):
-        note += "\n" + t.not_hosted(len(not_read), sources=t.sources_sep.join(map(source_name, not_read)))
+        note += "\n" + t.not_hosted(len(not_read), sources=t.sources_sep.join((source_name(s, t) for s in not_read)))
     return note
 
 
@@ -112,7 +112,7 @@ def nothing_read_text(coverage: dict[str, dict], t: BriefText, assistant: str) -
     """The short Brief of a night when no Source could be read: each Source's problem and its fix."""
     lines = [t.nothing_read]
     for source, c in coverage.items():
-        name = source_name(source)
+        name = source_name(source, t)
         fix = {"login": t.fix_login, "permission": t.fix_permission, "pairing": t.fix_pairing,
                "unreachable": t.fix_unreachable}.get(_problem(c["error"]), t.fix_other)
         lines.append(t.source_problem.format(source=name, reason=_short_reason(c["error"], t).rstrip(".。 "),
@@ -181,7 +181,7 @@ def _split_action_items(brief: Brief, date_str: str,
 def _action_meta(kid: str, a: ActionItem, t: BriefText) -> str:
     """What the Brief says after an Action Item: its Kid, due date, assignee and Sources."""
     by = _due(a.by or "", t)
-    source = " · ".join(source_name(s) for s in a.source or [])
+    source = " · ".join(source_name(s, t) for s in a.source or [])
     return " · ".join(x for x in [f"({kid})" if kid else "", t.due.format(date=by) if by else "",
                                   a.who or "", source] if x)
 
@@ -200,11 +200,10 @@ class HeldBack:
     def label(self, t: BriefText) -> str:
         subject = self.subject or t.no_subject
         about = [subject, self.sender] if self.group_first else [self.sender, subject]
-        return " · ".join(x for x in [self.source_name, *about] if x)
+        return " · ".join(x for x in [self.source_label(t), *about] if x)
 
-    @property
-    def source_name(self) -> str:
-        return source_name(self.source)
+    def source_label(self, t: BriefText) -> str:
+        return source_name(self.source, t)
 
 
 def _held_back_lines(held: list[HeldBack], t: BriefText, assistant: str) -> list[str]:
@@ -212,7 +211,7 @@ def _held_back_lines(held: list[HeldBack], t: BriefText, assistant: str) -> list
     if not held:
         return []
     return [t.held_back, t.held_back_note.format(assistant=assistant),
-            *(f"• {h.label(t)} · {h.link or t.held_back_read_in.format(source=h.source_name)}" for h in held)]
+            *(f"• {h.label(t)} · {h.link or t.held_back_read_in.format(source=h.source_label(t))}" for h in held)]
 
 
 def _header_date(date_str: str, t: BriefText) -> str:
@@ -388,7 +387,7 @@ def _daily_brief_html(brief: Brief, calendar_created: list[dict],
                      f"{_h.escape(t.held_back_note.format(assistant=assistant))}</p><ul>")
         for h in held_back:
             where = (f'<a href="{_h.escape(h.link)}">{_h.escape(t.held_back_open)}</a>' if h.link
-                     else _h.escape(t.held_back_read_in.format(source=h.source_name)))
+                     else _h.escape(t.held_back_read_in.format(source=h.source_label(t))))
             parts.append(f"<li>{_h.escape(h.label(t))} · {where}</li>")
         parts.append("</ul>")
     all_actions, reminders = _split_action_items(brief, date_str, t)

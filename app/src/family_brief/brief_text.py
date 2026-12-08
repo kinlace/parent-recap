@@ -178,6 +178,11 @@ class BriefText:
         """`moment` the way this language writes a date and time, in the timezone it is given in."""
         return self.date_time.format(**self._date_fields(moment), hour=moment.hour, minute=moment.minute)
 
+    @property
+    def code(self) -> str:
+        """The code of a reviewed language's table, for what a Source is called in it; en for any other."""
+        return next((code for code, table in TEXT.items() if table is self), "en")
+
     def _date_fields(self, day: date) -> dict:
         return {"weekday": self.weekdays[day.weekday()], "day": day.day, "month": day.month,
                 "month_name": self.months[day.month - 1]}
