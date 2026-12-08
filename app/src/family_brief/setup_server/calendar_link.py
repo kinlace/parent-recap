@@ -69,9 +69,17 @@ class CalendarLinks(Phase):
     def remove_link(self, raw: Any) -> Reply:
         """Removes a link by its name, since the page never has the links themselves (ADR 0007)."""
         answer = parse(LinkToRemove, raw)
-        result = setup_calendar_link.remove_link(self.context.config, answer.name,
-                                                 self.context.connect.lock)
-        return HTTPStatus.OK, {"result": result, "links": self._links()["links"]}
+        connect = self.context.connect
+        with connect.lock:
+            result = setup_calendar_link.remove_link(self.context.config, answer.name, connect.lock)
+            links = self._links()["links"]
+            # With none left nothing is connected, so the step is to do again, not done.
+            if not links and connect.progress()["sources"]["calendar_link"] == "done":
+                status, out = connect.save({"progress": {"sources": {"calendar_link": "to-do"}}})
+                if status == HTTPStatus.OK:
+                    return HTTPStatus.OK, {"result": result, "links": links,
+                                           "progress": out["progress"]}
+        return HTTPStatus.OK, {"result": result, "links": links}
 
     def done(self, raw: Any) -> Reply:
         """Moves setup on from the calendar links once a link is saved."""

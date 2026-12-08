@@ -518,6 +518,19 @@ def test_a_link_is_removed_by_its_name(harness, page, server):
     assert r.json()["result"] == "no-such-link"
 
 
+def test_removing_the_last_link_makes_the_step_to_do_again_and_continue_needs_a_link(harness, page,
+                                                                                    server):
+    at_the_calendar_link_step(harness)
+    assert save_link(page.url).json()["progress"]["sources"]["calendar_link"] == "done"
+
+    r = call(page.url, "api/calendar-link/remove", method="POST", body={"name": "Football"})
+
+    assert r.json()["links"] == []
+    assert r.json()["progress"]["sources"]["calendar_link"] == "to-do"
+    assert statuses(page.url)["calendar_link"] == "to-do"
+    assert call(page.url, "api/calendar-link/done", method="POST", body={}).status == 400
+
+
 def test_continue_needs_a_link_saved_first(harness, page, server):
     at_the_calendar_link_step(harness)
 
