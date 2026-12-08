@@ -1,18 +1,21 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from .. import languages
+from .. import held_back, languages
 from ..brief import ActionItem, Brief, EarlierBrief, KidSection, RunNotes, from_archive, to_archive
 from ..brief_text import PRODUCT_NAME, BriefText
 from ..collectors.base import Message
 from ..config import Config, ReReminders
 from ..summarize import third_parties
 from ..week_ahead import NIGHTS_BACK, EarlierNight
+
+log = logging.getLogger(__name__)
 
 
 def write(cfg: Config, date_str: str, messages: list[Message], brief: Brief, notes: RunNotes,
@@ -23,10 +26,12 @@ def write(cfg: Config, date_str: str, messages: list[Message], brief: Brief, not
     md_path = out_dir / f"{date_str}.md"
     json_path = out_dir / f"{date_str}.raw.json"
 
+    # A Hosted Household's archive keeps a Held-back Message only as the Brief lists it (ADR 0057).
+    held = set(notes.held_back or []) if cfg.hosted else set()
     json_path.write_text(json.dumps(
         {
             "generated_at": datetime.now().isoformat(),
-            "messages": [m.to_dict() for m in messages],
+            "messages": [held_back.as_listed(m) if m.external_id in held else m.to_dict() for m in messages],
             "summary": to_archive(brief, notes),
             "calendar_created": calendar_created,
             "delivered": delivered,
@@ -165,6 +170,47 @@ def prune(cfg: Config) -> int:
     for path in _files(cfg.archive.resolved_dir() / "logs", recursive=True):
         pruned += _prune_log(path, cutoff)
     return pruned
+
+
+def strip_held_back(cfg: Config) -> int:
+    """Strips the Held-back Messages a Hosted Household's archive kept whole, as versions before
+    #1133 did, to what the Brief listed of them (held_back.as_listed, ADR 0057): those each
+    evening's summary names as held back. An evening with none left to strip stays as it is, so
+    after the first run this changes nothing. A family's own computer keeps its messages whole.
+    Returns how many evenings it rewrote."""
+    if not cfg.hosted:
+        return 0
+    stripped = 0
+    for path in _files(cfg.archive.resolved_dir()):
+        if (m := _DATED.match(path.name)) and m.group(2) == "raw.json":
+            try:
+                stripped += _strip_evening(path)
+            except Exception as e:  # noqa: BLE001 - the other evenings are still stripped
+                log.warning("Couldn't strip the held-back messages of %s: %s", path.name, e)
+    return stripped
+
+
+def _strip_evening(path: Path) -> bool:
+    """Strips one evening's Held-back Messages kept whole, as strip_held_back says, and whether it
+    rewrote the file. One it can't read is left as it is: none of its messages is known to be held
+    back."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        held = set(data["summary"].get("_held_back") or [])
+        messages = data["messages"]
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return False
+    whole = [i for i, m in enumerate(messages or []) if isinstance(m, dict) and m.get("external_id") in held
+             and not held_back.kept_as_held_back(Message.from_dict(m))]
+    if not whole:
+        return False
+    for i in whole:
+        messages[i] = held_back.as_listed(Message.from_dict(messages[i]))
+    temporary = path.with_name(f".{path.name}.stripping")
+    temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.chmod(path.stat().st_mode & 0o777)
+    temporary.replace(path)  # never half an evening, should the run stop here
+    return True
 
 
 def _files(folder: Path, recursive: bool = False) -> list[Path]:

@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from conftest import Harness, msg
+from family_brief import held_back
 
 # Three evenings in the archive, as the evening run writes them: every message it read, the held
 # back ones too. Each Brief has a Notice, so the next evenings mask its people as well.
@@ -382,3 +383,48 @@ def test_held_back_with_nothing_held_back_says_so_and_opens_nothing(harness, cap
     assert out.endswith("\nNo messages to list: none was held back.\n")
     assert harness.commands == []
     assert not list_file(harness).exists()
+
+
+# ── A Hosted Household's archive keeps a Held-back Message only as the Brief listed it (#1133)
+
+def stripped(night: list, held: tuple[str, ...]) -> dict:
+    """An evening as a Hosted Household's archive keeps it: the messages in `held` without their
+    text, and the summary naming them as held back."""
+    return {"generated_at": "2026-09-21T21:00:00",
+            "messages": [held_back.as_listed(m) if m.external_id in held else m.to_dict() for m in night],
+            "summary": {"per_kid": [], "_held_back": list(held)}, "calendar_created": [], "delivered": True}
+
+
+def test_a_hosted_household_s_held_back_messages_count_without_their_text(harness, capsys):
+    harness.write_archive("2026-09-21", stripped([*FINNISH, LATE[0]], ("g-2", "w-3", "g-7")))
+
+    out = report(harness, capsys)
+
+    found = counts(out)
+    # Kuraattori in its sender still says staff; the others' words were only in their text.
+    assert (found["Messages read"], found["Held back from the AI"]) == (7, 3)
+    assert (found["health"], found["staff"], found["text not kept"]) == (0, 1, 2)
+    assert "diagnoosi" not in out and "Koulupsykologi" not in out
+
+
+@pytest.mark.macos
+def test_held_back_lists_a_hosted_household_s_held_back_message_without_its_text(harness, capsys):
+    harness.write_archive("2026-09-21", stripped([*FINNISH, LATE[0]], ("g-2", "w-3", "g-7")))
+
+    _out, text = held_back_list(harness, capsys)
+
+    assert listed(text) == [
+        "  2026-09-21  Gmail     text not kept  Terveydenhoitaja Nieminen · Lausunto · "
+        "(held back, and its text isn't kept on the server)",
+        "  2026-09-21  Wilma     text not kept  Rehtori Saarinen · Tapaaminen · "
+        "(held back, and its text isn't kept on the server)",
+        '  2026-09-24  Gmail     staff     [Kuraattori]  Kuraattori Maija Laine · (no subject) · '
+        '"Kuraattori Maija Laine"',
+    ]
+    assert "diagnoosi" not in text and "Koulupsykologi" not in text
+
+
+def test_the_report_without_a_hosted_household_s_mark_has_no_line_for_it(harness, capsys):
+    archive(harness)
+
+    assert "text not kept" not in report(harness, capsys)
