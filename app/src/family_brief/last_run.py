@@ -5,7 +5,8 @@ can't tell a run that failed from one that never started. The Run Report is writ
 that started, however it ended, and holds nothing of the Household's: only the fields FIELDS names,
 each a time, a number or one of a fixed set of keys. That is Parent Recap's version, the system and
 its version, when the run ended and how it was started, its exit code, duration and peak memory,
-each Source's result, the AI's, the Brief's outcome, how the program's last update went (UPDATES),
+each Source's result (WhatsApp's, while paired, with how many whole hours its Linked Device has
+been without a connection), the AI's, the Brief's outcome, how the program's last update went (UPDATES),
 and for an exception that ended the run its type and the line of Parent Recap's own code it was
 raised at, never its message. A failure with no key of its own is an unknown one (UNKNOWN), never
 its text.
@@ -54,6 +55,10 @@ AI_RESULTS = ("ok", "busy", "timed-out", "failed")
 # tried one came to. The report is written before the evening's own update, so it is the one before.
 UPDATES = ("none", "updated", "failed", "switched-back", "waiting-for-family")
 BACKENDS = get_args(LLMConfig.model_fields["backend"].annotation)  # the config's llm.backend
+# The Sources read through a Linked Device, whose result also says, while it is paired, how many
+# whole hours it has been without a connection (#1130): 0 while connected.
+NOT_CONNECTED = frozenset({"whatsapp"})
+NOT_CONNECTED_HOURS = "not_connected_hours"
 
 _VERSION = re.compile(r"[0-9]+(\.[0-9]+)*([.+-][0-9A-Za-z.]+)?|unknown")
 _SYSTEM_VERSION = re.compile(r"[0-9][0-9A-Za-z.+_-]{0,39}|unknown")
@@ -93,6 +98,12 @@ class Report:
 
     def failed(self, source: str, cause: str) -> None:
         self.sources[source] = {"failed": cause if cause in CAUSES else UNKNOWN}
+
+    def not_connected(self, source: str, hours: int) -> None:
+        """How many whole hours the Source's Linked Device has been without a connection, beside
+        its result (#1130): only a Source NOT_CONNECTED names, and only once it has a result."""
+        if source in NOT_CONNECTED and source in self.sources:
+            self.sources[source][NOT_CONNECTED_HOURS] = hours
 
     def asked_ai(self, backend: str, result: str) -> None:
         self.ai = {"backend": backend, "result": result}
@@ -274,15 +285,21 @@ def _object(required: dict[str, Callable[[object], bool]],
     return check
 
 
-def _source_result(value: object) -> bool:
-    return (_object({"read": _whole})(value) or _object({"failed": _one_of(CAUSES)})(value))
+def _hours(value: object) -> bool:
+    return _whole(value) and value >= 0  # type: ignore[operator]
+
+
+def _source_result(name: str, value: object) -> bool:
+    extra = {NOT_CONNECTED_HOURS: _hours} if name in NOT_CONNECTED else None
+    return (_object({"read": _whole}, extra)(value)
+            or _object({"failed": _one_of(CAUSES)}, extra)(value))
 
 
 def _sources(value: object) -> bool:
     from .sources import ALL  # each Source's name, which the registry fixes
     names = {s.name for s in ALL}
     return isinstance(value, dict) and all(
-        name in names and _source_result(result) for name, result in value.items())
+        name in names and _source_result(name, result) for name, result in value.items())
 
 
 def _causes(value: object) -> bool:

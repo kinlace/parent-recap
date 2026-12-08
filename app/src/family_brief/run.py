@@ -715,14 +715,22 @@ def _quiet_night(state: State, coverage: dict[str, dict], sends: bool) -> _Ended
     return _Ended(0)
 
 
-def _report_sources(report: last_run.Report, coverage: dict[str, dict]) -> None:
+def _report_sources(cfg: Config, report: last_run.Report, coverage: dict[str, dict]) -> None:
     """Each Source's result for the Run Report: what it read, or why it failed by a cause's key,
-    never its error's text."""
+    never its error's text. WhatsApp's, while its Linked Device is paired, also says how many
+    whole hours that has been without a connection (#1130)."""
     for source, c in coverage.items():
         if c["error"]:
             report.failed(source, _source_cause(c["error"]))
         else:
             report.read(source, c["count"])
+    if "whatsapp" in coverage:
+        from . import linked_device
+        from .collectors import whatsapp
+        if whatsapp.connected(cfg):
+            hours = linked_device.link().hours_not_connected(datetime.now(timezone.utc))
+            if hours is not None:
+                report.not_connected("whatsapp", hours)
 
 
 def _source_cause(error: str) -> str:
@@ -777,7 +785,7 @@ def _run(cfg: Config, options: Options, io: IO, caught_up: bool,
         catch_up_lookback(cfg, state)
 
     read = _read(cfg, options, io, state, started)
-    _report_sources(report, read.coverage)
+    _report_sources(cfg, report, read.coverage)
     tonight = plan(options, anything_new=read.anything_new,
                    nothing_could_be_read=_nothing_could_be_read(cfg, read.coverage))
     if tonight.ending == "nothing_read":

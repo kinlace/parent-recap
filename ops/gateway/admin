@@ -20,8 +20,9 @@ maintainers how it went; `autodeploy pause` stops it.
 runs: the Households' status, the gateway's services and a pending reboot, mailed to the
 maintainers from the Brief's address through Email Delivery, as the relay sends, only when
 something is wrong. The mail holds only the status lines of the Households marked ❌, ⚠️ or ❓,
-the services' names, the reboot, and the Finnish egress for Wilma (ADR 0046) when it doesn't
-answer, never its address. `signed-up LABEL` (#814), which the sign-up service runs
+the services' names, the reboot, the Finnish egress for Wilma (ADR 0046) when it doesn't
+answer, never its address, and the labels `admin reports` gives the Households whose last two Run
+Reports both say WhatsApp's Linked Device was without a connection for over a day (#1130). `signed-up LABEL` (#814), which the sign-up service runs
 through sudo once it has made a Household, mails them the same way that Household's label, its
 note in households.json, with the name the family gave, and the time its Brief comes: nothing else
 of it.
@@ -279,7 +280,7 @@ def main(argv: list[str], paths: Paths | None = None,
             if args not in ([], ["--mail"]):
                 raise Usage("check [--mail]")
             return _check(paths, run or _run, mail=bool(args), smtp=smtp,
-                          today=today or _today(), answers=answers or _answers)
+                          today=today or _today(), answers=answers or _answers, fetch=fetch)
         if task == "signed-up":
             if len(args) != 1 or not LABEL.fullmatch(args[0]):
                 raise Usage("signed-up ph-XXXXXXXX")
@@ -1713,11 +1714,15 @@ def _changelog(paths: Paths, commit: str, tag: str) -> str:
 
 def _check(paths: Paths, run: Callable[[list[str], dict], tuple[int, str]], mail: bool,
            smtp: Callable[..., Any] | None, today: str,
-           answers: Callable[[str, int], bool] | None = None) -> int:
+           answers: Callable[[str, int], bool] | None = None,
+           fetch: Callable[..., dict] | None = None) -> int:
     """Prints what is wrong, or that nothing is; with `mail`, mails it to the maintainers when
     something is, and fails only when that mail couldn't go. Without, 1 when something is. When
     the server has a Finnish egress for Wilma, it first says whether that answers."""
     found = _problems(paths, run)
+    not_connected = _not_connected(paths, fetch)
+    if not_connected:
+        found.append(not_connected)
     egress = _egress(paths, answers or _answers)
     if egress:
         found.append(egress)
@@ -1776,6 +1781,25 @@ def _problems(paths: Paths, run: Callable[[list[str], dict], tuple[int, str]]) -
         # As `signup status` says it (REBOOT_PENDING in family_brief/signup/status.py).
         found.append("Reboot pending: the server waits for a reboot to apply updates")
     return found
+
+
+def _not_connected(paths: Paths, fetch: Callable[..., dict] | None) -> str | None:
+    """The Households on their own computers whose last two Run Reports both say WhatsApp's
+    Linked Device was without a connection for over a day (#1130), by the label `admin reports`
+    gives them: nothing else of their reports. Without the relay installed there are none to
+    read; without Bifrost's login a Household with a key is named by its id."""
+    if not paths.relay.exists():
+        return None
+    relay = _relay(paths)
+    login = _env(paths.bifrost_env)
+    keys = relay.Bifrost(paths.bifrost_url, login.get(ADMIN_LOGIN[0], ""),
+                         login.get(ADMIN_LOGIN[1], ""), fetch=fetch)
+    labels = relay.not_connected_households(keys, paths.relay_state)
+    if not labels:
+        return None
+    hours = int(relay.NOT_CONNECTED_MARKED.total_seconds() // 3600)
+    return (f"WhatsApp not connected for over {hours} hours in each of the last two Run Reports "
+            "(sudo admin reports KEY-OR-ID shows them):\n" + "\n".join(labels))
 
 
 EGRESS_SETTING = "WILMA_EGRESS_PROXY"  # as family_brief/wilma_egress.py reads it

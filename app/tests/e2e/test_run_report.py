@@ -81,6 +81,47 @@ def test_a_source_that_failed_is_an_unknown_failure_without_its_text(harness):
     assert report["brief"] == {"outcome": "sent"}
 
 
+def test_a_paired_linked_device_says_how_many_hours_it_has_been_without_a_connection(harness):
+    normal_night(harness, "en")
+    three_days_ago = (NOW - timedelta(days=3)).isoformat()
+    harness.source_fakes["whatsapp"].status(paired=True, connected_since=None,
+                                            last_connected=three_days_ago, link_ended_at=None)
+
+    assert harness.run() == 0
+
+    assert report_of(harness)["sources"]["whatsapp"] == {"read": 2, "not_connected_hours": 72}
+
+
+def test_a_linked_device_connected_now_says_zero_hours(harness):
+    normal_night(harness, "en")
+
+    assert harness.run() == 0
+
+    assert report_of(harness)["sources"]["whatsapp"] == {"read": 2, "not_connected_hours": 0}
+
+
+def test_a_linked_device_not_paired_says_no_hours(harness):
+    normal_night(harness, "en")
+    harness.source_fakes["whatsapp"].status(paired=False, connected_since=None,
+                                            last_connected=(NOW - timedelta(days=3)).isoformat(),
+                                            link_ended_at=(NOW - timedelta(days=2)).isoformat())
+
+    harness.run()
+
+    assert report_of(harness)["sources"]["whatsapp"] == {"failed": "needs-pairing"}
+
+
+def test_hours_without_a_connection_go_only_on_whatsapp_and_as_a_whole_number(harness):
+    assert last_run.problems({"sources": {"whatsapp": {"read": 0, "not_connected_hours": 5}}}) == []
+    assert last_run.problems({"sources": {"whatsapp": {"failed": "unknown",
+                                                       "not_connected_hours": 5}}}) == []
+    for wrong in ({"gmail": {"read": 0, "not_connected_hours": 5}},
+                  {"whatsapp": {"read": 0, "not_connected_hours": -1}},
+                  {"whatsapp": {"read": 0, "not_connected_hours": 1.5}},
+                  {"whatsapp": {"read": 0, "not_connected_hours": "7"}}):
+        assert last_run.problems({"sources": wrong}) == ["sources"]
+
+
 def test_a_night_no_source_could_be_read_says_the_brief_failed_for_it(harness):
     for source in ("gmail", "wilma", "whatsapp", "myclub"):
         harness.sources[source] = RuntimeError(f"down for {ADDRESS}")
@@ -89,7 +130,10 @@ def test_a_night_no_source_could_be_read_says_the_brief_failed_for_it(harness):
 
     report = report_of(harness)
     assert report["brief"] == {"outcome": "failed", "cause": "nothing-read"}
-    assert all(r == {"failed": "unknown"} for r in report["sources"].values())
+    assert all(r == {"failed": "unknown"} for name, r in report["sources"].items()
+               if name != "whatsapp")
+    # Still paired, so how long the Linked Device has been without a connection goes too.
+    assert report["sources"]["whatsapp"] == {"failed": "unknown", "not_connected_hours": 0}
 
 
 def test_a_brief_nobody_got_failed_and_a_model_that_failed_says_so(harness):

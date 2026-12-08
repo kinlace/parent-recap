@@ -162,6 +162,18 @@ class Link:
     last_connected: datetime | None = None
     ended_at: datetime | None = None
 
+    def hours_not_connected(self, now: datetime) -> int | None:
+        """How many whole hours the paired link has been without a connection at `now`: 0 while
+        connected, else since it last was. None when it isn't paired or hasn't connected since
+        it was paired, so there is no time to count from."""
+        if not self.paired or self.ended_at is not None:
+            return None
+        if self.connected_since is not None:
+            return 0
+        if self.last_connected is None:
+            return None
+        return max(0, int((now - self.last_connected).total_seconds() // 3600))
+
 
 def link() -> Link:
     """The link's status. A file that can't be read counts as no pairing."""
