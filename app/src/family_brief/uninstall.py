@@ -447,14 +447,19 @@ def _in_claude(remove: Callable[[str, str], None], program: str, name: str, type
 
 
 def _agent_connector(s: Survey, home: Path) -> None:
-    """The Agent Connector in Codex's and Claude Desktop's configs: only the entry an install added,
-    in the places the agents keep it and the files setup's record has."""
+    """The Agent Connector in Codex's and Claude Desktop's configs, in the places the agents keep
+    it and the files setup's record has, and in Claude Code when the record has it there: only the
+    entry an install added."""
     system = profile.current().system
     found = [*agent_registration.places(system, home, os.environ), *agent_registration.recorded()]
     for place in dict.fromkeys(found):
         if agent_registration.registered(place):
             s.items.append(Item(f"Agent Connector in {place.agent}", _show(place.config),
                                 partial(agent_registration.unregister, place)))
+    claude = agent_registration.claude_code_registered()
+    if claude is not None:
+        s.items.append(Item(f"Agent Connector in {agent_registration.CLAUDE_CODE}",
+                            f"its MCP server {agent_registration.NAME}", claude.remove))
 
 
 def _codex_skills(s: Survey, home: Path) -> None:

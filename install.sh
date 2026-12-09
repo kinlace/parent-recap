@@ -306,8 +306,8 @@ step 4 "Finishing..."
 if [ "$OS" = macos ]; then
   "$APP/.venv/bin/python" -m family_brief.program_entries install "$TARGET"
 fi
-# The Agent Connector registered with Codex and Claude Desktop, when each is on this Mac (Claude
-# Code gets it from the plugin's own plugin.json), made again by every install, so an update brings it.
+# The Agent Connector registered with Codex, Claude Desktop and Claude Code, when each is on this
+# Mac, made again by every install, so an update brings it.
 # A server gets none: its Hosted Households' agents aren't on it. It never fails the install.
 if [ "$OS" = macos ]; then
   "$APP/.venv/bin/python" -m family_brief.agent_registration install "$TARGET"

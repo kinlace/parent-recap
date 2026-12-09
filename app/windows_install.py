@@ -457,7 +457,8 @@ class Install:
         # puts them in ~/Applications: made again by every install, so an update brings them. It
         # never fails the install.
         self.log.run([python, "-m", "family_brief.program_entries", "install", str(self.target)])
-        # The Agent Connector registered with Codex and Claude Desktop when each is on this PC, as
+        # The Agent Connector registered with Codex, Claude Desktop and Claude Code when each is on
+        # this PC, as
         # install.sh registers it. It never fails the install.
         self.log.run([python, "-m", "family_brief.agent_registration", "install", str(self.target)])
 
