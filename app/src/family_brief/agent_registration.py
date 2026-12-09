@@ -67,15 +67,18 @@ def places(system: str, home: Path, env: Mapping[str, str]) -> list[Place]:
     version runs, has none."""
     if system not in PROFILES:
         return []
+    # Codex: ~/.codex/config.toml, under CODEX_HOME when it's set, with a [mcp_servers.<name>] table
+    # per server (https://learn.chatgpt.com/docs/config-file/config-basic,
+    # https://learn.chatgpt.com/codex/config-file/environment-variables,
+    # https://learn.chatgpt.com/docs/extend/mcp).
     found = [Place(CODEX, Path(env.get("CODEX_HOME") or home / ".codex") / "config.toml")]
+    # Claude Desktop: claude_desktop_config.json in ~/Library/Application Support/Claude on a Mac
+    # and in %APPDATA%\Claude on Windows
+    # (https://modelcontextprotocol.io/docs/develop/connect-local-servers).
     if system == "macos":
         desktop = [home / "Library" / "Application Support" / "Claude"]
     else:
         desktop = [Path(env["APPDATA"]) / "Claude"] if env.get("APPDATA") else []
-        # The Microsoft Store's Claude keeps its files in its package's own copy of %APPDATA%.
-        if env.get("LOCALAPPDATA"):
-            packages = Path(env["LOCALAPPDATA"]) / "Packages"
-            desktop += sorted(p / "LocalCache" / "Roaming" / "Claude" for p in packages.glob("Claude_*"))
     found += [Place(CLAUDE_DESKTOP, d / "claude_desktop_config.json") for d in desktop]
     return found
 
@@ -183,7 +186,7 @@ def registered(place: Place) -> bool:
     """Whether the agent's config at `place` has the Agent Connector this install added."""
     try:
         text = _read(place.config)
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         return False
     if place.agent == CODEX:
         return _codex_block(text) is not None
@@ -238,6 +241,8 @@ def _add(place: Place, server: dict[str, object]) -> None:
         text = _read(place.config)
     except FileNotFoundError:
         text = ""
+    except UnicodeDecodeError:
+        raise Left("its config isn't UTF-8 text, so it was left as it is.")
     new = _add_codex(text, server) if place.agent == CODEX else _add_desktop(text, server)
     install_record.add(KIND, str(place.config))
     if new != text:
