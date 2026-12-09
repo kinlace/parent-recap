@@ -20,7 +20,7 @@ from . import (ai_filter, gateway, held_back, languages, last_run, llm, private_
 from . import sources as source_registry
 from .actions import archive, calendar as calendar_action, email as email_action, imessage
 from .brief import Brief, EarlierBrief, RunNotes
-from .brief_text import TEXT, BriefText, Language
+from .brief_text import BriefText, Language
 from .collectors.base import CalendarEvent, Message
 from .config import Config
 from .llm import retry
@@ -326,11 +326,8 @@ def _listed(cfg: Config, events: list[CalendarEvent]) -> list[CalendarEvent]:
 def _week(cfg: Config, read: _Read, brief: Brief, model_events: list[CalendarEvent]) -> list[week_ahead.WeekItem]:
     """The Week Ahead from tonight's Sources' events, tonight's `brief` and its `model_events`, and
     the earlier evenings' Briefs (ADR 0053). No model call."""
-    t = languages.text(cfg, cfg.brief_language())
-    return week_ahead.items(
-        read.week_days, _listed(cfg, read.direct_events), brief, model_events, read.week_nights,
-        kid_called=cfg.kid_called, household=[t.household, *(x.household for x in TEXT.values())],
-        reminders=[t.re_reminder, *(x.re_reminder for x in TEXT.values())], model_events=lambda b: extract_calendar_events(b, cfg.timezone, t.untitled))
+    return week_ahead.household_items(cfg, read.week_days, _listed(cfg, read.direct_events), brief,
+                                      model_events, read.week_nights)
 
 
 # ── Writing the Brief

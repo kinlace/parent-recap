@@ -31,20 +31,17 @@ import sys
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import IO, Any
 from zoneinfo import ZoneInfo
 
-from . import (__version__, agent_connector_calls, held_back, languages, run, school_hours, sources,
-               week_ahead)
+from . import __version__, agent_connector_calls, held_back, run, school_hours, sources, week_ahead
 from .actions import archive
 from .agent_filter import AgentFilter
 from .brief import Brief, from_archive
-from .brief_text import TEXT
 from .collectors.base import CalendarEvent, Message
 from .config import Config
 from .state import State
-from .summarize import extract_calendar_events
 from .week_ahead import NIGHTS_BACK
 
 log = logging.getLogger(__name__)
@@ -53,6 +50,9 @@ NAME = "parent-recap"
 PROTOCOL_VERSION = "2025-06-18"
 DEFAULT_DAYS = 3
 UPCOMING_DAYS = 7
+# How many days before today `upcoming` names those the archive misses: the last week's, which
+# hold what is most likely coming up, rather than all the evenings it reads.
+MISSING_DAYS_BACK = 6
 MAX_DAYS = 31
 
 
@@ -556,16 +556,14 @@ def upcoming(cfg: Config, now: datetime, days: int = UPCOMING_DAYS, kid: str | N
                 messages.append(m)
     shown, held = held_back.hold_back(messages, words=cfg.ai_filter.enabled)
 
-    source_events = [ev for evening in newest_first if evening.delivered
-                     for c in evening.calendar_created if (ev := _listed_event(c, tz))]
-    source_events += [ev for m in shown if (ev := _exam_event(cfg, m, tz))]
+    # Wilma's exam Messages first, so an exam's ref is its Message's, as recent_messages gives it,
+    # rather than the event the Brief listed for it. A Message counts from an evening whose Brief
+    # never reached the parents too: it is what the Source said, as in recent_messages.
+    source_events = [ev for m in shown if (ev := _exam_event(cfg, m, tz))]
+    source_events += [ev for evening in newest_first if evening.delivered
+                      for c in evening.calendar_created if (ev := _listed_event(c, tz))]
     nights = [week_ahead.EarlierNight(e.day, from_archive(e.summary)[0]) for e in evenings if e.delivered]
-    t = languages.text(cfg, cfg.brief_language())
-    week = week_ahead.items(
-        window, source_events, Brief(), [], nights, kid_called=cfg.kid_called,
-        household=[t.household, *(x.household for x in TEXT.values())],
-        reminders=[t.re_reminder, *(x.re_reminder for x in TEXT.values())],
-        model_events=lambda b: extract_calendar_events(b, cfg.timezone, t.untitled))
+    week = week_ahead.household_items(cfg, window, source_events, Brief(), [], nights)
 
     agent = AgentFilter(cfg, [m for e in evenings for m in e.messages])
     kids = [k.called() for k in cfg.kids]
@@ -594,7 +592,7 @@ def upcoming(cfg: Config, now: datetime, days: int = UPCOMING_DAYS, kid: str | N
         "to": window[-1].isoformat(),
         "kids": groups,
         "held_back": _held_back(held),
-        "missing_days": _missing_days(cfg, today - timedelta(days=UPCOMING_DAYS - 1), today - timedelta(days=1)),
+        "missing_days": _missing_days(cfg, today - timedelta(days=MISSING_DAYS_BACK), today - timedelta(days=1)),
     }
     notes = ["Each Kid's items are by date. An item with kid null is about the whole family or no one "
              "Kid. Items come from what Parent Recap already collected: the Sources' events and exams and "
@@ -640,8 +638,13 @@ def _exam_event(cfg: Config, m: Message, tz: ZoneInfo) -> CalendarEvent | None:
         day = date.fromisoformat(str(m.metadata.get("exam_date")))
     except ValueError:
         return None
+    at = _EXAM_TIME.search(m.body or "")  # the collector's "Time: 08:30" line, when Wilma gives one
     return CalendarEvent("wilma", m.external_id, m.subject or "Exam",
-                         datetime.combine(day, datetime.min.time(), tz), kid=_kid_of(cfg, m), all_day=True)
+                         datetime.combine(day, time(int(at[1]), int(at[2])) if at else time(0), tz),
+                         kid=_kid_of(cfg, m), all_day=at is None)
+
+
+_EXAM_TIME = re.compile(r"^Time: (\d{1,2})[:.](\d{2})\b", re.MULTILINE)
 
 
 def _changed_hours(cfg: Config, messages: list[Message], window: set[date]
@@ -654,10 +657,9 @@ def _changed_hours(cfg: Config, messages: list[Message], window: set[date]
             hours = school_hours.SchoolHours.from_dict(data)
             if hours is None or hours.day not in window:
                 continue
-            who = _kid_by_name(cfg, hours.kid)
-            if (who, hours.day) not in seen:
-                seen.add((who, hours.day))
-                out.append((who, hours, m))
+            if (hours.kid, hours.day) not in seen:  # two students no Kid matches stay two
+                seen.add((hours.kid, hours.day))
+                out.append((_kid_by_name(cfg, hours.kid), hours, m))
     return out
 
 
