@@ -3,7 +3,7 @@
 Each step that creates something adds it here: `install.sh` the program (`app`), the folder its
 versions are installed in, with the previous one kept (ADR 0047), its logs folder, the
 folder of its pinned Python and Node, the Codex skills, the plugin copy it runs from and the
-Linked Device's Baileys tree; `schedule install` the launchd jobs; storing a Gmail App Password its Keychain account; installing the
+Linked Device's Baileys tree, and the agents' configs it registered the Agent Connector in; `schedule install` the launchd jobs; storing a Gmail App Password its Keychain account; installing the
 wilma CLI and saving its sign-in the CLI's folder and the profile's id; installing Claude Code's
 plugin, and its marketplace, their names. Only what setup installed goes in: a Wilma profile,
 plugin or marketplace that was there before stays when Parent Recap is uninstalled. Uninstall
@@ -25,7 +25,7 @@ import threading
 from pathlib import Path
 
 KINDS = ("program", "versions", "logs", "runtime", "plugin", "codex-skill", "launchd", "keychain", "wilma-cli",
-         "wilma-profile", "claude-plugin", "claude-marketplace", "baileys", "command", "user-path")
+         "wilma-profile", "claude-plugin", "claude-marketplace", "baileys", "command", "user-path", "agent-connector")
 
 
 # The setup page's steps run in threads; two adds at once would each write the record without the

@@ -211,10 +211,11 @@ def program(mac: dict, requires: tuple[str, ...], constraints: str | None = None
     # The real ones record what the install made (test_uninstall.py), put the command on the PATH
     # (test_command_path.py), install the Baileys tree (test_baileys_install.py), restart the
     # Linked Device (test_jobs.py), put Parent Recap Settings and Check in ~/Applications
-    # (test_program_entries.py) and update the evening schedule (test_schedule_update.py). These
+    # (test_program_entries.py), register the Agent Connector with the family's agents
+    # (test_agent_registration.py) and update the evening schedule (test_schedule_update.py). These
     # note, in order, that they were asked.
     for module in ("install_record", "command_path", "baileys_install", "linked_device",
-                   "program_entries", "schedule_update"):
+                   "program_entries", "agent_registration", "schedule_update"):
         (app / "family_brief" / f"{module}.py").write_text(
             "import pathlib, sys\n"
             "with open(pathlib.Path.home() / 'installer.calls', 'a') as calls:\n"
@@ -423,7 +424,7 @@ def test_every_install_on_a_mac_updates_the_evening_schedule_last(mac):
 
     assert (mac["home"] / "installer.calls").read_text() == (
         "install_record program\ncommand_path install\nbaileys_install install\n"
-        "linked_device restart\nprogram_entries install\nschedule_update\n") * 2
+        "linked_device restart\nprogram_entries install\nagent_registration install\nschedule_update\n") * 2
 
 
 @pytest.mark.macos
@@ -1322,6 +1323,8 @@ def test_a_linux_server_gets_the_linux_builds_for_its_chip(mac, machine, arch):
     assert (mac["home"] / "installer.calls").read_text().splitlines()[1] == "command_path install"
     # A Hosted Household's server gets no Settings or Check entries (ADR 0042).
     assert "program_entries install" not in (mac["home"] / "installer.calls").read_text()
+    # Nor the Agent Connector in its agents: a Hosted Household's agents aren't on it (#1145).
+    assert "agent_registration install" not in (mac["home"] / "installer.calls").read_text()
 
 
 @pytest.mark.posix
