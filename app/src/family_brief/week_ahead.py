@@ -35,7 +35,9 @@ class WeekItem:
     """One line of the Week Ahead: an Action Item due on `day` (`due`), or an event on it, at
     `time` ("HH:MM") when it has one. `detail` is the first line of an event's description.
     A Source's own event (`from_source`) keeps its words in every language, as the Brief's list of
-    new events does; the rest is the model's text, which a translation translates."""
+    new events does; the rest is the model's text, which a translation translates. `refs` are the
+    (Source, id) of what it comes from, a Message or a Source's event, for the Agent Connector to
+    cite; the Brief doesn't show them."""
     day: date
     kid: str | None
     text: str
@@ -43,6 +45,7 @@ class WeekItem:
     detail: str = ""
     due: bool = False
     from_source: bool = False
+    refs: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass
@@ -73,7 +76,8 @@ def _detail(description: str | None) -> str:
 def _event_item(ev: CalendarEvent, kid: str | None, from_source: bool) -> WeekItem:
     return WeekItem(ev.start.date(), kid, ev.title,
                     None if ev.all_day else f"{ev.start.hour:02}:{ev.start.minute:02}",
-                    _detail(ev.description), from_source=from_source)
+                    _detail(ev.description), from_source=from_source,
+                    refs=((ev.source, ev.external_id),) if ev.external_id else ())
 
 
 _WORD = re.compile(r"\w+")
@@ -137,7 +141,8 @@ def items(days: list[date], source_events: Iterable[CalendarEvent], tonight: Bri
                     day = date.fromisoformat(str(a.by)[:10])
                 except ValueError:
                     continue
-                out.append(WeekItem(day, kid_of(section.kid), _unprefixed(a.what, prefixes), due=True))
+                out.append(WeekItem(day, kid_of(section.kid), _unprefixed(a.what, prefixes), due=True,
+                                    refs=tuple((s, r) for r, got in (a.ref_sources or {}).items() for s in got)))
         return out
 
     candidates = [

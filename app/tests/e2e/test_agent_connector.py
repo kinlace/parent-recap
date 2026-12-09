@@ -133,7 +133,7 @@ def test_the_agent_finds_recent_messages_among_the_tools(harness, client):
     assert answers["init"]["result"]["serverInfo"]["name"] == "parent-recap"
     assert "tools" in answers["init"]["result"]["capabilities"]
     tools = {t["name"]: t for t in answers[2]["result"]["tools"]}
-    assert list(tools) == ["list_sources", "recent_messages", "brief", "refresh"]
+    assert list(tools) == ["list_sources", "recent_messages", "brief", "refresh", "upcoming"]
     assert tools["list_sources"]["annotations"]["readOnlyHint"] is True
     assert tools["list_sources"]["inputSchema"]["type"] == "object"
     assert "Wilma" in tools["list_sources"]["description"]
