@@ -1,7 +1,8 @@
 """WhatsApp, read from the Linked Device's message store (ADR 0027): the records follow kept of the
 picked groups, one line of JSON each as `baileys/linked_device.mjs` describes them, whose text is
 already a placeholder such as "[image]" for media without one. Each evening run first writes the
-picked groups' ids for follow, and prunes the store once it has been read."""
+picked groups' ids for follow, and prunes the store once it has been read; the Agent Connector's
+refresh only reads it."""
 from __future__ import annotations
 
 import logging
@@ -41,13 +42,21 @@ def collect(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
     from ..run import MAX_CATCH_UP_HOURS  # here: the run module imports most of the program
 
     linked_device.keep_picked(cfg)
-    found = linked_device.picked_records(cfg, linked_device.records())
+    collected = refresh(cfg, state, kid_terms)
     # Never before a record the run could still read: a lookback widened after missed nights
     # reaches back at most MAX_CATCH_UP_HOURS.
     try:
         linked_device.prune(max(MAX_CATCH_UP_HOURS, cfg.whatsapp.lookback_hours))
     except OSError as e:  # tried again tomorrow
         log.warning("the Linked Device's message store couldn't be pruned: %s", e)
+    return collected
+
+
+def refresh(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
+    """The picked groups' Messages in the store, as `collect` gives them, for the Agent Connector's
+    refresh (ADR 0055): it writes nothing to the Linked Device's folder and never prunes the store,
+    and the seen marks it makes are in `state` only, which the caller never saves."""
+    found = linked_device.picked_records(cfg, linked_device.records())
     return Collected(messages=to_messages(cfg, state, found))
 
 

@@ -226,7 +226,7 @@ slowest tests, so add one for a main path, not for each result.
 
 | File                      | What it covers                                                                                                     |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `test_agent_connector.py` | `parent-recap agent-connector` through a test MCP client over stdio: `recent_messages` through the AI filter for agents, the manage switch, the filter off, a missing day (#1141); `list_sources` before and after the first evening run, a Source not read with why, no secret, the per-day call count (#1140); `brief` latest and by date, a date without one, the manage switch, the filter off (#1142) |
+| `test_agent_connector.py` | `parent-recap agent-connector` through a test MCP client over stdio: `recent_messages` through the AI filter for agents, the manage switch, the filter off, a missing day (#1141); `list_sources` before and after the first evening run, a Source not read with why, no secret, the per-day call count (#1140); `brief` latest and by date, a date without one, the manage switch, the filter off (#1142); `refresh` reads only Gmail, WhatsApp, MyClub and Eepos, never Wilma or eVaka, leaves the state and the Linked Device's store as they were, a Source it can't read said with why, no secret (#1144) |
 
 ## Adapter tests
 

@@ -11,6 +11,10 @@ Tools:
   read again now (#1140).
 - `recent_messages`: the messages of the last few days, optionally of one Source or one Kid.
 - `brief`: the archived Brief of one evening, the latest by default, as text.
+- `refresh`: reads the Sources where reading changes nothing (school Gmail, WhatsApp's Linked
+  Device file, MyClub and Eepos) again now and gives what came since the last evening run (#1144).
+  Never Wilma or eVaka, and never the evening run's state: a message the agent saw still reaches
+  that evening's Brief.
 
 Each call of a tool is counted per day (agent_connector_calls.py), by the tool's name only.
 """
@@ -29,11 +33,11 @@ from datetime import date, datetime, timedelta
 from typing import IO, Any
 from zoneinfo import ZoneInfo
 
-from . import __version__, agent_connector_calls, held_back, sources
+from . import __version__, agent_connector_calls, held_back, run, sources
 from .actions import archive
 from .agent_filter import AgentFilter
 from .brief import from_archive
-from .collectors.base import Message
+from .collectors.base import CalendarEvent, Message
 from .config import Config
 from .state import State
 from .week_ahead import NIGHTS_BACK
@@ -156,7 +160,7 @@ def list_sources(cfg: Config, now: datetime) -> dict[str, Any]:
             "can be asked about."]
     else:
         result["notes"] = [
-            "A Source with refreshable true can be read again when the parent asks for fresh news; "
+            "A Source with refreshable true can be read again with refresh when the parent asks for fresh news; "
             "the others (such as Wilma and eVaka) are only as new as their last_read time, from the "
             "last evening run."]
     return result
@@ -400,6 +404,103 @@ def _held_back(held: list[Message]) -> list[dict[str, Any]]:
             for name, count in Counter(m.source for m in held).items()]
 
 
+# ── refresh
+
+
+def refresh(cfg: Config, now: datetime, source: str | None = None) -> dict[str, Any]:
+    """The refreshable Sources the Household reads, or the one `source`, read again now (ADR 0055):
+    the Messages that came since the last evening run, through the AI filter for agents with the
+    Held-back Messages only counted, the coming events the calendars give now, and each Source not
+    read now with why. The evening run's state is read, never saved, so its seen marks stay as the
+    run left them; the archive and the Linked Device's store are only read."""
+    state = State(cfg.resolved_state_path())  # never saved
+    tz = ZoneInfo(cfg.timezone)
+    unread = sources.unread(cfg, state)
+    household = [s for s in sources.available() if s.connected(cfg) or s.name in unread]
+    if source:
+        wanted = sources.named(_source_named(source))
+        if wanted not in household:
+            raise ToolError(f"This family's Parent Recap doesn't read {wanted.label()}. It reads: "
+                            + ", ".join(s.label() for s in household) + ".")
+        if not wanted.refreshable:
+            raise ToolError(_not_refreshable(wanted, state, tz))
+        household = [wanted]
+    readable = [s.name for s in household if s.refreshable and s.name not in unread]
+    reading = cfg.model_copy(deep=True)  # each lookback reaches back to its last caught-up run
+    run.catch_up_lookback(reading, state)
+    coverage: dict[str, dict] = {}
+    found, events = run.collect(reading, state, readable, coverage, refresh=True)
+
+    not_refreshed = []
+    for s in household:
+        if not s.refreshable:
+            why = _not_refreshable(s, state, tz)
+        elif s.name in unread:
+            why = f"{s.label()} can't be read now: it {unread[s.name].reason}, which the parent does on the setup page."
+        elif coverage.get(s.name, {}).get("error"):
+            why = (f"{s.label()} couldn't be read just now; try again later. What the evening run read of it "
+                   "is in recent_messages.")
+        else:
+            continue
+        not_refreshed.append({"source": s.label(), "why": why})
+
+    new = _not_archived(cfg, found, now.astimezone(tz).date())
+    kids = {(m.source, m.external_id): _kid_of(cfg, m) for m in new}
+    shown, held = held_back.hold_back(new, words=cfg.ai_filter.enabled)
+    shown.sort(key=lambda m: m.timestamp, reverse=True)
+    agent = AgentFilter(cfg, [m.to_dict() for m in shown])
+    since = state.last_run_at
+    notes = [(f"The messages are those that came since the last evening run ({_iso(since, tz)}); "
+              "recent_messages has the earlier ones. " if since else
+              "Parent Recap's evening run hasn't run yet, so the messages are all those of the last day or so. ")
+             + "The events are the coming ones the calendars give now, whether or not a Brief listed them."]
+    if held:
+        notes.append(_HELD_BACK_NOTE)
+    notes += _filter_notes(cfg)
+    return {
+        "as_of": now.astimezone(tz).isoformat(timespec="seconds"),
+        "since": _iso(since, tz),
+        "refreshed": [s.label() for s in household if s.name in coverage and not coverage[s.name]["error"]],
+        "messages": [_item(agent, m, kids[m.source, m.external_id], tz) for m in shown],
+        "events": [_event(cfg, agent, e) for e in sorted(events, key=lambda e: e.start)],
+        "held_back": _held_back(held),
+        "not_refreshed": not_refreshed,
+        "notes": notes,
+    }
+
+
+def _not_refreshable(source: sources.Source, state: State, tz: ZoneInfo) -> str:
+    """Why `source` isn't read on a parent's request, and how fresh what the agent has of it is."""
+    last = state.caught_up_at(source.name) if state.last_run_at else None
+    fresh = (f"What it had is as of the last evening run that read it, {last.astimezone(tz):%Y-%m-%d %H:%M}"
+             if last else "The evening run hasn't read it yet")
+    return (f"{source.label()} can't be read again now: only the evening run reads it, as reading it has "
+            "effects the family would notice (a sign-in that signs the parent out, or messages marked as "
+            f"read that the evening Brief would then miss). {fresh}; recent_messages gives it.")
+
+
+def _not_archived(cfg: Config, found: list[Message], today: date) -> list[Message]:
+    """The Messages of `found` that no evening the lookback reaches archived, each once. One the
+    evening run read but didn't mark seen, as on an evening whose Brief wasn't sent, is archived."""
+    first = today - timedelta(hours=run.MAX_CATCH_UP_HOURS, days=1)
+    seen = {(m.get("source"), m.get("external_id")) for e in _evenings(cfg, first, today) for m in e.messages}
+    out = []
+    for m in found:
+        if (m.source, m.external_id) not in seen:
+            seen.add((m.source, m.external_id))
+            out.append(m)
+    return out
+
+
+def _event(cfg: Config, agent: AgentFilter, e: CalendarEvent) -> dict[str, Any]:
+    """A calendar's coming event as the agent reads it."""
+    data = e.to_dict()
+    out = {"source": sources.label_of(e.source), "kid": cfg.kid_called(e.kid) if e.kid else None,
+           "title": agent.text(e.title), "start": data["start"], "end": data["end"],
+           "location": agent.text(e.location), "description": agent.text(e.description) or None}
+    return {k: v for k, v in out.items() if v is not None or k == "kid"}
+
+
 # ── The tools as the agent sees them
 
 _SOURCE_LABELS = ", ".join(s.label() for s in sources.ALL)
@@ -461,6 +562,27 @@ TOOLS: list[dict[str, Any]] = [
         },
         "annotations": {"readOnlyHint": True, "openWorldHint": False},
     },
+    {
+        "name": "refresh",
+        "title": "Read the email, WhatsApp groups and calendars again now",
+        "description": (
+            "Reads school email, the WhatsApp class groups, MyClub and Eepos again now and gives what came "
+            "since the last evening run: the new messages, newest first, and the coming events of the "
+            "calendars. Use it when the parent asks for the latest news, such as \"did the class group say "
+            "anything since tonight's Brief?\". It takes a while, so use recent_messages for anything older. "
+            "Wilma and eVaka are never read again here, only by the evening run; not_refreshed says so, and "
+            "why any other Source couldn't be read now. The kids appear by their names; other people as "
+            "placeholders such as \"classmate A\". Sensitive messages are only counted, with where to read them."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "source": {"type": "string", "description": "Only this Source, such as Gmail, WhatsApp, MyClub "
+                           "or Eepos. Leave it out for all of them."},
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": True},
+    },
 ]
 
 
@@ -475,6 +597,8 @@ def _call(cfg: Config, now: Callable[[], datetime], name: str, arguments: dict[s
                                source=arguments.get("source"), kid=arguments.get("kid"))
     if name == "brief":
         return brief(cfg, now(), arguments.get("date"))
+    if name == "refresh":
+        return refresh(cfg, now(), arguments.get("source"))
     raise ToolError(f"No tool is called {name!r}.")
 
 

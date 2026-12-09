@@ -157,11 +157,13 @@ def _source_of(logger: str) -> str:
 
 def collect(cfg: Config, state: State, sources: list[str],
             coverage: dict[str, dict] | None = None,
-            reading: Callable[[str], None] | None = None) -> tuple[list[Message], list[CalendarEvent]]:
+            reading: Callable[[str], None] | None = None,
+            refresh: bool = False) -> tuple[list[Message], list[CalendarEvent]]:
     """Run each collector, isolating failures. If `coverage` is given, it is filled with
     {source: {"count": n, "error": first error or None}} for the brief's coverage line, and for a
     Source that counts its events, "messages" when it had Messages too.
-    `reading` is told each Source as its collector starts."""
+    `reading` is told each Source as its collector starts. With `refresh`, as the Agent Connector
+    reads a Source again: by its record's `refresh` where it has one (ADR 0055)."""
     kid_terms = _all_kid_terms(cfg)
     messages: list[Message] = []
     direct_events: list[CalendarEvent] = []
@@ -178,7 +180,8 @@ def collect(cfg: Config, state: State, sources: list[str],
                 reading(source)
             count, messages_too, error = 0, 0, None
             try:
-                got = record.collect(cfg, state, kid_terms)
+                read = (record.refresh or record.collect) if refresh else record.collect
+                got = read(cfg, state, kid_terms)
                 log.info("%s: collected %d messages, %d events", source, len(got.messages), len(got.events))
                 messages.extend(got.messages)
                 # A feed gives UTC; the Brief and the model's already-queued list use local time.
