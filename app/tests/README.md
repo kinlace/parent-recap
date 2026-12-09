@@ -45,7 +45,7 @@ the import path, so a test may import a helper from a test in another layer.
 
 | File                          | What it covers                                                   |
 | ----------------------------- | ---------------------------------------------------------------- |
-| `test_ai_filter.py`           | The AI filter on its own: messages in, masked text and names out |
+| `test_ai_filter.py`, `test_agent_filter.py` | The AI filter on its own: messages in, masked text and names out; for agents, "classmate A", "teacher C" and a sender's role (ADR 0056) |
 | `test_baileys_pin.py`, `test_wilma_pin.py` | The committed npm files pin Baileys and the wilma CLI (#975) and their trees, with hashes |
 | `test_brief.py`               | The Brief read from the archive and written back; old archives   |
 | `test_brief_text.py`          | The program's own Brief and Weekend Picks text                   |
@@ -221,6 +221,12 @@ slowest tests, so add one for a main path, not for each result.
 | File           | What it covers                                                                                                                |
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `test_demo.py` | `parent-recap demo` (#1029): the made-up week's whole Brief sent, no Source read, nothing of the Household changed, its own send-only key held in memory and the address confirmed, saved when it isn't |
+
+## End-to-end tests: the Agent Connector
+
+| File                      | What it covers                                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `test_agent_connector.py` | `parent-recap agent-connector` through a test MCP client over stdio: `recent_messages` through the AI filter for agents, the manage switch, the filter off, a missing day (#1141) |
 
 ## Adapter tests
 
