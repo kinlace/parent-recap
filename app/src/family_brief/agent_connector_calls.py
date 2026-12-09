@@ -16,6 +16,7 @@ from .config import Config
 log = logging.getLogger(__name__)
 
 FILE = "agent-connector-calls.json"
+DAYS = 7  # how many days, counting today, doctor's line sums
 
 
 def path(cfg: Config) -> Path:
@@ -34,27 +35,24 @@ def read(cfg: Config) -> dict[str, dict[str, int]]:
             for day, tools in data.items() if isinstance(tools, dict)}
 
 
-def summary(cfg: Config, now: datetime, days: int = 7) -> str:
-    """doctor's line on the calls of the last `days` days, today's among them, and each tool's
-    count, most called first."""
+def summary(cfg: Config, now: datetime) -> str:
+    """doctor's line on the calls of the last DAYS days, counting today, today's among them, and
+    each tool's count, most called first."""
     today = now.astimezone(ZoneInfo(cfg.timezone)).date()
-    first = (today - timedelta(days=days - 1)).isoformat()
     counts = read(cfg)
+    by_day = [counts.get((today - timedelta(days=back)).isoformat(), {}) for back in range(DAYS)]
     tools: dict[str, int] = {}
-    for day, by_tool in counts.items():
-        if first <= day <= today.isoformat():
-            for tool, n in by_tool.items():
-                tools[tool] = tools.get(tool, 0) + n
+    for by_tool in by_day:
+        for tool, n in by_tool.items():
+            tools[tool] = tools.get(tool, 0) + n
     total = sum(tools.values())
     if not total:
-        return (f"your AI agent hasn't called it in the last {days} days "
-                "(Parent Recap adds it to Claude Code, Claude Desktop and Codex)")
-    today_n = sum(counts.get(today.isoformat(), {}).values())
+        return f"your AI agent hasn't called it in the last {DAYS} days"
     each = ", ".join(f"{tool} {n}" for tool, n in
                      sorted(tools.items(), key=lambda item: (-item[1], item[0])))
     times = "once" if total == 1 else f"{total} times"
-    return (f"your AI agent called it {times} in the last {days} days, {today_n} of them today "
-            f"({each})")
+    return (f"your AI agent called it {times} in the last {DAYS} days, "
+            f"{sum(by_day[0].values())} of them today ({each})")
 
 
 def count(cfg: Config, tool: str, now: datetime) -> None:

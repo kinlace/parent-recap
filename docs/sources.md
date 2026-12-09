@@ -301,7 +301,7 @@ Tell the user in plain words what the AI company behind their agent sees, Anthro
 
 This reduces what the AI company gets and guarantees nothing: a name the program can't recognise inside a message's text still reaches it. With the AI filter off, the agent gets the messages as they are. Where to turn off training on the conversations is in the README's [What the AI sees](../README.md#what-the-ai-sees).
 
-`doctor`'s Agent Connector line says how often the agent called it in the last 7 days, by tool: only those counts are kept, in `~/.family/agent-connector-calls.json`, never what was asked or answered.
+`doctor`'s Agent Connector line says how often the agent called it in the last 7 days, by tool: only those counts are kept, in `agent-connector-calls.json` beside the state file (`~/.family/` by default), never what was asked or answered.
 
 ## Adding a Source
 
