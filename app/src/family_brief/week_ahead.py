@@ -18,9 +18,13 @@ import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
+from typing import TYPE_CHECKING
 
 from .brief import Brief
 from .collectors.base import CalendarEvent
+
+if TYPE_CHECKING:
+    from .config import Config
 
 # How many evenings back the archive is read for the week's items: as far ahead as a Source looks
 # (eVaka's and Social Schools' four weeks), and as far as teachers add exams (ADR 0040).
@@ -160,6 +164,22 @@ def items(days: list[date], source_events: Iterable[CalendarEvent], tonight: Bri
         if item.day in week and item.text.strip() and not any(_same(item, t) for t in taken):
             taken.append(item)
     return sorted(taken, key=lambda i: (i.day, i.due, i.time is not None, i.time or ""))
+
+
+def household_items(cfg: Config, days: list[date], source_events: Iterable[CalendarEvent], tonight: Brief,
+                    tonight_events: Iterable[CalendarEvent], earlier: list[EarlierNight]) -> list[WeekItem]:
+    """`items` for the Household `cfg`: its Kids as the Brief calls them, any language's label for
+    the whole Household and re-reminder prefix, and an earlier Brief's events read in its zone.
+    The evening run's Week Ahead and the Agent Connector's `upcoming` both gather them so."""
+    from . import languages
+    from .brief_text import TEXT
+    from .summarize import extract_calendar_events
+
+    t = languages.text(cfg, cfg.brief_language())
+    return items(days, source_events, tonight, tonight_events, earlier, kid_called=cfg.kid_called,
+                 household=[t.household, *(x.household for x in TEXT.values())],
+                 reminders=[t.re_reminder, *(x.re_reminder for x in TEXT.values())],
+                 model_events=lambda b: extract_calendar_events(b, cfg.timezone, t.untitled))
 
 
 def by_day(week: list[WeekItem]) -> list[tuple[date, list[WeekItem], int]]:

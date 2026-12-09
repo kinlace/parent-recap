@@ -1,8 +1,9 @@
 """The Agent Connector's `upcoming` (#1143), driven through main() by a test MCP client over stdio:
 the events, exams, Changed School Hours and Action Items due in the next days, per Kid, gathered
 from the archive as the Week Ahead gathers them (ADR 0053), through the AI filter for agents (ADR
-0056). Each item has its date, Source and a stable ref; a Brief that never reached the parents adds
-nothing; the same thing told on several evenings is listed once. NOW is Sunday 2026-09-27 21:00."""
+0056). Each item has its date, Source and a stable ref; what a Brief that never reached the parents
+told is left out; the same thing told on several evenings is listed once. NOW is Sunday 2026-09-27
+21:00."""
 from __future__ import annotations
 
 import re
@@ -47,7 +48,7 @@ NOT_DELIVERED = {
 THREE_EVENINGS_AGO = {
     "generated_at": "2026-09-25T21:00:00",
     "messages": [
-        msg("wilma", EXAM, "2026-09-25T17:00:00+03:00", "[2026-09-30 Wed · in 5 days]\nSubject: Matematiikka",
+        msg("wilma", EXAM, "2026-09-25T17:00:00+03:00", "[2026-09-30 Wed · in 5 days]\nSubject: Matematiikka\nTime: 08:30",
             subject="Exam: Matematiikka – Kertolasku", chat="exams", kid="Mia Virtanen-Example",
             metadata={"wilma_kind": "exam", "exam_date": "2026-09-30", "student_number": "7731905"}).to_dict(),
         msg("gmail", "g-2", "2026-09-25T11:00:00+03:00", "Mian diagnoosi on liitteenä.",
@@ -125,7 +126,8 @@ def test_the_coming_week_per_kid_with_dates_sources_and_refs(harness, client):
     hours, exam, history, reply = mia
     assert hours["text"] == "School 08:15–12:00 (normally 08:15–14:00)"
     assert hours["ref"] == reference("wilma", "schedule:20260927")
-    assert "Matematiikka" in exam["text"] and "time" not in exam
+    assert "Matematiikka" in exam["text"] and exam["time"] == "08:30"
+    assert exam["ref"] == reference("wilma", EXAM)  # its Message's, not the listed event's
     assert history["ref"] == reference("gmail", "801")  # the same ref recent_messages gives it
     assert re.fullmatch(r"Reply to teacher [A-Z] about the trip", reply["text"])
     leo = kid_items(result, "Leo")
