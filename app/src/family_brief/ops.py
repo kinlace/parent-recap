@@ -18,8 +18,9 @@ from pathlib import Path
 from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
-from . import (baileys_install, google_packages, languages, last_run, own_node, private_files,
-               run_report, secret_dialog, sources, wilma_egress)
+from . import (agent_connector_calls, agent_registration, baileys_install, google_packages,
+               languages, last_run, own_node, private_files, run_report, secret_dialog, sources,
+               wilma_egress)
 from .config import Config
 from .system import entries, jobs, profile, wake, windows_only
 
@@ -44,6 +45,7 @@ CHECK_ITEMS = (
     ("schedule", "Schedule"), ("last-run", "Last run"),
     ("wake", "Wake"), ("sign-in-after-update", "Sign-in after updates"),
     ("entries", "Settings and Check"), ("updates", "Updates"), ("run-report", "Run Report"),
+    ("agent-connector", "Agent Connector"),
 )
 _ITEMS = dict(CHECK_ITEMS)
 
@@ -214,6 +216,10 @@ def health_checks(config: str | None, skip_llm: bool = False, show: bool = False
     # Whether the evening run sends its Run Report, and when it last did (ADR 0048). Always OK:
     # off is the family's choice, and a report not sent goes with the next run's.
     add(OK, "run-report", run_report.status(cfg).line())
+    # How often the family's own AI agent called the Agent Connector (ADR 0055), on a Mac or a PC,
+    # where the install adds it to their agents. Always OK: an agent that doesn't call it is fine.
+    if profile.current().system in agent_registration.PROFILES:
+        add(OK, "agent-connector", agent_connector_calls.summary(cfg, datetime.now(timezone.utc)))
     return results
 
 
