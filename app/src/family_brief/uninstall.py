@@ -27,7 +27,7 @@ from typing import Callable
 import yaml
 from pydantic import ValidationError
 
-from . import (agent_registration, ai_filter_report, chat_install, command_path, install_record, last_run,
+from . import (agent_connector_calls, agent_registration, ai_filter_report, chat_install, command_path, install_record, last_run,
                linked_device, llm, ops, own_node, run_lock, run_report, setup_save, setup_wilma, sources, tools,
                update, versions)
 from .collectors.gmail import keychain_account, username_of
@@ -543,6 +543,8 @@ def _config_and_state(s: Survey, config: Path, cfg: Config | None, defaults: Con
               ("Run Reports waiting to be sent", run_report.outbox(defaults)),
               # `schedule run-now`'s note for the run it starts, which that run takes (#894).
               ("A Brief started by hand", evening.by_hand_path(defaults)),
+              # How often the family's agent called each Agent Connector tool (#1090).
+              ("The Agent Connector's call counts", agent_connector_calls.path(defaults)),
               ("The program's text in other languages", state.parent / "languages"),
               ("Where Claude, Codex and Node were found", tools.remembered_path()),
               ("Google Calendar app file", family / "calendar_credentials.json"),

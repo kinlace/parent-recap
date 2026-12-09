@@ -15,4 +15,4 @@ MYCLUB = Source("myclub", _same_everywhere("MyClub"),
                 counts_events=True, sender_domain="myclub.fi",
                 check=_in(f"{_HERE}.doctor", "check"), check_items={"myclub": "MyClub ({})"},
                 in_ics=lambda cfg: cfg.google_calendar.ics_include_myclub,
-                utc_hash_before_0_4=True, part="fi/myclub")
+                utc_hash_before_0_4=True, refreshable=True, part="fi/myclub")
