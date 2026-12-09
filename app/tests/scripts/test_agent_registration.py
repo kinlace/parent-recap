@@ -212,6 +212,20 @@ def test_a_claude_desktop_config_it_can_t_read_as_one_is_left_as_it_is(home, cap
     assert "wasn't added to Claude Desktop" in capsys.readouterr().err
 
 
+def test_a_config_that_isn_t_utf_8_is_left_as_it_is_and_the_install_goes_on(home, capsys):
+    codex, desktop = mac_places(home)
+    with_agents(codex, desktop)
+    latin1 = 'model = "gpt-5"  # caf\xe9\n'.encode("latin-1")
+    codex.write_bytes(latin1)
+
+    assert install(home) == 0
+
+    assert codex.read_bytes() == latin1
+    assert "wasn't added to Codex: its config isn't UTF-8 text" in capsys.readouterr().err
+    assert "parent-recap" in json.loads(desktop.read_text())["mcpServers"]
+    assert uninstall(home) == ["Claude Desktop"]
+
+
 def test_a_codex_config_without_a_last_newline_or_with_windows_line_endings_keeps_them(home):
     codex, _ = mac_places(home)
     codex.parent.mkdir(parents=True)
@@ -293,27 +307,24 @@ def test_uninstall_finds_a_config_in_setup_s_record_too(home):
 
 # --- On a Windows PC -----------------------------------------------------------------------------
 
-def test_on_windows_claude_desktop_s_config_is_in_appdata_and_in_the_store_app_s_own_copy(home):
+def test_on_windows_claude_desktop_s_config_is_in_appdata(home):
     env = windows_env(home)
     roaming = home / "AppData" / "Roaming" / "Claude"
-    store = home / "AppData" / "Local" / "Packages" / "Claude_pzs8sxrjxfjjc" / "LocalCache" / "Roaming" / "Claude"
     codex = home / ".codex" / "config.toml"
-    for folder in (roaming, store, codex.parent):
+    for folder in (roaming, codex.parent):
         folder.mkdir(parents=True)
     (roaming / "claude_desktop_config.json").write_text(json.dumps(DESKTOP_CONFIG))
 
     assert install(home, "windows", env) == 0
 
     python = str(home / "ParentRecap" / "app" / ".venv" / "Scripts" / "python.exe")
-    for folder in (roaming, store):
-        assert json.loads((folder / "claude_desktop_config.json").read_text())["mcpServers"]["parent-recap"] == \
-            {"command": python, "args": ARGS}
+    assert json.loads((roaming / "claude_desktop_config.json").read_text())["mcpServers"]["parent-recap"] == \
+        {"command": python, "args": ARGS}
     assert tomllib.loads(codex.read_text())["mcp_servers"]["parent-recap"]["command"] == python
     assert not (home / "Library").exists()
 
-    assert uninstall(home, "windows", env) == ["Codex", "Claude Desktop", "Claude Desktop"]
+    assert uninstall(home, "windows", env) == ["Codex", "Claude Desktop"]
     assert json.loads((roaming / "claude_desktop_config.json").read_text()) == DESKTOP_CONFIG
-    assert not (store / "claude_desktop_config.json").exists()
 
 
 def test_on_windows_the_program_s_path_reads_back_as_written(home):
