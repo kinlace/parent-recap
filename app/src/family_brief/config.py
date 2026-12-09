@@ -205,9 +205,13 @@ class AIFilterConfig(BaseModel):
     Brief lists them itself. Off: the model gets the night's messages as they are.
     mask_kids, while the filter is on: each Kid's names, aliases and their case forms go as Kid A,
     Kid B too. On by default since the eval showed the model attributes items as well without
-    them (#268, #300)."""
+    them (#268, #300).
+    agent_sees_names, while the filter is on: the Agent Connector shows Third Parties' names to the
+    Household's own agent, not "classmate A", "teacher B" (ADR 0056). Off by default; only the
+    manage skill turns it on."""
     enabled: bool = True
     mask_kids: bool = True
+    agent_sees_names: bool = False
 
 
 class ArchiveConfig(BaseModel):
