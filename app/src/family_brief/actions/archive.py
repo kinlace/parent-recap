@@ -46,6 +46,11 @@ def write(cfg: Config, date_str: str, messages: list[Message], brief: Brief, not
     return md_path
 
 
+def brief_markdown(cfg: Config, date_str: str, brief: Brief, calendar_created: list[dict]) -> str:
+    """An evening's Brief as its `.md` file has it, without the list of the evening's messages."""
+    return _render_markdown(languages.text(cfg, cfg.brief_language()), date_str, brief, calendar_created, [])
+
+
 def _render_markdown(t: BriefText, date_str: str, brief: Brief,
                      calendar_created: list[dict], messages: list[Message]) -> str:
     lines: list[str] = [f"# {PRODUCT_NAME} · {date_str}", ""]
