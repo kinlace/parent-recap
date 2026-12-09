@@ -287,6 +287,22 @@ Ask the user:
 
 In google calendar mode, the picks are written to the calendar as tentative events. When the user deletes the ones they won't go to, the program reads that the following week and adjusts its picks.
 
+## Your own AI agent (Agent Connector)
+
+Nothing to set up: the install adds Parent Recap's Agent Connector to Claude Code, Claude Desktop and Codex, each only when it is on the computer, and uninstall takes it out again ([ADR 0055](adr/0055-a-households-own-agent-reads-from-the-archive-and-refreshes-only-sources-without-side-effects.md)). The family's own agent can then answer questions such as "what does Mia need tomorrow?" from the messages and Briefs the evening run archived. On request it reads Gmail, WhatsApp, MyClub and Eepos again for what came since the evening run; Wilma and eVaka are answered from the evening run only, because reading them again would sign the parent out of Wilma or make the evening Brief miss messages. A refresh never changes what the evening Brief reads.
+
+Tell the user in plain words what the AI company behind their agent sees, Anthropic for Claude and OpenAI for Codex, since what the agent reads goes there ([ADR 0056](adr/0056-the-agent-connector-shows-a-households-own-kids-by-name-and-third-parties-as-readable-placeholders.md)):
+
+- Their own Kids by name, even when the Brief sends them as Kid A and Kid B: the parent names them in the question anyway
+- Other people as "classmate A", "parent B", "teacher C", unless they turn on the switch that shows their names (manage's "Let their own AI agent see other people's names")
+- Phone numbers, email addresses and links as `[phone 1]`, `[email 1]` and `[link 1]`
+- No sensitive message: those are only counted, with where to read them
+- The rest of each message as it is
+
+This reduces what the AI company gets and guarantees nothing: a name the program can't recognise inside a message's text still reaches it. With the AI filter off, the agent gets the messages as they are. Where to turn off training on the conversations is in the README's [What the AI sees](../README.md#what-the-ai-sees).
+
+`doctor`'s Agent Connector line says how often the agent called it in the last 7 days, by tool: only those counts are kept, in `~/.family/agent-connector-calls.json`, never what was asked or answered.
+
 ## Adding a Source
 
 Each Source is one record in a registry ([ADR 0022](adr/0022-sources-are-declared-in-one-registry.md)). The evening run, the catch-up lookback, the Brief's coverage line, `doctor` and uninstall go through the records and name no Source themselves. The e2e test modules `test_nightly_new_source` and `test_new_source_doctor_uninstall` register a made-up Source and nothing else, and show what each part of its record reaches.
