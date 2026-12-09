@@ -15,6 +15,8 @@ Tools:
   Device file, MyClub and Eepos) again now and gives what came since the last evening run (#1144).
   Never Wilma or eVaka, and never the evening run's state: a message the agent saw still reaches
   that evening's Brief.
+- `upcoming`: the events, exams, Changed School Hours and Action Items due in the next days, per
+  Kid, gathered from the archive as Sunday's Week Ahead gathers them (ADR 0053).
 
 Each call of a tool is counted per day (agent_connector_calls.py), by the tool's name only.
 """
@@ -28,18 +30,21 @@ import re
 import sys
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import IO, Any
 from zoneinfo import ZoneInfo
 
-from . import __version__, agent_connector_calls, held_back, run, sources
+from . import (__version__, agent_connector_calls, held_back, languages, run, school_hours, sources,
+               week_ahead)
 from .actions import archive
 from .agent_filter import AgentFilter
-from .brief import from_archive
+from .brief import Brief, from_archive
+from .brief_text import TEXT
 from .collectors.base import CalendarEvent, Message
 from .config import Config
 from .state import State
+from .summarize import extract_calendar_events
 from .week_ahead import NIGHTS_BACK
 
 log = logging.getLogger(__name__)
@@ -47,6 +52,7 @@ log = logging.getLogger(__name__)
 NAME = "parent-recap"
 PROTOCOL_VERSION = "2025-06-18"
 DEFAULT_DAYS = 3
+UPCOMING_DAYS = 7
 MAX_DAYS = 31
 
 
@@ -62,6 +68,9 @@ class _Evening:
     day: str
     generated_at: str | None
     messages: list[dict[str, Any]]
+    summary: Any = None
+    calendar_created: list[dict[str, Any]] = field(default_factory=list)
+    delivered: bool = True  # archives from before the flag count as delivered
 
 
 def _archived(cfg: Config, day: date) -> dict[str, Any] | None:
@@ -77,8 +86,12 @@ def _archived(cfg: Config, day: date) -> dict[str, Any] | None:
 def _evening(day: date, data: dict[str, Any]) -> _Evening:
     """An archived evening, with what isn't of the kind the archive writes left out."""
     generated_at, messages = data.get("generated_at"), data.get("messages")
+    created = data.get("calendar_created")
     return _Evening(day.isoformat(), generated_at if isinstance(generated_at, str) else None,
-                    [m for m in messages if isinstance(m, dict)] if isinstance(messages, list) else [])
+                    [m for m in messages if isinstance(m, dict)] if isinstance(messages, list) else [],
+                    data.get("summary"),
+                    [c for c in created if isinstance(c, dict)] if isinstance(created, list) else [],
+                    data.get("delivered") is not False)
 
 
 def _evenings(cfg: Config, first: date, last: date) -> list[_Evening]:
@@ -185,15 +198,23 @@ def reference(source: str, external_id: str) -> str:
     return "m-" + hashlib.sha256(f"{source}\0{external_id}".encode()).hexdigest()[:12]
 
 
-def _kid_of(cfg: Config, m: Message) -> str | None:
-    """The Kid a message is about, by the name the Brief calls them: its Source's hint, or else the
-    one Kid whose names, class or activities its chat, subject or text gives."""
-    hint = (m.kid_hint or "").strip().casefold()
+def _kid_by_name(cfg: Config, name: str | None) -> str | None:
+    """The Kid a Source names, by the name the Brief calls them, or None for no one Kid. Wilma
+    gives the Kid's full name, WhatsApp the one the config has."""
+    hint = (name or "").strip().casefold()
     if hint:
-        for k in cfg.kids:  # Wilma gives the Kid's full name, WhatsApp the one the config has
+        for k in cfg.kids:
             terms = [t.casefold() for t in k.match_terms()]
             if hint in terms or hint.split()[0] in terms:
                 return k.called()
+    return None
+
+
+def _kid_of(cfg: Config, m: Message) -> str | None:
+    """The Kid a message is about, by the name the Brief calls them: its Source's hint, or else the
+    one Kid whose names, class or activities its chat, subject or text gives."""
+    if called := _kid_by_name(cfg, m.kid_hint):
+        return called
     text = " ".join(x for x in (m.chat_name, m.subject, m.body) if x)
     found = [k.called() for k in cfg.kids
              if any(t and re.search(rf"(?<!\w){re.escape(t)}(?!\w)", text, re.IGNORECASE)
@@ -218,12 +239,16 @@ def _source_named(wanted: str) -> str:
                     + ", ".join(s.label() for s in sources.ALL) + ".")
 
 
+def _check_days(days: Any) -> None:
+    if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= MAX_DAYS:
+        raise ToolError(f"days must be a whole number from 1 to {MAX_DAYS}.")
+
+
 def recent_messages(cfg: Config, now: datetime, days: int = DEFAULT_DAYS, source: str | None = None,
                     kid: str | None = None) -> dict[str, Any]:
     """The archived messages of the last `days` days, newest first, through the AI filter for
     agents, with the Held-back Messages only counted per Source and the days the archive misses."""
-    if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= MAX_DAYS:
-        raise ToolError(f"days must be a whole number from 1 to {MAX_DAYS}.")
+    _check_days(days)
     want_source = _source_named(source) if source else None
     want_kid = _kid_named(cfg, kid) if kid else None
     tz = ZoneInfo(cfg.timezone)
@@ -501,6 +526,165 @@ def _event(cfg: Config, agent: AgentFilter, e: CalendarEvent) -> dict[str, Any]:
     return {k: v for k, v in out.items() if v is not None or k == "kid"}
 
 
+# ── upcoming
+
+
+def upcoming(cfg: Config, now: datetime, days: int = UPCOMING_DAYS, kid: str | None = None) -> dict[str, Any]:
+    """What is coming up from today through the next `days` days, counting today, per Kid: the
+    events, exams and Changed School Hours, and the Action Items due, through the AI filter for
+    agents. The items are gathered as the Week Ahead gathers them (ADR 0053), from the archive
+    alone: the Sources' events the evening Briefs listed and Wilma's exams and timetables, newest
+    evening first, then the Briefs of the last evenings that reached the parents, each thing once."""
+    _check_days(days)
+    want_kid = _kid_named(cfg, kid) if kid else None
+    tz = ZoneInfo(cfg.timezone)
+    today = now.astimezone(tz).date()
+    window = [today + timedelta(days=n) for n in range(days)]
+    evenings = _evenings(cfg, today - timedelta(days=week_ahead.NIGHTS_BACK), today)
+    newest_first = list(reversed(evenings))
+
+    messages: list[Message] = []
+    seen: set[tuple[str, str]] = set()
+    for evening in newest_first:
+        for raw in evening.messages:
+            try:
+                m = Message.from_dict(raw)
+            except (KeyError, TypeError, ValueError):
+                continue
+            if (m.source, m.external_id) not in seen:
+                seen.add((m.source, m.external_id))
+                messages.append(m)
+    shown, held = held_back.hold_back(messages, words=cfg.ai_filter.enabled)
+
+    source_events = [ev for evening in newest_first if evening.delivered
+                     for c in evening.calendar_created if (ev := _listed_event(c, tz))]
+    source_events += [ev for m in shown if (ev := _exam_event(cfg, m, tz))]
+    nights = [week_ahead.EarlierNight(e.day, from_archive(e.summary)[0]) for e in evenings if e.delivered]
+    t = languages.text(cfg, cfg.brief_language())
+    week = week_ahead.items(
+        window, source_events, Brief(), [], nights, kid_called=cfg.kid_called,
+        household=[t.household, *(x.household for x in TEXT.values())],
+        reminders=[t.re_reminder, *(x.re_reminder for x in TEXT.values())],
+        model_events=lambda b: extract_calendar_events(b, cfg.timezone, t.untitled))
+
+    agent = AgentFilter(cfg, [m for e in evenings for m in e.messages])
+    kids = [k.called() for k in cfg.kids]
+    rows: list[tuple[str | None, date, int, dict[str, Any]]] = []
+    for item in week:
+        rows.append((item.kid if item.kid in kids else None, item.day, 1, _week_item(agent, item)))
+    for who, hours, m in _changed_hours(cfg, shown, set(window)):
+        rows.append((who, hours.day, 0, {
+            "ref": reference(m.source, m.external_id), "kind": "school_hours", "date": hours.day.isoformat(),
+            "source": sources.label_of(m.source),
+            "text": f"School {hours.start}–{hours.end} (normally {hours.usual_start}–{hours.usual_end})"}))
+    # The Changed School Hours first on their day, then the Week Ahead's own order.
+    rows.sort(key=lambda r: (r[1], r[2]))
+    groups = []
+    for who in [*kids, None]:
+        if want_kid and who not in (want_kid, None):
+            continue
+        got = [r[3] for r in rows if r[0] == who]
+        if got:
+            groups.append({"kid": who, "items": got})
+
+    result: dict[str, Any] = {
+        "as_of": max((e.generated_at for e in evenings if e.generated_at), default=None),
+        "days": days,
+        "from": window[0].isoformat(),
+        "to": window[-1].isoformat(),
+        "kids": groups,
+        "held_back": _held_back(held),
+        "missing_days": _missing_days(cfg, today - timedelta(days=UPCOMING_DAYS - 1), today - timedelta(days=1)),
+    }
+    notes = ["Each Kid's items are by date. An item with kid null is about the whole family or no one "
+             "Kid. Items come from what Parent Recap already collected: the Sources' events and exams and "
+             "the evening Briefs of the last four weeks. A to-do done since still shows, and something moved "
+             "since may show on both days."]
+    if result["as_of"] is None:
+        notes.append("The archive has no evening yet: the evening run hasn't archived anything, so nothing "
+                     "is known to be coming up.")
+    if result["missing_days"]:
+        notes.append("The archive has no evening for " + ", ".join(result["missing_days"])
+                     + ": the evening run archived nothing that day (a quiet evening, or the computer was "
+                       "off or the run failed).")
+    if held:
+        notes.append("Some messages of these evenings were held back because they look sensitive (health, "
+                     "special support, bullying, child welfare), so anything coming up in them isn't listed; "
+                     "they are counted in held_back with where to read them.")
+    result["notes"] = notes + _filter_notes(cfg)
+    return result
+
+
+def _listed_event(created: dict[str, Any], tz: ZoneInfo) -> CalendarEvent | None:
+    """An event an evening Brief listed as new, as its archive keeps it, or None when its start
+    can't be read. One archived before the list kept its Source has none."""
+    try:
+        text = str(created["start"])
+        all_day = len(text) == 10
+        start = datetime.combine(date.fromisoformat(text), datetime.min.time(), tz) if all_day \
+            else datetime.fromisoformat(text)
+    except (KeyError, ValueError):
+        return None
+    start = (start if start.tzinfo else start.replace(tzinfo=tz)).astimezone(tz)
+    return CalendarEvent(str(created.get("source") or ""), str(created.get("external_id") or ""),
+                         str(created.get("title") or ""), start, location=created.get("location"),
+                         description=str(created.get("description") or ""), kid=created.get("kid"),
+                         all_day=all_day)
+
+
+def _exam_event(cfg: Config, m: Message, tz: ZoneInfo) -> CalendarEvent | None:
+    """A Wilma exam Message as the all-day event on its day, or None for any other Message."""
+    if m.source != "wilma" or m.metadata.get("wilma_kind") != "exam":
+        return None
+    try:
+        day = date.fromisoformat(str(m.metadata.get("exam_date")))
+    except ValueError:
+        return None
+    return CalendarEvent("wilma", m.external_id, m.subject or "Exam",
+                         datetime.combine(day, datetime.min.time(), tz), kid=_kid_of(cfg, m), all_day=True)
+
+
+def _changed_hours(cfg: Config, messages: list[Message], window: set[date]
+                   ) -> list[tuple[str | None, school_hours.SchoolHours, Message]]:
+    """The Changed School Hours Wilma's timetable Messages gave for a day in `window`, each Kid's
+    day once, from the newest Message (ADR 0054)."""
+    out, seen = [], set()
+    for m in sorted(messages, key=lambda m: m.timestamp, reverse=True):
+        for data in m.metadata.get(school_hours.KEY) or []:
+            hours = school_hours.SchoolHours.from_dict(data)
+            if hours is None or hours.day not in window:
+                continue
+            who = _kid_by_name(cfg, hours.kid)
+            if (who, hours.day) not in seen:
+                seen.add((who, hours.day))
+                out.append((who, hours, m))
+    return out
+
+
+def _week_item(agent: AgentFilter, item: week_ahead.WeekItem) -> dict[str, Any]:
+    """One Week Ahead item as the agent reads it: what it is, its day and time, its Source and a
+    ref, the same as recent_messages gives the Message it comes from."""
+    if item.due:
+        kind = "due"
+    elif any(source == "wilma" and ext.startswith("exam:") for source, ext in item.refs):
+        kind = "exam"
+    else:
+        kind = "event"
+    known = [(s, e) for s, e in item.refs if sources.named(s)]
+    ref = reference(*known[0]) if known else "u-" + hashlib.sha256(
+        f"{kind}\0{item.day}\0{item.kid}\0{item.text}".encode()).hexdigest()[:12]
+    out: dict[str, Any] = {
+        "ref": ref,
+        "kind": kind,
+        "date": item.day.isoformat(),
+        "time": item.time,
+        "source": sources.label_of(known[0][0]) if known else None,
+        "text": agent.text(item.text),
+        "detail": agent.text(item.detail) or None,
+    }
+    return {k: v for k, v in out.items() if v is not None or k == "source"}
+
+
 # ── The tools as the agent sees them
 
 _SOURCE_LABELS = ", ".join(s.label() for s in sources.ALL)
@@ -583,6 +767,30 @@ TOOLS: list[dict[str, Any]] = [
         },
         "annotations": {"readOnlyHint": True, "openWorldHint": True},
     },
+    {
+        "name": "upcoming",
+        "title": "What's coming up for the kids",
+        "description": (
+            "What is coming up for each kid from today through the next days (7 by default, today "
+            "included): school and club events, exams, days with changed school hours, and to-dos with "
+            "their due date, as Parent Recap already knows them from the kids' school, daycare and clubs. "
+            "Use it for questions such as \"what's coming up this week?\", \"when is the next exam?\" or "
+            "\"does the younger one finish early on Monday?\". Items are grouped by kid and dated, each with "
+            "its kind (event, exam, school_hours or due), Source and a stable ref; an item with kid null is "
+            "for the whole family. Other people appear as placeholders such as \"teacher B\". as_of says "
+            "when the data was collected."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "days": {"type": "integer", "minimum": 1, "maximum": MAX_DAYS, "default": UPCOMING_DAYS,
+                         "description": "How many days ahead, counting today."},
+                "kid": {"type": "string", "description": "Only this Kid, by name. Items for the whole "
+                        "family are kept too."},
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
 ]
 
 
@@ -599,6 +807,8 @@ def _call(cfg: Config, now: Callable[[], datetime], name: str, arguments: dict[s
         return brief(cfg, now(), arguments.get("date"))
     if name == "refresh":
         return refresh(cfg, now(), arguments.get("source"))
+    if name == "upcoming":
+        return upcoming(cfg, now(), days=arguments.get("days", UPCOMING_DAYS), kid=arguments.get("kid"))
     raise ToolError(f"No tool is called {name!r}.")
 
 

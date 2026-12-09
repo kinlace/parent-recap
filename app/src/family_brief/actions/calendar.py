@@ -226,6 +226,7 @@ def create_events(cfg: Config, state: State, events: list[CalendarEvent],
                 state.mark_event_created(h, resp["id"])
                 created.append({"title": ev.title, "start": ev.start_iso(), "kid": ev.kid,
                                 "location": ev.location, "description": ev.description,
+                                "source": ev.source, "external_id": ev.external_id,
                                 "google_event_id": resp["id"], "htmlLink": resp.get("htmlLink")})
                 log.info("Moved event: %s to %s", ev.title, ev.start_iso())
                 continue
@@ -260,6 +261,7 @@ def create_events(cfg: Config, state: State, events: list[CalendarEvent],
         state.mark_event_created(h, resp["id"])
         created.append({"title": ev.title, "start": ev.start_iso(),
                         "kid": ev.kid, "location": ev.location, "description": ev.description,
+                        "source": ev.source, "external_id": ev.external_id,
                         "google_event_id": resp["id"],
                         "htmlLink": resp.get("htmlLink")})
         log.info("Created event: %s @ %s", ev.title, ev.start_iso())

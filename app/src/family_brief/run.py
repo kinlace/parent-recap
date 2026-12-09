@@ -406,7 +406,7 @@ def _new_events(cfg: Config, state: State, events: list[CalendarEvent]) -> list[
 def _as_created(events: list) -> list[dict]:
     """Events the Brief lists without a Google write, shaped like `create_events` results."""
     return [{"title": e.title, "start": e.start_iso(), "kid": e.kid, "location": e.location,
-             "description": e.description} for e in events]
+             "description": e.description, "source": e.source, "external_id": e.external_id} for e in events]
 
 
 @dataclass
