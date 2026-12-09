@@ -432,7 +432,7 @@ class Install:
     def run_program_steps(self) -> None:
         """The program's own steps, through `app` on the venv's python.exe as install.sh runs them:
         setup's record, the command, the wilma CLI, the Baileys tree, the Linked Device on this
-        version, and Parent Recap Settings and Check."""
+        version, Parent Recap Settings and Check, and the Agent Connector in the family's agents."""
         python = str(self.app / ".venv" / "Scripts" / "python.exe")
         record = [python, "-m", "family_brief.install_record", "program", str(self.app), "versions", str(self.versions),
                   "logs", str(self.logs), "runtime", str(self.runtimes)]
@@ -457,6 +457,9 @@ class Install:
         # puts them in ~/Applications: made again by every install, so an update brings them. It
         # never fails the install.
         self.log.run([python, "-m", "family_brief.program_entries", "install", str(self.target)])
+        # The Agent Connector registered with Codex and Claude Desktop when each is on this PC, as
+        # install.sh registers it. It never fails the install.
+        self.log.run([python, "-m", "family_brief.agent_registration", "install", str(self.target)])
 
 
 def stopped(error: BaseException, log: Log | None) -> int:

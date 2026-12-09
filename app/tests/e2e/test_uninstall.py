@@ -18,7 +18,7 @@ import pytest
 import fake_node
 from test_codex_install import install_codex_skills
 
-from family_brief import (__main__ as cli, command_path, install_record, program_entries,
+from family_brief import (__main__ as cli, agent_registration, command_path, install_record, program_entries,
                           run_lock, setup_save, setup_wilma, tools)
 from family_brief.collectors import gmail
 from family_brief.config import Config
@@ -293,6 +293,33 @@ def test_confirmed_with_the_archive_kept_removes_all_but_the_archive(harness, mo
     assert "kept" in out.lower() and "ParentRecap" in out
     assert "https://myaccount.google.com/apppasswords" in out
     assert APP_PASSWORD not in out and CLAUDE_TOKEN not in out
+
+
+def test_takes_the_agent_connector_out_of_the_family_s_agents_and_leaves_their_servers(harness, monkeypatch,
+                                                                                       capsys):
+    # What the install added to Codex and Claude Desktop (#1145), beside servers of the family's own.
+    set_up(harness, monkeypatch)
+    home = harness.home
+    monkeypatch.setenv("APPDATA", str(home / "AppData" / "Roaming"))  # Windows' Claude Desktop
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    system = profile.current().system
+    codex, desktop = (p.config for p in agent_registration.places(system, home, os.environ))
+    theirs = '[mcp_servers.calendar]\ncommand = "npx"\n'
+    desktop_theirs = '{\n  "mcpServers": {\n    "files": {\n      "command": "npx"\n    }\n  }\n}\n'
+    for config, text in ((codex, theirs), (desktop, desktop_theirs)):
+        config.parent.mkdir(parents=True)
+        config.write_text(text)
+    assert agent_registration.install(home / "ParentRecap", system, home, os.environ, lambda: True) == 0
+    assert agent_registration.NAME in desktop.read_text() and agent_registration.NAME in codex.read_text()
+
+    assert uninstall(harness) == 0
+    listed = capsys.readouterr().out
+    assert "Agent Connector in Codex" in listed and "Agent Connector in Claude Desktop" in listed
+
+    assert uninstall(harness, "--confirm", "--keep-archive") == 0
+
+    assert codex.read_text() == theirs
+    assert desktop.read_text() == desktop_theirs
 
 
 def linked_device_job(harness) -> list[str]:

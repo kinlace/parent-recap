@@ -273,7 +273,8 @@ def test_setup_s_record_comes_first_then_the_command_the_wilma_cli_baileys_and_t
 
     assert modules(installed.log) == ["family_brief.install_record", "family_brief.command_path",
                                       "family_brief.setup_wilma", "family_brief.baileys_install",
-                                      "family_brief.linked_device", "family_brief.program_entries"]
+                                      "family_brief.linked_device", "family_brief.program_entries",
+                                      "family_brief.agent_registration"]
     record = installed.log.ran[0]
     # The copy of stable the pasted line downloaded is recorded, so uninstall removes it, and so
     # are `app` and the versions.
@@ -286,11 +287,11 @@ def test_setup_s_record_comes_first_then_the_command_the_wilma_cli_baileys_and_t
 
 def test_a_wilma_cli_or_baileys_tree_that_couldnt_be_updated_doesnt_fail_the_install(installed):
     installed.log.fails = ("family_brief.setup_wilma", "family_brief.baileys_install", "family_brief.linked_device",
-                           "family_brief.program_entries")
+                           "family_brief.program_entries", "family_brief.agent_registration")
 
     installed.run_program_steps()
 
-    assert modules(installed.log)[-1] == "family_brief.program_entries"
+    assert modules(installed.log)[-1] == "family_brief.agent_registration"
 
 
 def test_a_record_that_couldnt_be_written_fails_the_install_naming_the_log(installed):

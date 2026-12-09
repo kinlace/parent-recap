@@ -306,6 +306,12 @@ step 4 "Finishing..."
 if [ "$OS" = macos ]; then
   "$APP/.venv/bin/python" -m family_brief.program_entries install "$TARGET"
 fi
+# The Agent Connector registered with Codex and Claude Desktop, when each is on this Mac (Claude
+# Code gets it from the plugin's .mcp.json), made again by every install, so an update brings it.
+# A server gets none: its Hosted Households' agents aren't on it. It never fails the install.
+if [ "$OS" = macos ]; then
+  "$APP/.venv/bin/python" -m family_brief.agent_registration install "$TARGET"
+fi
 # A Mac whose evening Brief is scheduled gets this release's jobs, and an older version's wake,
 # 5 minutes before the Brief, moved to the Brief's time (#832): macOS asks for the Mac password
 # to move it, and a closed dialog keeps the old wake. It never fails the install.

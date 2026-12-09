@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -26,7 +27,7 @@ from typing import Callable
 import yaml
 from pydantic import ValidationError
 
-from . import (ai_filter_report, chat_install, command_path, install_record, last_run,
+from . import (agent_registration, ai_filter_report, chat_install, command_path, install_record, last_run,
                linked_device, llm, ops, own_node, run_lock, run_report, setup_save, setup_wilma, sources, tools,
                update, versions)
 from .collectors.gmail import keychain_account, username_of
@@ -164,6 +165,7 @@ def survey(config: Path) -> Survey:
             source.survey(s, programs)
     _baileys(s, programs)  # also an earlier Linux install's, from before it put none there
     _claude_code(s)
+    _agent_connector(s, home)
     _codex_skills(s, home)
     _plugin_copies(s, usual)
     _archive(s, defaults)
@@ -442,6 +444,17 @@ def _in_claude(remove: Callable[[str, str], None], program: str, name: str, type
         remove(program, name)
     except (OSError, subprocess.SubprocessError):
         raise NotRemoved(f"Claude Code didn't remove it. In Claude Code, type {typed}")
+
+
+def _agent_connector(s: Survey, home: Path) -> None:
+    """The Agent Connector in Codex's and Claude Desktop's configs: only the entry an install added,
+    in the places the agents keep it and the files setup's record has."""
+    system = profile.current().system
+    found = [*agent_registration.places(system, home, os.environ), *agent_registration.recorded()]
+    for place in dict.fromkeys(found):
+        if agent_registration.registered(place):
+            s.items.append(Item(f"Agent Connector in {place.agent}", _show(place.config),
+                                partial(agent_registration.unregister, place)))
 
 
 def _codex_skills(s: Survey, home: Path) -> None:
