@@ -9,7 +9,10 @@ the Household reads, when each Source was last read and whether it can be read a
 the first evening run that there is no data yet and when the first Brief runs (#1140). Each call
 is counted per tool and day, with nothing else. `brief` gives the archived Brief of the latest
 evening or of a date as text, through the same filter, with its Held-back Messages only counted; a
-date without one says why and which dates have one (#1142)."""
+date without one says why and which dates have one (#1142). `refresh` reads Gmail, WhatsApp,
+MyClub and Eepos again, never Wilma or eVaka, and gives what came since the evening run through the
+same filter, leaving the run's state, the archive and the Linked Device's store as they were; a
+Source it can't read now is said with why, and no secret is in its answer or its log (#1144)."""
 from __future__ import annotations
 
 import io
@@ -19,8 +22,12 @@ import sys
 from typing import Any
 
 import pytest
+import requests
 
-from conftest import GATEWAY_KEY, Harness, msg
+from conftest import (GATEWAY_KEY, SAYS_SOMETHING, Harness, eepos_entry, eepos_student, evaka_child, evaka_event,
+                      msg, myclub_event)
+
+from family_brief import linked_device
 
 # Three evenings ago, the evening before last is missing, and tonight. NOW is 2026-09-27 21:00.
 THREE_EVENINGS_AGO = [
@@ -126,7 +133,7 @@ def test_the_agent_finds_recent_messages_among_the_tools(harness, client):
     assert answers["init"]["result"]["serverInfo"]["name"] == "parent-recap"
     assert "tools" in answers["init"]["result"]["capabilities"]
     tools = {t["name"]: t for t in answers[2]["result"]["tools"]}
-    assert list(tools) == ["list_sources", "recent_messages", "brief"]
+    assert list(tools) == ["list_sources", "recent_messages", "brief", "refresh"]
     assert tools["list_sources"]["annotations"]["readOnlyHint"] is True
     assert tools["list_sources"]["inputSchema"]["type"] == "object"
     assert "Wilma" in tools["list_sources"]["description"]
@@ -505,3 +512,167 @@ def test_no_secret_reaches_the_agent_from_the_brief(harness, client):
 
     assert GATEWAY_KEY not in text_of(result) and GATEWAY_KEY not in client.stderr
     assert "g-2" not in text_of(result) and "g-2" not in client.stderr
+
+
+# ── refresh
+
+# What the evening run read at 21:00, and what came after it, by the time the agent asks.
+READ_TONIGHT = {
+    "gmail": [msg("gmail", "101", "2026-09-27T10:00:00+03:00", "Huomenna on retkipäivä.",
+                  sender="Opettaja Virtanen <virtanen@kilo.example.fi>", subject="Retki")],
+    "whatsapp": [msg("whatsapp", "wa-10", "2026-09-27T17:00:00+03:00", "Muistakaa liikuntavaatteet huomenna!",
+                     sender="Anna Laine", chat="3B parents", kid="Mia", metadata={"from_me": False})],
+}
+SINCE_TONIGHT = {
+    "gmail": [msg("gmail", "102", "2026-09-27T20:50:00+03:00",
+                  "Leo's piano lesson moves to Thursday. Questions to mike.brown@kilofc.example.com",
+                  sender="Coach Mike Brown <mike.brown@kilo.example.fi>", subject="Lesson moved"),
+              msg("gmail", "103", "2026-09-27T20:55:00+03:00", "Mian diagnoosi on liitteenä.",
+                  sender="Terveydenhoitaja Nieminen <nieminen@kilo.example.fi>", subject="Lausunto")],
+    "whatsapp": [msg("whatsapp", "wa-11", "2026-09-27T20:58:00+03:00", "Eetu tuo pullaa perjantaina.",
+                     sender="Eetun äiti", chat="3B parents", kid="Mia", metadata={"from_me": False})],
+}
+MIA_ON_EVAKA = "1a2b3c4d-0000-4000-8000-000000000011"
+
+
+def with_every_source(harness: Harness) -> None:
+    """The four Sources a refresh reads (Gmail, WhatsApp, MyClub, Eepos), and Wilma and eVaka,
+    which it never reads, each with something to read."""
+    harness.source_fakes["eepos"].school("emo").students = [eepos_student(11, "Mia", "Virtanen")]
+    harness.config["eepos"] = {"signins": [{"school": "emo", "username": "parent@example.com", "kids": {"11": "Mia"}}]}
+    harness.source_fakes["evaka"].city("espoo").children = [evaka_child(MIA_ON_EVAKA, "Mia", "Virtanen")]
+    harness.config["evaka"] = {"signins": [{"city": "espoo", "username": "parent@example.com",
+                                            "kids": {MIA_ON_EVAKA: "Mia"}}]}
+    harness.sources = {
+        "gmail": list(READ_TONIGHT["gmail"]), "whatsapp": list(READ_TONIGHT["whatsapp"]),
+        "myclub": [myclub_event("mc-1", "Football training", "2026-09-29T17:00:00+03:00",
+                                "2026-09-29T18:30:00+03:00")],
+        "eepos": [eepos_entry("Virtanen Mia, Viulu", "2026-09-30", "15:15:00", "16:00:00", students=(11,))],
+        "evaka": [evaka_event("Retki Nuuksioon", "2026-09-29", children=(MIA_ON_EVAKA,))],
+    }
+
+
+def after_the_evening_run(harness: Harness) -> None:
+    """Tonight's evening run read every Source; then more came to Gmail and WhatsApp, and what the
+    Sources' transports record starts again."""
+    harness.model_reply = SAYS_SOMETHING
+    assert harness.run() == 0
+    harness.sources["gmail"] = [*READ_TONIGHT["gmail"], *SINCE_TONIGHT["gmail"]]
+    harness.sources["whatsapp"] = [*READ_TONIGHT["whatsapp"], *SINCE_TONIGHT["whatsapp"]]
+    fakes = harness.source_fakes
+    assert fakes["wilma"].ran and fakes["evaka"].requests  # the evening run read them
+    for record in (fakes["gmail"].searches, fakes["myclub"].gets, fakes["eepos"].requests,
+                   fakes["wilma"].ran, fakes["evaka"].requests):
+        record.clear()
+
+
+def refresh(client: Client, **arguments: Any) -> dict[str, Any]:
+    return client.answer("refresh", **arguments)
+
+
+def test_the_agent_finds_refresh_among_the_tools(harness, client):
+    answers = client.session({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+
+    tools = {t["name"]: t for t in answers[2]["result"]["tools"]}
+    assert tools["refresh"]["annotations"]["readOnlyHint"] is True
+    assert set(tools["refresh"]["inputSchema"]["properties"]) == {"source"}
+    assert "Wilma" in tools["refresh"]["description"]
+
+
+def test_a_refresh_reads_only_the_four_sources_and_gives_what_came_since_the_evening_run(harness, client):
+    with_every_source(harness)
+    after_the_evening_run(harness)
+    state = harness.state_path.read_bytes()
+    archived = sorted(p.name for p in harness.archive_dir.iterdir())
+    # A record older than the Linked Device's store keeps, which the evening run would prune.
+    whatsapp = harness.source_fakes["whatsapp"]
+    whatsapp.keep(whatsapp.record(msg("whatsapp", "wa-old", "2026-09-10T17:00:00+03:00", "Vanha viesti.",
+                                      sender="Anna Laine", chat="3B parents", kid="Mia",
+                                      metadata={"from_me": False})))
+
+    result = refresh(client)
+
+    fakes = harness.source_fakes
+    assert fakes["gmail"].searches and fakes["myclub"].gets and fakes["eepos"].requests
+    assert fakes["wilma"].ran == [] and fakes["evaka"].requests == []
+    assert harness.state_path.read_bytes() == state  # the evening run's state is as it left it
+    assert sorted(p.name for p in harness.archive_dir.iterdir()) == archived
+    assert '"wa-old"' in linked_device.store().read_text()  # never pruned
+    assert result["refreshed"] == ["Gmail", "MyClub", "WhatsApp", "Eepos"]
+    # Only what came after the evening run, through the AI filter for agents, newest first
+    texts = [m["text"] for m in result["messages"]]
+    assert len(texts) == 2 and "pullaa" in texts[0] and "piano lesson" in texts[1]
+    seen = text_of(result)
+    for value in ("retkipäivä", "liikuntavaatteet", "Vanha viesti", "Eetu", "Mike Brown",
+                  "mike.brown@kilofc.example.com", "diagnoosi", "Lausunto"):
+        assert value not in seen
+    assert [(h["source"], h["count"]) for h in result["held_back"]] == [("Gmail", 1)]
+    lesson = next(m for m in result["messages"] if m["source"] == "Gmail")
+    assert lesson["kid"] == "Leo" and re.fullmatch(r"coach [A-Z]", lesson["sender"])
+    assert [(e["source"], e["start"][:10]) for e in result["events"]] == [("MyClub", "2026-09-29"),
+                                                                          ("Eepos", "2026-09-30")]
+    assert result["since"] == "2026-09-27T21:00:00+03:00"
+    assert [s["source"] for s in result["not_refreshed"]] == ["Wilma", "eVaka"]
+    assert all("evening run" in s["why"] for s in result["not_refreshed"])
+
+
+def test_a_source_that_cant_be_refreshed_is_said_to_the_agent(harness, client):
+    with_every_source(harness)
+    after_the_evening_run(harness)
+
+    wilma = client.call("refresh", source="Wilma")
+    evaka = client.call("refresh", source="evaka")
+    unknown = client.call("refresh", source="Facebook")
+
+    assert wilma["isError"] is True
+    said = wilma["content"][0]["text"]
+    assert "Wilma can't be read again now" in said and "2026-09-27 21:00" in said and "recent_messages" in said
+    assert evaka["isError"] is True and "eVaka can't be read again now" in evaka["content"][0]["text"]
+    assert unknown["isError"] is True and "Gmail" in unknown["content"][0]["text"]
+    assert harness.source_fakes["wilma"].ran == [] and harness.source_fakes["evaka"].requests == []
+
+
+def test_one_source_refreshed_reads_only_that_one(harness, client):
+    with_every_source(harness)
+    after_the_evening_run(harness)
+
+    result = refresh(client, source="WhatsApp")
+
+    assert result["refreshed"] == ["WhatsApp"] and result["not_refreshed"] == []
+    assert [m["source"] for m in result["messages"]] == ["WhatsApp"]
+    fakes = harness.source_fakes
+    assert fakes["gmail"].searches == [] and fakes["myclub"].gets == [] and fakes["eepos"].requests == []
+
+
+def test_a_source_not_connected_or_failing_now_is_said_and_the_others_still_come(harness, client):
+    with_every_source(harness)
+    after_the_evening_run(harness)
+    harness.sources["gmail"] = RuntimeError("IMAP server unavailable")
+    harness.source_fakes["whatsapp"].status(paired=False, connected_since=None, last_connected=None,
+                                            link_ended_at=None)
+
+    result = refresh(client)
+    not_set_up = client.call("refresh", source="Konnect")
+
+    assert result["refreshed"] == ["MyClub", "Eepos"]
+    why = {s["source"]: s["why"] for s in result["not_refreshed"]}
+    assert "couldn't be read just now" in why["Gmail"] and "IMAP" not in why["Gmail"]
+    assert "needs a new pairing" in why["WhatsApp"]
+    assert not_set_up["isError"] is True and "doesn't read Konnect" in not_set_up["content"][0]["text"]
+
+
+def test_no_secret_reaches_the_agent_or_the_log_from_a_refresh(harness, client):
+    with_every_source(harness)
+    after_the_evening_run(harness)
+    harness.source_fakes["myclub"].failures = [requests.ConnectionError(
+        "Max retries exceeded with url: /ical/mia.ics?token=s3cr3t (Caused by NameResolutionError)")]
+    harness.source_fakes["eepos"].answers[("emo", "auth/login")] = requests.ConnectionError("s3cr3t eepos")
+
+    result = refresh(client)
+
+    secrets = [*harness.secrets.values(), GATEWAY_KEY, harness.config["kids"][0]["myclub_ical_url"], "s3cr3t"]
+    for secret in filter(None, secrets):
+        assert secret not in text_of(result) and secret not in client.stderr
+    why = {s["source"]: s["why"] for s in result["not_refreshed"]}
+    assert "couldn't be read just now" in why["MyClub"] and "couldn't be read just now" in why["Eepos"]
+    assert "103" not in client.stderr  # nor which message was held back

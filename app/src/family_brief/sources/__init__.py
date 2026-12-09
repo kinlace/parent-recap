@@ -55,6 +55,7 @@ WILMA = Source("wilma", _same_everywhere("Wilma"), lambda cfg: cfg.wilma.enabled
 # discussed, is always checked, and has no subject: the Brief lists it by its group.
 WHATSAPP = Source("whatsapp", _same_everywhere("WhatsApp"), _in("collectors.whatsapp", "connected"),
                   skippable=True, connect_rank=3, collect=_collector("whatsapp"), refreshable=True,
+                  refresh=_in("collectors.whatsapp", "refresh"),
                   systems=frozenset({"macos", "windows"}), lookback=lambda cfg: cfg.whatsapp,
                   unread=_in("collectors.whatsapp", "unread"),
                   check=_in("ops", "check_whatsapp"), survey=_in("uninstall", "survey_whatsapp"),
