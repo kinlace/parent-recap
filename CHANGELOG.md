@@ -2,11 +2,18 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
-## Unreleased
+## 0.26.0 · 2026-12-10
 
 ### Added
 
 - A parent can add the calendar link of a team or club app, such as Nimenhuuto, laget.se, Holdsport, SpielerPlus, TeamSnap or Vklass, on a new Calendar links step of the setup page or with Claude or Codex, and its upcoming events come in the Brief's calendar. Each link has a name and, if it is about one Kid, that Kid.
+- Parent Recap now has an Agent Connector: a parent's own AI agent (Claude Code, Codex or Claude Desktop) on the family's computer can ask it which Sources it reads and how fresh they are, read the last few days of school and club messages, read the evening Brief of any date, see what is coming up for each kid in the next days (events, exams, changed school hours and to-dos), and ask for the latest school email, WhatsApp group messages and MyClub and Eepos events without waiting for the evening Brief. The kids appear by name and other people as "classmate A", "teacher C" and the like; sensitive messages are only counted, with where to read them. It only reads, and that evening's Brief still gets every message.
+- Installing or updating Parent Recap adds the Agent Connector to Codex, Claude Desktop and Claude Code on the family's Mac or PC without changing their other settings, and uninstalling removes only what was added.
+- `parent-recap doctor` says how often the family's own AI agent used Parent Recap in the last 7 days, and the README says plainly what that agent's AI company sees.
+
+### Changed
+
+- On the hosted version, Briefs, messages, Weekend Picks and log lines older than 30 days are now deleted from our server after each evening run, and the server no longer keeps the text of a message held back from the AI, only what the Brief lists of it. A family's own computer keeps its archive as before.
 
 ## 0.25.0 · 2026-12-08
 
