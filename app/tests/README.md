@@ -264,7 +264,7 @@ slowest tests, so add one for a main path, not for each result.
 | `test_one_line_install.py` | `get.sh`, the line a family pastes                              |
 | `test_schoolsoft_capture_line.py` | The SchoolSoft capture's `get.sh` and `remove`, and the tool run without Parent Recap |
 | `test_codex_install.py`    | `install.sh --codex` installs the skills for Codex              |
-| `test_agent_registration.py` | The Agent Connector added to Codex and Claude Desktop on a Mac and a PC, beside their own servers, and only it removed (#1145) |
+| `test_agent_registration.py` | The Agent Connector added to Codex, Claude Desktop and Claude Code on a Mac and a PC, beside their own servers, and only it removed (#1145) |
 | `test_release.py`          | The release zip built from a tag, and its `release.json`: needing the family (#918), the version and parts (#958) |
 | `test_version.py`          | The plugin and the package ship the same version                |
 | `test_workflows.py`        | Every GitHub Actions workflow parses, what `tests.yml` and its `ci-install.sh` and `ci-tests.sh` run, and `release.yml`'s signing and verify steps run as written |
