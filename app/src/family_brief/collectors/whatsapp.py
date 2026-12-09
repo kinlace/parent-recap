@@ -42,7 +42,7 @@ def collect(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
     from ..run import MAX_CATCH_UP_HOURS  # here: the run module imports most of the program
 
     linked_device.keep_picked(cfg)
-    collected = refresh(cfg, state, kid_terms)
+    collected = read_store(cfg, state, kid_terms)
     # Never before a record the run could still read: a lookback widened after missed nights
     # reaches back at most MAX_CATCH_UP_HOURS.
     try:
@@ -52,9 +52,9 @@ def collect(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
     return collected
 
 
-def refresh(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
-    """The picked groups' Messages in the store, as `collect` gives them, for the Agent Connector's
-    refresh (ADR 0055): it writes nothing to the Linked Device's folder and never prunes the store,
+def read_store(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
+    """The picked groups' Messages in the store, as `collect` gives them, and all of the Agent
+    Connector's refresh reads (ADR 0055): it writes nothing to the Linked Device's folder and never prunes the store,
     and the seen marks it makes are in `state` only, which the caller never saves."""
     found = linked_device.picked_records(cfg, linked_device.records())
     return Collected(messages=to_messages(cfg, state, found))

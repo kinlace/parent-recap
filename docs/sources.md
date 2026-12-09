@@ -315,6 +315,7 @@ A new Source needs:
    - uninstall: `secrets`, `survey` and `notes`, for what setup made for it and what the family removes themselves (`survey` in its folder's `uninstall`, as eVaka's), and `account`: false for a Source that isn't an account of the family's, such as Local Files, which uninstall's note on accounts then leaves out
    - Held-back Messages ([ADR 0013](adr/0013-the-ai-gets-placeholders-for-third-parties-and-nothing-of-sensitive-messages.md)): `sent_to_everyone`, `checked_body`, `group` and `held_back_link`. Without them, a message is held back when in doubt and listed by sender and subject, with no link
    - the calendar: `in_ics`
+   - the Agent Connector ([ADR 0055](adr/0055-a-households-own-agent-reads-from-the-archive-and-refreshes-only-sources-without-side-effects.md)): `refreshable`, true only when reading it changes nothing (no sign-in the family would notice, nothing marked read, no file written), so its `refresh` tool may read it on a parent's request; and `refresh`, when that read isn't `collect` itself, as WhatsApp's, which leaves the Linked Device's store unpruned. A refresh never saves the state
    - `setup_page`: false for a Source the setup page has no panel for yet, which is set up from a terminal by its own `setup` command, as Eepos and eVaka were before #791; the page's list then leaves it out
 
    A hook in another module goes through `_in`, which imports it when called, by its name within the program (`sources.nl.konnect.doctor`)
