@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import imaplib
+import json
 import os
 import re
 import shutil
@@ -234,6 +235,57 @@ def test_on_the_hosted_version_s_server_doctor_has_no_entries_line(harness, noth
     harness.cli("doctor", "--skip-llm")
 
     assert "Settings and Check" not in capsys.readouterr().out
+
+
+# ── How often the family's own AI agent called the Agent Connector (#1146)
+
+
+def agent_connector_line(harness, capsys) -> str:
+    capsys.readouterr()
+    harness.cli("doctor", "--skip-llm")
+    [line] = [l for l in capsys.readouterr().out.splitlines() if " Agent Connector: " in l]
+    return line
+
+
+@pytest.mark.parametrize("on", [MACOS, WINDOWS], ids=["macos", "windows"])
+def test_doctor_counts_the_agent_s_calls_of_the_last_7_days_by_tool(harness, nothing_loaded,
+                                                                     capsys, on):
+    harness.system = on
+    calls = harness.home / ".family" / "agent-connector-calls.json"
+    calls.parent.mkdir(parents=True, exist_ok=True)
+    # NOW is 2026-09-27: the 21st is the 7th day back, the 20th is before it.
+    calls.write_text(json.dumps({"2026-09-20": {"brief": 50},
+                                 "2026-09-21": {"recent_messages": 4, "list_sources": 1},
+                                 "2026-09-27": {"recent_messages": 5, "refresh": 2}}))
+
+    line = agent_connector_line(harness, capsys)
+
+    assert line == (f"{ops.OK} Agent Connector: your AI agent called it 12 times in the last 7 "
+                    "days, 7 of them today (recent_messages 9, refresh 2, list_sources 1)")
+
+
+def test_doctor_says_the_agent_hasn_t_called_the_agent_connector(harness, nothing_loaded, capsys):
+    line = agent_connector_line(harness, capsys)
+
+    assert line == (f"{ops.OK} Agent Connector: your AI agent hasn't called it in the last 7 days "
+                    "(Parent Recap adds it to Claude Code, Claude Desktop and Codex)")
+
+
+def test_doctor_says_an_unreadable_call_count_as_no_calls(harness, nothing_loaded, capsys):
+    calls = harness.home / ".family" / "agent-connector-calls.json"
+    calls.parent.mkdir(parents=True, exist_ok=True)
+    calls.write_text("not json")
+
+    assert "hasn't called it" in agent_connector_line(harness, capsys)
+
+
+def test_on_the_hosted_version_s_server_doctor_has_no_agent_connector_line(harness,
+                                                                            nothing_loaded, capsys):
+    harness.system = LINUX
+
+    harness.cli("doctor", "--skip-llm")
+
+    assert "Agent Connector" not in capsys.readouterr().out
 
 
 # ── The program's own update, on one line (ADR 0047, #917)

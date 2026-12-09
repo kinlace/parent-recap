@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 import logging
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -32,6 +32,29 @@ def read(cfg: Config) -> dict[str, dict[str, int]]:
         return {}
     return {day: {tool: n for tool, n in tools.items() if isinstance(n, int)}
             for day, tools in data.items() if isinstance(tools, dict)}
+
+
+def summary(cfg: Config, now: datetime, days: int = 7) -> str:
+    """doctor's line on the calls of the last `days` days, today's among them, and each tool's
+    count, most called first."""
+    today = now.astimezone(ZoneInfo(cfg.timezone)).date()
+    first = (today - timedelta(days=days - 1)).isoformat()
+    counts = read(cfg)
+    tools: dict[str, int] = {}
+    for day, by_tool in counts.items():
+        if first <= day <= today.isoformat():
+            for tool, n in by_tool.items():
+                tools[tool] = tools.get(tool, 0) + n
+    total = sum(tools.values())
+    if not total:
+        return (f"your AI agent hasn't called it in the last {days} days "
+                "(Parent Recap adds it to Claude Code, Claude Desktop and Codex)")
+    today_n = sum(counts.get(today.isoformat(), {}).values())
+    each = ", ".join(f"{tool} {n}" for tool, n in
+                     sorted(tools.items(), key=lambda item: (-item[1], item[0])))
+    times = "once" if total == 1 else f"{total} times"
+    return (f"your AI agent called it {times} in the last {days} days, {today_n} of them today "
+            f"({each})")
 
 
 def count(cfg: Config, tool: str, now: datetime) -> None:
