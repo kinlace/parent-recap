@@ -1,8 +1,8 @@
 """Registers the Agent Connector, `parent-recap agent-connector` (ADR 0055), with the family's own
 AI agents, so their agent can ask about the Kids' school and club life without any setup of its
 own: Codex in its config.toml, and Claude Desktop in claude_desktop_config.json, each only when it
-is on this computer. Claude Code gets it from the plugin's own MCP declaration (`.mcp.json` at the
-plugin's root) and needs nothing here.
+is on this computer. Claude Code gets it from the plugin's own MCP declaration (`mcpServers` in
+`.claude-plugin/plugin.json`) and needs nothing here.
 
 Every install and update registers it again, so an update brings it to a family that installed
 before it existed, and the entry runs the program through `app`, which every version runs from.
@@ -33,14 +33,14 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import install_record
-from .system import SYSTEMS
+from .system import profile, profile_macos, profile_windows
 
 NAME = "parent-recap"
 ARGS = ("-m", "family_brief", "agent-connector")
 KIND = "agent-connector"
-# The venv's Python, by system, as profile_macos.py and profile_windows.py have it: on Windows never
-# pip's parent-recap.exe, which Defender can block (#591).
-PYTHON = {"macos": Path("bin/python"), "windows": Path("Scripts/python.exe")}
+# The systems a family's own agents run on, by their profiles: the entry runs the venv's Python, on
+# Windows never pip's parent-recap.exe, which Defender can block (#591).
+PROFILES = {p.system: p for p in (profile_macos.PROFILE, profile_windows.PROFILE)}
 CODEX, CLAUDE_DESKTOP = "Codex", "Claude Desktop"
 # Codex's block: its first and last lines say whose it is, so uninstall finds exactly it.
 BEGIN = "# Parent Recap's Agent Connector: added by Parent Recap's install, removed by its uninstall."
@@ -62,7 +62,7 @@ def places(system: str, home: Path, env: Mapping[str, str]) -> list[Place]:
     """Where the agents keep their MCP servers on `system` ("macos", "windows"), for the home folder
     `home` and the environment `env`, whether or not they're there. Linux, where only the hosted
     version runs, has none."""
-    if system not in PYTHON:
+    if system not in PROFILES:
         return []
     found = [Place(CODEX, Path(env.get("CODEX_HOME") or home / ".codex") / "config.toml")]
     if system == "macos":
@@ -79,7 +79,11 @@ def places(system: str, home: Path, env: Mapping[str, str]) -> list[Place]:
 
 def entry(target: Path, system: str) -> dict[str, object]:
     """The server's entry for the install in `target`: the venv's Python through `app`."""
-    return {"command": str(target / "app" / ".venv" / PYTHON[system]), "args": list(ARGS)}
+    return {"command": str(_python(target, system)), "args": list(ARGS)}
+
+
+def _python(target: Path, system: str) -> Path:
+    return target / "app" / ".venv" / PROFILES[system].python
 
 
 def install(target: Path, system: str, home: Path, env: Mapping[str, str],
@@ -282,10 +286,9 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2 or argv[0] != "install":
         print("Usage: python -m family_brief.agent_registration install <install folder>", file=sys.stderr)
         return 2
-    system = SYSTEMS.get(sys.platform, "")
+    system = profile.current().system
     target = Path(argv[1])
-    python = target / "app" / ".venv" / PYTHON[system] if system in PYTHON else Path(sys.executable)
-    return install(target, system, Path.home(), os.environ, lambda: has_command(python))
+    return install(target, system, Path.home(), os.environ, lambda: has_command(_python(target, system)))
 
 
 if __name__ == "__main__":
