@@ -15,4 +15,4 @@ EEPOS = Source("eepos", _same_everywhere("Eepos"), lambda cfg: bool(cfg.eepos.si
                skippable=True, connect_rank=6, collect=_in(f"{_HERE}.collector", "collect"),
                counts_events=True, check=_in(f"{_HERE}.doctor", "check"),
                check_items={"eepos": "Eepos ({})"}, secrets=_in(f"{_HERE}.collector", "secrets_of"),
-               part="fi/eepos")
+               refreshable=True, part="fi/eepos")

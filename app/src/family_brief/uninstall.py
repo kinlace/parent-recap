@@ -530,6 +530,7 @@ def _job_logs(s: Survey, logs: Path) -> None:
 
 def _config_and_state(s: Survey, config: Path, cfg: Config | None, defaults: Config) -> None:
     from . import run as evening  # here: the run module imports most of the program
+    from .agent_connector import usage as agent_usage
     family = config.parent
     state = defaults.resolved_state_path()
     found: list[tuple[str, Path]] = []
@@ -543,6 +544,8 @@ def _config_and_state(s: Survey, config: Path, cfg: Config | None, defaults: Con
               ("Run Reports waiting to be sent", run_report.outbox(defaults)),
               # `schedule run-now`'s note for the run it starts, which that run takes (#894).
               ("A Brief started by hand", evening.by_hand_path(defaults)),
+              # How often the family's agent called each Agent Connector tool (#1090).
+              ("The Agent Connector's call counts", agent_usage.path(defaults)),
               ("The program's text in other languages", state.parent / "languages"),
               ("Where Claude, Codex and Node were found", tools.remembered_path()),
               ("Google Calendar app file", family / "calendar_credentials.json"),

@@ -161,6 +161,12 @@ the import path, so a test may import a helper from a test in another layer.
 
 The nights and helpers more than one `test_nightly_*.py` uses are in `e2e/nights.py`.
 
+## End-to-end tests: the Agent Connector
+
+| File                      | What it covers                                                                                   |
+| ------------------------- | ------------------------------------------------------------------------------------------------ |
+| `test_agent_connector.py` | `parent-recap agent-connector` (#1090) to a test MCP client over stdio: its tools, `list_sources` before and after the first evening run, no secret, the per-day call count |
+
 ## End-to-end tests: setup, doctor and uninstall
 
 | File                                       | What it covers                                                         |

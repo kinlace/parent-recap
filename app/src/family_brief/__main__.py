@@ -151,7 +151,7 @@ def main() -> int:
     pwe.add_argument("--dry-run", action="store_true")
     pwe.set_defaults(func=cmd_weekend_events)
 
-    from . import ai_filter_report, demo, ops, setup_steps, signup, uninstall, update, versions
+    from . import agent_connector, ai_filter_report, demo, ops, setup_steps, signup, uninstall, update, versions
     demo.register(sub)
     ops.register(sub)
     setup_steps.register(sub)
@@ -160,6 +160,7 @@ def main() -> int:
     update.register(sub)
     ai_filter_report.register(sub)
     signup.register(sub)
+    agent_connector.register(sub)
 
     # Piped by an agent, without the PYTHONUTF8 the program's own tasks get (task_run.UTF8),
     # Windows' stdout writes the code page (cp1252), which has no ✅: one status line would end

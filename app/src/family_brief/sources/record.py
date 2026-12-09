@@ -89,6 +89,9 @@ class Source:
     notes: Callable[[Config], list[str]] = _nothing
     # whether it is an account of the family's, which uninstall says it never touches
     account: bool = True
+    # whether the Agent Connector may read it again on a parent's request: only a Source where reading
+    # changes nothing, neither the family's own sign-in nor the state the evening run uses (ADR 0055)
+    refreshable: bool = False
     # ── Held-back Messages (ADR 0013). A Source without these holds a message back when in doubt and
     # lists it by sender and subject, with no link.
     sent_to_everyone: Callable[[Message], bool] = lambda m: False  # so it is never held back
