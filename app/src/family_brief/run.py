@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Literal
 from zoneinfo import ZoneInfo
 
-from . import (ai_filter, gateway, languages, last_run, llm, private_files, render, run_report,
+from . import (ai_filter, gateway, held_back, languages, last_run, llm, private_files, render, run_report,
                school_hours, slept, week_ahead, wilma_egress)
 from . import sources as source_registry
 from .actions import archive, calendar as calendar_action, email as email_action, imessage
@@ -378,11 +378,9 @@ def _held_back(held: list[Message]) -> list[render.HeldBack]:
     out = []
     for m in held:
         source = source_registry.named(m.source)
-        link = source.held_back_link(m) if source else None
         group = source.group if source else None
         out.append(render.HeldBack(m.source, _sender_name(m.sender), group(m) if group else m.subject,
-                                   link if link and link.startswith("https://") else None,
-                                   group_first=bool(group)))
+                                   held_back.link(m), group_first=bool(group)))
     return out
 
 

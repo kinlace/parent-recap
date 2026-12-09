@@ -17,6 +17,8 @@ from ..week_ahead import NIGHTS_BACK, EarlierNight
 
 log = logging.getLogger(__name__)
 
+HELD_BACK_LIST = "held-back-list.txt"  # ai-filter-report --held-back's list, in the archive folder
+
 
 def write(cfg: Config, date_str: str, messages: list[Message], brief: Brief, notes: RunNotes,
           calendar_created: list[dict], delivered: bool = True) -> Path:
@@ -177,9 +179,11 @@ def strip_held_back(cfg: Config) -> int:
     #1133 did, to what the Brief listed of them (held_back.as_listed, ADR 0057): those each
     evening's summary names as held back. An evening with none left to strip stays as it is, so
     after the first run this changes nothing. A family's own computer keeps its messages whole.
-    Returns how many evenings it rewrote."""
+    Returns how many evenings it rewrote. The list `ai-filter-report --held-back` wrote, which
+    quotes the text around each one's sensitive word, goes too."""
     if not cfg.hosted:
         return 0
+    (cfg.archive.resolved_dir() / HELD_BACK_LIST).unlink(missing_ok=True)
     stripped = 0
     for path in _files(cfg.archive.resolved_dir()):
         if (m := _DATED.match(path.name)) and m.group(2) == "raw.json":

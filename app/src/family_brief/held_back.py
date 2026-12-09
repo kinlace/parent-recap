@@ -205,7 +205,15 @@ def withheld(message: Message) -> bool:
 
 # In a Message's metadata: a Hosted Household's archive keeps it without its body because it was
 # held back (#1133), so it is held back again whatever words are left.
-KEPT_AS_HELD_BACK = "held_back"
+HELD_BACK_MARK = "held_back"
+
+
+def link(message: Message) -> str | None:
+    """Where the Brief links a Held-back Message to, as its Source's record gives it: only an
+    https:// link, or None."""
+    source = sources.named(message.source)
+    found = source.held_back_link(message) if source else None
+    return found if found and found.startswith("https://") else None
 
 
 def as_listed(message: Message) -> dict[str, Any]:
@@ -215,7 +223,6 @@ def as_listed(message: Message) -> dict[str, Any]:
     back. Never its body, nor anything else its Source gave, but whether it was the Household's own
     WhatsApp post, so the AI filter still leaves its sender's name as it is."""
     source = sources.named(message.source)
-    link = source.held_back_link(message) if source else None
     group = source.group if source else None
     out: dict[str, Any] = {"source": message.source, "external_id": message.external_id,
                            "timestamp": message.timestamp.isoformat(), "sender": message.sender}
@@ -223,15 +230,15 @@ def as_listed(message: Message) -> dict[str, Any]:
         out["chat_name"] = group(message)
     else:
         out["subject"] = message.subject
-    if link and link.startswith("https://"):
-        out["url"] = link
-    out["metadata"] = {KEPT_AS_HELD_BACK: True, **({"from_me": True} if message.metadata.get("from_me") else {})}
+    if (where := link(message)) is not None:
+        out["url"] = where
+    out["metadata"] = {HELD_BACK_MARK: True, **({"from_me": True} if message.metadata.get("from_me") else {})}
     return out
 
 
 def kept_as_held_back(message: Message) -> bool:
     """Whether the archive kept `message` only as as_listed gives it, without its body."""
-    return message.metadata.get(KEPT_AS_HELD_BACK) is True
+    return message.metadata.get(HELD_BACK_MARK) is True
 
 
 def hold_back(messages: Iterable[Message], words: bool = True) -> tuple[list[Message], list[Message]]:
