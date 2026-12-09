@@ -156,6 +156,8 @@ def set_up(harness, monkeypatch, *, record: bool = True) -> None:
     tools.remembered_path().write_text('{"node": "/nix/store/node/bin/node"}\n')  # found off PATH
     # The record of the Python that read WhatsApp, which setup's old step that read the Mac app kept.
     (home / ".family" / "whatsapp-python.json").write_text(json.dumps({"python": str(home / PINNED_PYTHON)}))
+    # How often the family's agent called the Agent Connector's tools (#1090).
+    (home / ".family" / "agent-connector-calls.json").write_text('{"2026-09-26": {"list_sources": 1}}')
     # The progress the setup page and the chat share.
     saved = setup_save.save(home / ".family" / "config.yaml", {"progress": {"phase": "finish"}})
     assert saved["result"] == "saved"
@@ -198,7 +200,8 @@ def test_lists_everything_setup_created_and_removes_nothing(harness, monkeypatch
                  "on the PATH: the PATH", ".family/config.yaml",
                  ".family/config.yaml.bak-202609011200", ".family/state.json", ".family/languages",
                  ".family/last-run.json", ".family/run-reports", ".family/install-record.json", ".family/setup-progress.json",
-                 ".family/programs.json", ".family/whatsapp-python.json", "gmail-imap-parent@example.com",
+                 ".family/programs.json", ".family/whatsapp-python.json", ".family/agent-connector-calls.json",
+                 "gmail-imap-parent@example.com",
                  "claude-oauth-token", ".agents/skills/parent-recap-setup",
                  ".agents/skills/parent-recap-manage"):
         assert item in out, item
@@ -1319,7 +1322,7 @@ def test_the_setup_internals_document_names_everything_uninstall_removes(harness
     items = out.split("\n\nLeft as it is:")[0].split("\n\nNothing has been removed yet")[0]
     listed = [line.split(": ", 1)[1].split(" (", 1)[0] for line in items.splitlines()
               if line.startswith("  • ")]
-    assert len(listed) == 29
+    assert len(listed) == 30
     for where in listed:
         name = where.rsplit("/", 1)[-1].strip().replace("parent@example.com", "<address>")
         name = name.replace("202609011200", "<date>").replace("1 day in ~", "~")

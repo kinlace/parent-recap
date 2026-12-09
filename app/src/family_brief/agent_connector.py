@@ -7,7 +7,11 @@ The program speaks the small part of MCP an agent's client needs itself, newline
 stdout carries only the protocol.
 
 Tools:
+- `list_sources`: the Sources the Household reads, when each was last read and whether it can be
+  read again now (#1140).
 - `recent_messages`: the messages of the last few days, optionally of one Source or one Kid.
+
+Each call of a tool is counted per day (agent_connector_calls.py), by the tool's name only.
 """
 from __future__ import annotations
 
@@ -24,10 +28,11 @@ from datetime import date, datetime, timedelta
 from typing import IO, Any
 from zoneinfo import ZoneInfo
 
-from . import __version__, held_back, sources
+from . import __version__, agent_connector_calls, held_back, sources
 from .agent_filter import AgentFilter
 from .collectors.base import Message
 from .config import Config
+from .state import State
 
 log = logging.getLogger(__name__)
 
@@ -94,6 +99,57 @@ def _missing_days(cfg: Config, first: date, yesterday: date) -> list[str]:
             out.append(day.isoformat())
         day += timedelta(days=1)
     return out
+
+
+# ── list_sources
+
+
+def list_sources(cfg: Config, now: datetime) -> dict[str, Any]:
+    """The Sources the Household connected, and those it set up that aren't read with why: when the
+    evening run last read each, and whether it can be read again on a parent's request (ADR 0055).
+    From the evening run's state, which it only reads. Before the first evening run it says there
+    is no data yet and when the first Brief runs."""
+    state = State(cfg.resolved_state_path())
+    tz = ZoneInfo(cfg.timezone)
+    as_of = state.last_run_at
+    unread = sources.unread(cfg, state)
+    listed = []
+    for source in sources.available():
+        if not source.connected(cfg) and source.name not in unread:
+            continue
+        item: dict[str, Any] = {
+            "source": source.name, "name": source.label(),
+            "last_read": _iso(state.caught_up_at(source.name) if as_of else None, tz),
+            "refreshable": source.refreshable,
+        }
+        if source.name in unread:
+            item["not_read_because"] = unread[source.name].reason
+        listed.append(item)
+    result: dict[str, Any] = {"as_of": _iso(as_of, tz), "sources": listed}
+    if as_of is None:
+        first = _first_brief_at(cfg, now.astimezone(tz))
+        result["no_data_yet"] = True
+        result["first_brief_at"] = first.isoformat()
+        result["notes"] = [
+            "There is no data yet: Parent Recap's first evening run hasn't happened. The first Brief "
+            f"runs at {first:%H:%M} on {first:%A %Y-%m-%d} ({cfg.timezone}); after it, these Sources "
+            "can be asked about."]
+    else:
+        result["notes"] = [
+            "A Source with refreshable true can be read again when the parent asks for fresh news; "
+            "the others (such as Wilma and eVaka) are only as new as their last_read time, from the "
+            "last evening run."]
+    return result
+
+
+def _first_brief_at(cfg: Config, now: datetime) -> datetime:
+    """The evening run's next time after `now`, in the Household's zone."""
+    at = now.replace(hour=cfg.schedule.daily_hour, minute=cfg.schedule.daily_minute, second=0, microsecond=0)
+    return at if at > now else at + timedelta(days=1)
+
+
+def _iso(at: datetime | None, tz: ZoneInfo) -> str | None:
+    return at.astimezone(tz).isoformat(timespec="seconds") if at else None
 
 
 # ── recent_messages
@@ -234,6 +290,18 @@ _SOURCE_LABELS = ", ".join(s.label() for s in sources.ALL)
 
 TOOLS: list[dict[str, Any]] = [
     {
+        "name": "list_sources",
+        "title": "What Parent Recap reads, and how fresh it is",
+        "description": (
+            "The places Parent Recap reads this family's school and hobby news from (its Sources, such as "
+            "Wilma, school email, WhatsApp class groups, MyClub, Eepos, eVaka), when each was last read, and "
+            "whether it can be read again now. Use it to see what you can answer about and how fresh it is "
+            "before answering questions about the kids' school, daycare or clubs. as_of says when the data "
+            "was collected."),
+        "inputSchema": {"type": "object", "properties": {}},
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
+    {
         "name": "recent_messages",
         "title": "Recent school and club messages",
         "description": (
@@ -261,6 +329,11 @@ TOOLS: list[dict[str, Any]] = [
 
 
 def _call(cfg: Config, now: Callable[[], datetime], name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    if name not in {t["name"] for t in TOOLS}:
+        raise ToolError(f"No tool is called {name!r}.")
+    agent_connector_calls.count(cfg, name, now())  # the tool's name only, never its arguments
+    if name == "list_sources":
+        return list_sources(cfg, now())
     if name == "recent_messages":
         return recent_messages(cfg, now(), days=arguments.get("days", DEFAULT_DAYS),
                                source=arguments.get("source"), kid=arguments.get("kid"))

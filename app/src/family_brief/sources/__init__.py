@@ -5,7 +5,8 @@ line counts of it, which systems can read it, whether the setup page has a step 
 family skip it, the mail it sends of its own news, which of its messages went to everyone, which it
 gives only as a stub and how the Brief lists one held back (ADR 0013), how the calendar treats its
 events, what `doctor` checks of it, why one the Household set up can't be read tonight, whether a
-Hosted Household can have it, and what uninstall removes for it.
+Hosted Household can have it, what uninstall removes for it, and whether the Agent Connector may
+read it again on a parent's request (ADR 0055).
 
 A Source in a folder of its own, `sources/<group>/<name>` (ADR 0051), keeps its record there, and
 this list is one of the few places shared code may name it (docs/sources.md, "Adding a Source").
@@ -35,7 +36,7 @@ __all__ = ["EVERY_SYSTEM", "HOSTED_SYSTEM", "NEEDS_PAIRING", "Add", "Source", "U
 # sign-up has no Gmail step yet (ADR 0029, 0031).
 GMAIL = Source("gmail", _same_everywhere("Gmail"),
                lambda cfg: bool(cfg.gmail.allowlist_domains or cfg.gmail.allowlist_senders),
-               skippable=True, connect_rank=8, collect=_collector("gmail"), hosted=False,
+               skippable=True, connect_rank=8, collect=_collector("gmail"), hosted=False, refreshable=True,
                lookback=lambda cfg: cfg.gmail, check=_in("ops", "check_gmail"),
                secrets=_in("uninstall", "gmail_secrets"), notes=_in("uninstall", "gmail_notes"),
                sent_to_everyone=_in("collectors.gmail", "sent_to_everyone"),
@@ -53,7 +54,7 @@ WILMA = Source("wilma", _same_everywhere("Wilma"), lambda cfg: cfg.wilma.enabled
 # never holds a Linked Device (ADR 0029). A post in a group, where incidents get
 # discussed, is always checked, and has no subject: the Brief lists it by its group.
 WHATSAPP = Source("whatsapp", _same_everywhere("WhatsApp"), _in("collectors.whatsapp", "connected"),
-                  skippable=True, connect_rank=3, collect=_collector("whatsapp"),
+                  skippable=True, connect_rank=3, collect=_collector("whatsapp"), refreshable=True,
                   systems=frozenset({"macos", "windows"}), lookback=lambda cfg: cfg.whatsapp,
                   unread=_in("collectors.whatsapp", "unread"),
                   check=_in("ops", "check_whatsapp"), survey=_in("uninstall", "survey_whatsapp"),

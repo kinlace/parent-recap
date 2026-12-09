@@ -4,7 +4,10 @@ the archive through the AI filter for agents (ADR 0056): the Kids by name whatev
 says, Third Parties as "classmate A", "parent B", "teacher C" and the like, the same person the
 same within one result, contact details as placeholders, Held-back Messages only counted per
 Source with where to read them; Third Parties' names with the manage switch on; everything as it
-is with the AI filter off. A day the archive has no evening for is named."""
+is with the AI filter off. A day the archive has no evening for is named. `list_sources` says what
+the Household reads, when each Source was last read and whether it can be read again, and before
+the first evening run that there is no data yet and when the first Brief runs (#1140). Each call
+is counted per tool and day, with nothing else."""
 from __future__ import annotations
 
 import io
@@ -87,11 +90,18 @@ class Client:
         return self.session({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
                              "params": {"name": tool, "arguments": arguments}})[1]["result"]
 
-    def recent(self, **arguments: Any) -> dict[str, Any]:
-        answer = self.call("recent_messages", **arguments)
+    def answer(self, tool: str, **arguments: Any) -> dict[str, Any]:
+        """A tool's answer as the agent reads it: the structured content, the same as its text."""
+        answer = self.call(tool, **arguments)
         assert answer["isError"] is False
         assert json.loads(answer["content"][0]["text"]) == answer["structuredContent"]
         return answer["structuredContent"]
+
+    def recent(self, **arguments: Any) -> dict[str, Any]:
+        return self.answer("recent_messages", **arguments)
+
+    def sources(self) -> dict[str, Any]:
+        return self.answer("list_sources")
 
 
 @pytest.fixture
@@ -114,7 +124,10 @@ def test_the_agent_finds_recent_messages_among_the_tools(harness, client):
     assert answers["init"]["result"]["serverInfo"]["name"] == "parent-recap"
     assert "tools" in answers["init"]["result"]["capabilities"]
     tools = {t["name"]: t for t in answers[2]["result"]["tools"]}
-    assert "recent_messages" in tools
+    assert list(tools) == ["list_sources", "recent_messages"]
+    assert tools["list_sources"]["annotations"]["readOnlyHint"] is True
+    assert tools["list_sources"]["inputSchema"]["type"] == "object"
+    assert "Wilma" in tools["list_sources"]["description"]
     assert tools["recent_messages"]["annotations"]["readOnlyHint"] is True
     assert set(tools["recent_messages"]["inputSchema"]["properties"]) == {"days", "source", "kid"}
 
@@ -263,7 +276,71 @@ def test_with_the_ai_filter_off_the_agent_gets_messages_as_they_are(harness, cli
     assert not any("placeholders" in note for note in result["notes"])
 
 
+def test_before_the_first_evening_run_it_says_there_is_no_data_yet_and_when_the_first_brief_runs(harness, client):
+    harness.set_up_sources()
+
+    result = client.sources()
+
+    assert result["as_of"] is None
+    assert result["no_data_yet"] is True
+    # The harness's now is Sunday 21:00, the evening run's time, so the first is Monday's.
+    assert result["first_brief_at"] == "2026-09-28T21:00:00+03:00"
+    assert "21:00 on Monday 2026-09-28 (Europe/Helsinki)" in result["notes"][0]
+    assert [(s["source"], s["last_read"]) for s in result["sources"]] == [
+        ("gmail", None), ("myclub", None), ("wilma", None), ("whatsapp", None)]
+    assert not harness.state_path.exists()  # it reads the evening run's state, never writes it
+
+
+def test_after_the_evening_run_it_lists_each_connected_source_when_it_was_read_and_whether_it_can_be_refreshed(
+        harness, client):
+    harness.sources["gmail"] = RuntimeError("IMAP server unavailable")
+    assert harness.run() == 0
+    state = harness.state_path.read_text()
+
+    result = client.sources()
+
+    assert result["as_of"] == "2026-09-27T21:00:00+03:00"
+    assert "no_data_yet" not in result
+    assert result["sources"] == [
+        # Gmail failed tonight, so it was never read
+        {"source": "gmail", "name": "Gmail", "last_read": None, "refreshable": True},
+        {"source": "myclub", "name": "MyClub", "last_read": "2026-09-27T21:00:00+03:00", "refreshable": True},
+        {"source": "wilma", "name": "Wilma", "last_read": "2026-09-27T21:00:00+03:00", "refreshable": False},
+        {"source": "whatsapp", "name": "WhatsApp", "last_read": "2026-09-27T21:00:00+03:00", "refreshable": True},
+    ]
+    assert "Wilma and eVaka" in result["notes"][0]
+    assert harness.state_path.read_text() == state
+
+
+def test_a_source_set_up_but_not_read_is_listed_with_why(harness, client):
+    harness.set_up_sources()
+    harness.source_fakes["whatsapp"].status(paired=False, connected_since=None, last_connected=None,
+                                            link_ended_at=None)
+
+    whatsapp = next(s for s in client.sources()["sources"] if s["source"] == "whatsapp")
+
+    assert whatsapp["not_read_because"] == "needs a new pairing"
+
+
+def test_each_call_is_counted_by_tool_and_day_with_nothing_else(harness, client):
+    archive(harness)
+
+    def call(rid: int, tool: str, **arguments: Any) -> dict[str, Any]:
+        return {"jsonrpc": "2.0", "id": rid, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}
+    client.session({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}, call(3, "list_sources"),
+                   call(4, "recent_messages", kid="Mia"), call(5, "list_sources"), call(6, "no_such_tool"))
+
+    calls = harness.home / ".family" / "agent-connector-calls.json"
+    assert json.loads(calls.read_text()) == {"2026-09-27": {"list_sources": 2, "recent_messages": 1}}
+    assert "Mia" not in calls.read_text()
+
+
 def test_no_secret_reaches_the_agent_or_the_log(harness, client):
+    assert harness.run() == 0
+    secrets = [*harness.secrets.values(), GATEWAY_KEY, harness.config["kids"][0]["myclub_ical_url"]]
+    listed = client.sources()
+    for secret in filter(None, secrets):
+        assert secret not in text_of(listed) and secret not in client.stderr
     archive(harness)
 
     result = client.recent()
