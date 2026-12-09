@@ -267,8 +267,7 @@ def test_doctor_counts_the_agent_s_calls_of_the_last_7_days_by_tool(harness, not
 def test_doctor_says_the_agent_hasn_t_called_the_agent_connector(harness, nothing_loaded, capsys):
     line = agent_connector_line(harness, capsys)
 
-    assert line == (f"{ops.OK} Agent Connector: your AI agent hasn't called it in the last 7 days "
-                    "(Parent Recap adds it to Claude Code, Claude Desktop and Codex)")
+    assert line == f"{ops.OK} Agent Connector: your AI agent hasn't called it in the last 7 days"
 
 
 def test_doctor_says_an_unreadable_call_count_as_no_calls(harness, nothing_loaded, capsys):
