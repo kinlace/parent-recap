@@ -7,7 +7,9 @@ Source with where to read them; Third Parties' names with the manage switch on; 
 is with the AI filter off. A day the archive has no evening for is named. `list_sources` says what
 the Household reads, when each Source was last read and whether it can be read again, and before
 the first evening run that there is no data yet and when the first Brief runs (#1140). Each call
-is counted per tool and day, with nothing else."""
+is counted per tool and day, with nothing else. `brief` gives the archived Brief of the latest
+evening or of a date as text, through the same filter, with its Held-back Messages only counted; a
+date without one says why and which dates have one (#1142)."""
 from __future__ import annotations
 
 import io
@@ -124,7 +126,7 @@ def test_the_agent_finds_recent_messages_among_the_tools(harness, client):
     assert answers["init"]["result"]["serverInfo"]["name"] == "parent-recap"
     assert "tools" in answers["init"]["result"]["capabilities"]
     tools = {t["name"]: t for t in answers[2]["result"]["tools"]}
-    assert list(tools) == ["list_sources", "recent_messages"]
+    assert list(tools) == ["list_sources", "recent_messages", "brief"]
     assert tools["list_sources"]["annotations"]["readOnlyHint"] is True
     assert tools["list_sources"]["inputSchema"]["type"] == "object"
     assert "Wilma" in tools["list_sources"]["description"]
@@ -348,3 +350,158 @@ def test_no_secret_reaches_the_agent_or_the_log(harness, client):
     assert GATEWAY_KEY not in text_of(result) and GATEWAY_KEY not in client.stderr
     assert "g-2" not in client.stderr  # nor which message was held back
     assert "7731905" not in text_of(result)  # the Kid's Wilma student number
+
+
+# ── brief
+
+# What the evening run archived as each evening's Brief: the names as the Brief showed them.
+BRIEF_25 = {
+    "message_digest": "Opettaja Virtanen says the trip is on Friday; Anna Laine asks the class to call 040 123 4567.",
+    "per_kid": [{"kid": "Mia", "notices": [{"text": "Trip on Friday with Opettaja Virtanen.", "refs": ["r1"]}],
+                 "action_items": [{"what": "Pack a lunch for the trip", "by": "2026-09-26", "who": "Mia"}]},
+                {"kid": "Leo", "notices": [{"text": "Coach Mike Brown moved the piano lesson to Thursday."}],
+                 "action_items": []}],
+    "calendar_events": [],
+    "_held_back": ["g-2"],
+}
+BRIEF_27 = {
+    "message_digest": "Anna Laine reminds everyone of gym clothes; Eetu and Mia are ready. 小明 is away tomorrow.",
+    "per_kid": [{"kid": "Mia", "notices": [],
+                 "action_items": [{"what": "Gym clothes for tomorrow", "by": "2026-09-28"}]}],
+    "calendar_events": [],
+    "group_digests": [{"group": "3B parents", "text": "Anna Laine: gym clothes tomorrow."}],
+    "_held_back": [],
+}
+
+
+def write_briefs(harness: Harness) -> None:
+    for day, messages, summary in (("2026-09-20", A_WEEK_AGO, {"per_kid": []}),
+                                   ("2026-09-25", THREE_EVENINGS_AGO, BRIEF_25), ("2026-09-27", TONIGHT, BRIEF_27)):
+        harness.write_archive(day, {
+            "generated_at": f"{day}T21:00:00", "messages": [m.to_dict() for m in messages],
+            "summary": summary, "calendar_created": [], "delivered": True})
+
+
+def brief(client: Client, **arguments: Any) -> dict[str, Any]:
+    answer = client.call("brief", **arguments)
+    assert answer["isError"] is False, answer
+    assert json.loads(answer["content"][0]["text"]) == answer["structuredContent"]
+    return answer["structuredContent"]
+
+
+def test_the_agent_finds_the_brief_among_the_tools(harness, client):
+    answers = client.session({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+
+    tools = {t["name"]: t for t in answers[2]["result"]["tools"]}
+    assert tools["brief"]["annotations"]["readOnlyHint"] is True
+    assert set(tools["brief"]["inputSchema"]["properties"]) == {"date"}
+
+
+def test_the_latest_brief_through_the_ai_filter(harness, client):
+    harness.config["ai_filter"] = {"mask_kids": True}  # the Brief's switch changes nothing here
+    write_briefs(harness)
+
+    result = brief(client)
+
+    assert result["date"] == "2026-09-27" and result["as_of"] == "2026-09-27T21:00:00"
+    text = result["text"]
+    assert "Gym clothes for tomorrow" in text and "Mia" in text and "3B parents" in text
+    for name in THIRD_PARTIES:
+        assert name not in text_of(result)
+    parent = re.search(r"parent [A-Z]", text).group()
+    assert text.count(parent) == 2  # Anna Laine in the Digest and in the group's, the same placeholder
+    assert re.search(r"classmate [A-Z] and Mia are ready", text)
+    assert result["held_back"] == []
+
+
+def test_an_earlier_brief_by_date_counts_its_held_back_messages(harness, client):
+    write_briefs(harness)
+
+    result = brief(client, date="2026-09-25")
+
+    assert result["date"] == "2026-09-25"
+    text = text_of(result)
+    assert "Pack a lunch for the trip" in text and "Leo" in text
+    for value in (*THIRD_PARTIES, *CONTACTS, "diagnoosi", "Lausunto"):
+        assert value not in text
+    assert re.search(r"teacher [A-Z] says the trip", result["text"])
+    assert re.search(r"coach [A-Z] moved the piano lesson", result["text"])
+    assert "[phone 1]" in result["text"]
+    assert [(h["source"], h["count"]) for h in result["held_back"]] == [("Gmail", 1)]
+    assert any("held back" in note for note in result["notes"])
+
+
+def test_an_unknown_date_says_which_dates_the_archive_has(harness, client):
+    write_briefs(harness)
+
+    missing = client.call("brief", date="2026-09-26")
+    garbled = client.call("brief", date="last friday")
+
+    assert missing["isError"]
+    said = missing["content"][0]["text"]
+    assert "2026-09-26" in said and all(day in said for day in ("2026-09-20", "2026-09-25", "2026-09-27"))
+    assert "archived nothing that day" in said
+    assert garbled["isError"] and "YYYY-MM-DD" in garbled["content"][0]["text"]
+
+
+def test_a_date_whose_evening_is_still_to_come_or_before_the_first_brief_says_so(harness, client):
+    write_briefs(harness)
+    (harness.archive_dir / "2026-09-27.raw.json").unlink()  # tonight's run hasn't come yet
+
+    tonight = client.call("brief", date="2026-09-27")["content"][0]["text"]
+    tomorrow = client.call("brief", date="2026-09-28")["content"][0]["text"]
+    long_ago = client.call("brief", date="2026-09-01")["content"][0]["text"]
+
+    assert "hasn't happened yet" in tonight and "hasn't happened yet" in tomorrow
+    assert "first Brief on this computer is 2026-09-20's" in long_ago
+    for said in (tonight, tomorrow, long_ago):
+        assert "archived nothing" not in said and "2026-09-25" in said
+
+
+def test_an_archive_that_isnt_as_the_evening_run_writes_it_is_still_read(harness, client):
+    write_briefs(harness)
+    harness.write_archive("2026-09-27", {
+        "generated_at": 20260927, "messages": "none", "summary": {**BRIEF_27, "_held_back": "g-2"},
+        "calendar_created": [{"title": "Gym"}, "trip"], "delivered": True})
+
+    result = brief(client)
+
+    assert result["date"] == "2026-09-27" and result["as_of"] is None
+    assert "Gym clothes for tomorrow" in result["text"]
+    assert result["held_back"] == []
+
+
+def test_before_the_first_evening_run_there_is_no_brief_yet(harness, client):
+    result = brief(client)
+
+    assert result["date"] is None and result["text"] is None and result["as_of"] is None
+    assert any("no Brief yet" in note for note in result["notes"])
+
+
+def test_the_brief_with_the_manage_switch_on_shows_third_parties_names(harness, client):
+    harness.config["ai_filter"] = {"agent_sees_names": True}
+    write_briefs(harness)
+
+    result = brief(client, date="2026-09-25")
+
+    assert "Opettaja Virtanen" in result["text"] and "Anna Laine" in result["text"]
+    assert "040 123 4567" not in result["text"]
+
+
+def test_the_brief_with_the_ai_filter_off_is_as_it_was(harness, client):
+    harness.config["ai_filter"] = {"enabled": False}
+    write_briefs(harness)
+
+    result = brief(client, date="2026-09-25")
+
+    assert "Opettaja Virtanen" in result["text"] and "040 123 4567" in result["text"]
+    assert not any("placeholders" in note for note in result["notes"])
+
+
+def test_no_secret_reaches_the_agent_from_the_brief(harness, client):
+    write_briefs(harness)
+
+    result = brief(client, date="2026-09-25")
+
+    assert GATEWAY_KEY not in text_of(result) and GATEWAY_KEY not in client.stderr
+    assert "g-2" not in text_of(result) and "g-2" not in client.stderr

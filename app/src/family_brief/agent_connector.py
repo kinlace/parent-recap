@@ -10,6 +10,7 @@ Tools:
 - `list_sources`: the Sources the Household reads, when each was last read and whether it can be
   read again now (#1140).
 - `recent_messages`: the messages of the last few days, optionally of one Source or one Kid.
+- `brief`: the archived Brief of one evening, the latest by default, as text.
 
 Each call of a tool is counted per day (agent_connector_calls.py), by the tool's name only.
 """
@@ -29,10 +30,13 @@ from typing import IO, Any
 from zoneinfo import ZoneInfo
 
 from . import __version__, agent_connector_calls, held_back, sources
+from .actions import archive
 from .agent_filter import AgentFilter
+from .brief import from_archive
 from .collectors.base import Message
 from .config import Config
 from .state import State
+from .week_ahead import NIGHTS_BACK
 
 log = logging.getLogger(__name__)
 
@@ -56,25 +60,36 @@ class _Evening:
     messages: list[dict[str, Any]]
 
 
+def _archived(cfg: Config, day: date) -> dict[str, Any] | None:
+    """What the archive has of the evening of `day`, or None when it has none it can read."""
+    path = cfg.archive.resolved_dir() / f"{day.isoformat()}.raw.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _evening(day: date, data: dict[str, Any]) -> _Evening:
+    """An archived evening, with what isn't of the kind the archive writes left out."""
+    generated_at, messages = data.get("generated_at"), data.get("messages")
+    return _Evening(day.isoformat(), generated_at if isinstance(generated_at, str) else None,
+                    [m for m in messages if isinstance(m, dict)] if isinstance(messages, list) else [])
+
+
 def _evenings(cfg: Config, first: date, last: date) -> list[_Evening]:
     """The archived evenings from `first` to `last`, oldest first. One that can't be read is skipped."""
     out = []
     day = first
     while day <= last:
-        path = cfg.archive.resolved_dir() / f"{day.isoformat()}.raw.json"
-        try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            data = None
-        if isinstance(data, dict):
-            out.append(_Evening(day.isoformat(), data.get("generated_at"),
-                                [m for m in data.get("messages") or [] if isinstance(m, dict)]))
+        if (data := _archived(cfg, day)) is not None:
+            out.append(_evening(day, data))
         day += timedelta(days=1)
     return out
 
 
-def _first_archived(cfg: Config) -> date | None:
-    """The day of the oldest evening in the archive, or None with none yet."""
+def _archived_days(cfg: Config) -> list[date]:
+    """The days the archive has an evening's file for, oldest first."""
     days = []
     try:
         for path in cfg.archive.resolved_dir().glob("*.raw.json"):
@@ -83,8 +98,13 @@ def _first_archived(cfg: Config) -> date | None:
             except ValueError:
                 continue
     except OSError:
-        return None
-    return min(days, default=None)
+        return []
+    return sorted(days)
+
+
+def _first_archived(cfg: Config) -> date | None:
+    """The day of the oldest evening in the archive, or None with none yet."""
+    return next(iter(_archived_days(cfg)), None)
 
 
 def _missing_days(cfg: Config, first: date, yesterday: date) -> list[str]:
@@ -250,15 +270,111 @@ def recent_messages(cfg: Config, now: datetime, days: int = DEFAULT_DAYS, source
                      + ": the evening run archived nothing that day (a quiet evening, or the computer was "
                        "off or the run failed). Messages from such a day usually come in the next evening's.")
     if held:
-        notes.append("Some messages were held back because they look sensitive (health, special support, "
-                     "bullying, child welfare); they are counted in held_back with where to read them.")
-    if cfg.ai_filter.enabled:
-        notes.append(("" if cfg.ai_filter.agent_sees_names else
-                      "Other people are shown as placeholders such as \"classmate A\" or \"teacher B\", the "
-                      "same person with the same placeholder throughout this result. ")
-                     + "Phone numbers, email addresses and links are shown as [phone 1], [email 1] and [link 1].")
+        notes.append(_HELD_BACK_NOTE)
+    notes += _filter_notes(cfg)
     result["notes"] = notes
     return result
+
+
+_HELD_BACK_NOTE = ("Some messages were held back because they look sensitive (health, special support, "
+                   "bullying, child welfare); they are counted in held_back with where to read them.")
+
+
+def _filter_notes(cfg: Config) -> list[str]:
+    """What the agent is told of how the AI filter for agents changed the result."""
+    if not cfg.ai_filter.enabled:
+        return []
+    return [("" if cfg.ai_filter.agent_sees_names else
+             "Other people are shown as placeholders such as \"classmate A\" or \"teacher B\", the "
+             "same person with the same placeholder throughout this result. ")
+            + "Phone numbers, email addresses and links are shown as [phone 1], [email 1] and [link 1]."]
+
+
+# ── brief
+
+_MAX_DATES_LISTED = 31  # the most dates an unknown date's answer lists, newest first
+
+
+def brief(cfg: Config, now: datetime, day: str | None = None) -> dict[str, Any]:
+    """The archived Brief of the evening of `day` (YYYY-MM-DD), or of the latest, as the text its
+    archive's `.md` has, through the AI filter for agents, with its Held-back Messages counted per
+    Source. The text's people are masked as those of that evening's and the earlier evenings' messages
+    a Brief can re-remind from."""
+    days = _archived_days(cfg)
+    if day is None:
+        if not days:
+            return {"date": None, "as_of": None, "text": None, "held_back": [],
+                    "notes": ["The archive has no Brief yet: the evening run hasn't run on this computer yet. "
+                              "Once it has, its Brief is here."]}
+        wanted = days[-1]
+    else:
+        try:
+            wanted = date.fromisoformat(day) if isinstance(day, str) and len(day) == 10 else None
+        except ValueError:
+            wanted = None
+        if wanted is None:
+            raise ToolError("date must be a day as YYYY-MM-DD"
+                            + (f", such as {days[-1].isoformat()}, the latest Brief's." if days else "."))
+        if wanted not in days:
+            raise ToolError(_no_brief_on(wanted, days, now.astimezone(ZoneInfo(cfg.timezone)).date()))
+    data = _archived(cfg, wanted)
+    if data is None:
+        raise ToolError(f"The Brief of {wanted.isoformat()} can't be read from the archive.")
+    evening = _evening(wanted, data)
+    messages = evening.messages
+    the_brief, run_notes = from_archive(data.get("summary"))
+    created = data.get("calendar_created")
+    created = [c for c in created if isinstance(c, dict) and c.get("title") and c.get("start")] \
+        if isinstance(created, list) else []
+    markdown = archive.brief_markdown(cfg, wanted.isoformat(), the_brief, created)
+
+    earlier = _evenings(cfg, wanted - timedelta(days=NIGHTS_BACK), wanted - timedelta(days=1))
+    agent = AgentFilter(cfg, [*messages, *(m for e in earlier for m in e.messages)])
+    named = run_notes.held_back
+    held = _held_back(_held_in(cfg, messages, [i for i in named if isinstance(i, str)]
+                               if isinstance(named, list) else None))
+    notes = []
+    if data.get("delivered") is False:
+        notes.append("This Brief was never sent to the parents (the sending failed); its messages came again "
+                     "in the next evening's Brief.")
+    if held:
+        notes.append(_HELD_BACK_NOTE)
+    notes += _filter_notes(cfg)
+    return {"date": wanted.isoformat(), "as_of": evening.generated_at, "text": agent.text(markdown),
+            "held_back": held, "notes": notes}
+
+
+def _no_brief_on(wanted: date, days: list[date], today: date) -> str:
+    """Why the archive has no Brief of `wanted`, and the dates it has Briefs for."""
+    if not days:
+        return (f"There is no Brief for {wanted.isoformat()}: the archive has no Brief yet, as the evening run "
+                "hasn't run on this computer yet.")
+    if wanted >= today:
+        why = "that evening's run hasn't happened yet"
+    elif wanted < days[0]:
+        why = f"Parent Recap's first Brief on this computer is {days[0].isoformat()}'s"
+    else:
+        why = "the evening run archived nothing that day (a quiet evening, or the computer was off or the run failed)"
+    newest = [d.isoformat() for d in reversed(days[-_MAX_DATES_LISTED:])]
+    older = len(days) - len(newest)
+    return (f"There is no Brief for {wanted.isoformat()}: {why}. The archive has Briefs for "
+            + ", ".join(newest)
+            + (f", and {older} older ones back to {days[0].isoformat()}." if older else "."))
+
+
+def _held_in(cfg: Config, raw: list[dict[str, Any]], ids: list[str] | None) -> list[Message]:
+    """The evening's Held-back Messages: those its Brief names as held back, or, in an archive
+    from before it named them, those the AI filter holds back now."""
+    messages = []
+    for m in raw:
+        try:
+            messages.append(Message.from_dict(m))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if ids is not None:
+        wanted = set(ids)
+        return [m for m in messages if m.external_id in wanted]
+    return held_back.hold_back(messages, words=cfg.ai_filter.enabled)[1]
 
 
 def _item(agent: AgentFilter, m: Message, kid: str | None, tz: ZoneInfo) -> dict[str, Any]:
@@ -325,6 +441,26 @@ TOOLS: list[dict[str, Any]] = [
         },
         "annotations": {"readOnlyHint": True, "openWorldHint": False},
     },
+    {
+        "name": "brief",
+        "title": "The evening Brief",
+        "description": (
+            "The evening Brief Parent Recap sent this family: a summary of the kids' school, daycare and club "
+            "messages, what each kid has to do and by when, and the class groups' news, as text. The latest by "
+            "default, or the one of a date. Use it for \"what did tonight's Brief say?\" or to re-read an earlier "
+            "evening's. The kids appear by their names; other people as placeholders such as \"classmate A\" or "
+            "\"teacher B\". Sensitive messages the Brief left out are only counted, with where to read them. "
+            "An unknown date's answer lists the dates there are Briefs for."),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "date": {"type": "string", "format": "date",
+                         "description": "The evening's date as YYYY-MM-DD. Leave it out for the latest Brief."},
+            },
+            "additionalProperties": False,
+        },
+        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+    },
 ]
 
 
@@ -337,6 +473,8 @@ def _call(cfg: Config, now: Callable[[], datetime], name: str, arguments: dict[s
     if name == "recent_messages":
         return recent_messages(cfg, now(), days=arguments.get("days", DEFAULT_DAYS),
                                source=arguments.get("source"), kid=arguments.get("kid"))
+    if name == "brief":
+        return brief(cfg, now(), arguments.get("date"))
     raise ToolError(f"No tool is called {name!r}.")
 
 

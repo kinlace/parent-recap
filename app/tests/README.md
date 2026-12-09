@@ -226,7 +226,7 @@ slowest tests, so add one for a main path, not for each result.
 
 | File                      | What it covers                                                                                                     |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `test_agent_connector.py` | `parent-recap agent-connector` through a test MCP client over stdio: `recent_messages` through the AI filter for agents, the manage switch, the filter off, a missing day (#1141); `list_sources` before and after the first evening run, a Source not read with why, no secret, the per-day call count (#1140) |
+| `test_agent_connector.py` | `parent-recap agent-connector` through a test MCP client over stdio: `recent_messages` through the AI filter for agents, the manage switch, the filter off, a missing day (#1141); `list_sources` before and after the first evening run, a Source not read with why, no secret, the per-day call count (#1140); `brief` latest and by date, a date without one, the manage switch, the filter off (#1142) |
 
 ## Adapter tests
 
