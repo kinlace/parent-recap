@@ -73,7 +73,7 @@ The step on the Mac that every AI call of the evening Brief goes through: Third 
 _Avoid_: anonymizer, redaction, masking (in user-facing text), 脱敏
 
 **Agent Connector** (zh AI 助手连接器, fi tekoälyavustajan liitin):
-The read-only way a parent's own AI agent asks Parent Recap about their Household's Sources and Briefs, as an MCP server on the family's computer (later also from the hosted server). It answers from the archive, refreshes only Sources without side effects (ADR 0055), and shows the Household's Kids by name and Third Parties as readable placeholders (ADR 0056). It never sends anything on the parent's behalf.
+The read-only way a parent's own AI agent asks Parent Recap about their Household's Sources and Briefs, as an MCP server on the family's computer, or, for a Hosted Household, on the maintainers' server, which the parent's agent connects to with a code mailed to one of the Household's Recipients (ADR 0058). It answers from the archive, refreshes only Sources without side effects and only on the family's computer (ADR 0055, ADR 0058), and shows the Household's Kids by name and Third Parties as readable placeholders (ADR 0056). It never sends anything on the parent's behalf.
 _Avoid_: API, plugin (for this part), integration
 
 **Gateway Key** (zh 网关密钥, fi gateway-avain):
@@ -89,6 +89,10 @@ _Avoid_: family, user, account
 **Hosted Household** (zh 托管家庭, fi ylläpidetty perhe):
 An invited Household whose program the maintainers run for it on their own server, instead of on the Household's computer (ADR 0029). It reads Wilma and MyClub, and Eepos and eVaka when the family gives them at sign-up or the maintainers add them (ADR 0038, ADR 0039), never WhatsApp, and Gmail not yet, since its sign-up has no Gmail step (ADR 0031); its Brief is written through the gateway and sent from Parent Recap's own address, and its footer says it comes from the hosted version; and the maintainers hold its Gateway Key, its Wilma login and its config.
 _Avoid_: cloud user, hosted user, SaaS customer, 云端用户
+
+**Demo Household** (zh 演示家庭, fi esittelyperhe):
+A Hosted Household with made-up Kids and messages and no real Source, kept for showing and reviewing the hosted Agent Connector, such as by ChatGPT's app reviewers. It is the only Household whose agent can sign in with a password (ADR 0058), and it is left out of every count and check of real Households.
+_Avoid_: test account, fake family, check Household (that is the deploy check's real one)
 
 **Invite Link** (zh 邀请链接, fi kutsulinkki):
 The one-time link the maintainers send a Household they invite to be hosted. It opens the sign-up page and stands for the Household, so the family pastes no key (ADR 0031).
