@@ -67,7 +67,7 @@ irm https://raw.githubusercontent.com/kinlace/parent-recap/stable/install.ps1 | 
 
 这能减少 AI 拿到的内容，但不能保证什么：每条消息的其余部分仍然会交给它。Claude 和 ChatGPT 在美国处理这些内容，并且默认可能用它训练模型。要关掉的话：在 Claude 的 Settings > Privacy 里关掉“Help improve Claude”，或在 ChatGPT 的 Settings > Data controls 里关掉“Improve the model for everyone”。详情见 [What the AI sees](docs/config.md#what-the-ai-sees)（英文）。
 
-如果你用 Claude Code、Claude Desktop 或 Codex，安装时会把 Parent Recap 加到它们里面，你就可以问自己的 AI 助手，比如“Mia 明天要带什么？”。它通过同样的过滤读取你电脑上的消息和日报，只有一点不同：你的孩子以真名出现，因为 AI 助手的回答直接给你，中间没有 Parent Recap 能把占位符换回名字。别人以英文的“classmate A”（同学 A）、“teacher C”（老师 C）出现（除非你让 AI 助手看到他们的名字），电话号码、邮箱地址和链接仍是占位符，敏感消息也不会给它。你的 AI 助手读到的内容会交给它背后的 AI 公司（Anthropic 或 OpenAI），上面说的训练设置对它同样适用。这能减少这家公司拿到的内容，但不能保证什么。`parent-recap doctor` 会显示你的 AI 助手问过多少次。
+如果你用 Claude Code、Claude Desktop 或 Codex，安装时会把 Parent Recap 加到它们里面，你就可以问自己的 AI 助手，比如“Mia 明天要带什么？”。它通过同样的过滤读取你电脑上的消息和日报，只有一点不同：你的孩子以真名出现，因为 AI 助手的回答直接给你，中间没有 Parent Recap 能把占位符换回名字。别人以英文的“classmate A”（同学 A）、“teacher C”（老师 C）出现（除非你让 AI 助手看到他们的名字），电话号码、邮箱地址和链接仍是占位符，敏感消息也不会给它。你的 AI 助手读到的内容会交给它背后的 AI 公司（Anthropic 或 OpenAI），按你的 AI 助手所登录账号的条款处理。这能减少这家公司拿到的内容，但不能保证什么。`parent-recap doctor` 会显示你的 AI 助手问过多少次。
 
 ## 常见问题
 
