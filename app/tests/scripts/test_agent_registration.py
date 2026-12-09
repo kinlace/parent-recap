@@ -3,12 +3,14 @@ exactly that back out.
 
 Runs `agent_registration`, the step install.sh and windows_install.py run, against agents' configs
 in a temporary home: Codex's config.toml and Claude Desktop's claude_desktop_config.json, in the
-places each keeps them on a Mac and on a Windows PC. Whether the program has the command is given.
-Claude Code's comes with the plugin (`.claude-plugin/plugin.json`).
+places each keeps them on a Mac and on a Windows PC, and Claude Code, through an in-memory stand-in
+for its `claude mcp` commands or a stand-in `claude` program. Whether the program has the command
+is given.
 """
 from __future__ import annotations
 
 import json
+import sys
 import tomllib
 from pathlib import Path, PureWindowsPath
 
@@ -356,13 +358,119 @@ def test_the_command_is_there_when_the_program_s_help_for_it_works(tmp_path):
     assert not reg.has_command(tmp_path / "missing")
 
 
-def test_claude_code_gets_it_from_the_plugin_s_mcp_declaration():
+def test_the_plugin_declares_no_mcp_server():
+    # A plugin's declaration can't wait for the command, and on Windows has no path that reaches
+    # the program: the install adds Claude Code's instead.
     manifest = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text())
 
-    assert manifest["mcpServers"]["parent-recap"]["args"] == ["agent-connector"]
-    # The command install.sh puts in ~/ParentRecap/bin, by its full path: Claude Code started from
-    # the Dock or an editor has no Terminal's PATH.
-    assert manifest["mcpServers"]["parent-recap"]["command"] == "${HOME}/ParentRecap/bin/parent-recap"
+    assert "mcpServers" not in manifest
+
+
+# --- Claude Code ---------------------------------------------------------------------------------
+
+class FakeClaude:
+    """Claude Code's user-scope MCP servers, as its `claude mcp` commands keep them."""
+
+    def __init__(self, servers: dict[str, dict] | None = None):
+        self.servers = dict(servers or {})
+
+    def get(self) -> str | None:
+        server = self.servers.get(reg.NAME)
+        return None if server is None else f"  Command: {server['command']}\n  Args: {' '.join(server['args'])}\n"
+
+    def add(self, server: dict) -> None:
+        assert reg.NAME not in self.servers, "claude mcp add refuses a name it has"
+        self.servers[reg.NAME] = server
+
+    def remove(self) -> None:
+        del self.servers[reg.NAME]
+
+
+@pytest.mark.parametrize("system, python", [("macos", "bin/python"), ("windows", "Scripts/python.exe")])
+def test_claude_code_gets_it_as_a_user_server_on_a_mac_and_a_pc_beside_its_own(home, system, python):
+    claude = FakeClaude({"notes": {"command": "notes", "args": []}})
+
+    assert reg.install(home / "ParentRecap", system, home, {}, ready, claude) == 0
+    assert reg.install(home / "ParentRecap", system, home, {}, ready, claude) == 0  # an update
+
+    assert claude.servers == {"notes": {"command": "notes", "args": []},
+                              "parent-recap": {"command": str(home / "ParentRecap" / "app" / ".venv" / python),
+                                               "args": ARGS}}
+    assert install_record.entries("agent-connector") == ["claude-code"]
+    assert reg.recorded() == []  # no config file of its own
+
+
+def test_claude_code_s_own_parent_recap_server_stays_as_it_is(home, capsys):
+    claude = FakeClaude({"parent-recap": {"command": "my-own", "args": []}})
+
+    reg.install(home / "ParentRecap", "macos", home, {}, ready, claude)
+
+    assert claude.servers == {"parent-recap": {"command": "my-own", "args": []}}
+    assert "wasn't added to Claude Code" in capsys.readouterr().err
+
+
+def test_claude_code_gets_nothing_until_the_program_has_the_command_or_on_a_server(home):
+    claude = FakeClaude()
+
+    reg.install(home / "ParentRecap", "macos", home, {}, lambda: False, claude)
+    reg.install(home / "ParentRecap", "linux", home, {}, ready, claude)
+
+    assert claude.servers == {}
+
+
+@pytest.mark.posix
+def test_claude_code_s_own_commands_add_get_and_remove_it_and_uninstall_finds_it(home, tmp_path, monkeypatch):
+    # A stand-in `claude` answering `claude mcp add --scope user`, `get` and `remove --scope user`
+    # as the documented commands do (https://code.claude.com/docs/en/mcp), keeping its servers in a file.
+    state = tmp_path / "claude.json"
+    program = tmp_path / "claude"
+    program.write_text(f"""#!{sys.executable}
+import json, sys
+state = {str(state)!r}
+try:
+    servers = json.load(open(state))
+except OSError:
+    servers = {{}}
+args = sys.argv[1:]
+assert args[0] == "mcp", args
+if args[1] == "get":
+    if args[2] not in servers:
+        sys.exit("No MCP server found")
+    print("Command:", servers[args[2]][0]); print("Args:", " ".join(servers[args[2]][1:]))
+elif args[1] == "add":
+    assert args[2:4] == ["--scope", "user"] and args[5] == "--", args
+    servers[args[4]] = args[6:]
+elif args[1] == "remove":
+    assert args[3:5] == ["--scope", "user"], args
+    del servers[args[2]]
+json.dump(servers, open(state, "w"))
+""")
+    program.chmod(0o755)
+    state.write_text(json.dumps({"notes": ["notes"]}))
+    claude = reg.ClaudeCode(str(program), env={})
+
+    reg.install(home / "ParentRecap", "macos", home, {}, ready, claude)
+    python = str(home / "ParentRecap" / "app" / ".venv" / "bin" / "python")
+    assert json.loads(state.read_text()) == {"notes": ["notes"], "parent-recap": [python, *ARGS]}
+
+    class Claude:  # what uninstall finds Claude Code's program with
+        def program(self) -> str:
+            return str(program)
+
+        def program_env(self) -> dict[str, str]:
+            return {}
+    monkeypatch.setattr(reg.llm, "named", lambda _name: Claude())
+    found = reg.claude_code_registered()
+    assert found is not None
+    found.remove()
+    assert json.loads(state.read_text()) == {"notes": ["notes"]}
+    assert reg.claude_code_registered() is None
+
+
+def test_uninstall_asks_claude_code_only_when_setup_s_record_has_it_there(home, monkeypatch):
+    monkeypatch.setattr(reg.llm, "named", lambda _name: pytest.fail("Claude Code was asked"))
+
+    assert reg.claude_code_registered() is None
 
 
 def test_without_install_and_a_folder_it_says_how_it_is_run(capsys):
