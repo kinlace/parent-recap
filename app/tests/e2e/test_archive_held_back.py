@@ -100,9 +100,12 @@ def test_held_back_bodies_an_older_version_archived_on_the_server_are_stripped_o
     hosted_night(harness)
     other_body = an_evening_an_older_version_archived(harness)
     before = by_id(raw(harness, EARLIER))
+    # ai-filter-report --held-back's list, had it been run on the server: it quotes their text.
+    (harness.archive_dir / "held-back-list.txt").write_text("… Miaa on kiusattu …\n", encoding="utf-8")
 
     assert harness.run() == 0
 
+    assert not (harness.archive_dir / "held-back-list.txt").exists()
     path = harness.archive_dir / f"{EARLIER}.raw.json"
     archived = by_id(raw(harness, EARLIER))
     assert archived == {
@@ -130,10 +133,12 @@ def test_on_a_family_s_own_computer_an_older_evening_keeps_its_held_back_bodies(
     held_back_night(harness, "en")
     an_evening_an_older_version_archived(harness)
     before = (harness.archive_dir / f"{EARLIER}.raw.json").read_bytes()
+    (harness.archive_dir / "held-back-list.txt").write_text("A list\n", encoding="utf-8")
 
     assert harness.run() == 0
 
     assert (harness.archive_dir / f"{EARLIER}.raw.json").read_bytes() == before
+    assert (harness.archive_dir / "held-back-list.txt").exists()
 
 
 def test_a_dry_run_strips_nothing(harness):
