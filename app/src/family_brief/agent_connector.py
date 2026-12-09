@@ -15,7 +15,9 @@ import argparse
 import hashlib
 import json
 import logging
+import re
 import sys
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -80,15 +82,15 @@ def _first_archived(cfg: Config) -> date | None:
     return min(days, default=None)
 
 
-def _missing_days(cfg: Config, evenings: list[_Evening], first: date, yesterday: date) -> list[str]:
-    """The days from `first` to `yesterday` the archive has no evening for, since its first one."""
+def _missing_days(cfg: Config, first: date, yesterday: date) -> list[str]:
+    """The days from `first` to `yesterday` the archive has no evening's file for, since its first
+    one. Today's run may not have come yet, so today is never missing."""
     since = _first_archived(cfg)
     if since is None:
         return []
-    have = {e.day for e in evenings}
     out, day = [], max(first, since)
     while day <= yesterday:
-        if day.isoformat() not in have:
+        if not (cfg.archive.resolved_dir() / f"{day.isoformat()}.raw.json").exists():
             out.append(day.isoformat())
         day += timedelta(days=1)
     return out
@@ -112,9 +114,10 @@ def _kid_of(cfg: Config, m: Message) -> str | None:
             terms = [t.casefold() for t in k.match_terms()]
             if hint in terms or hint.split()[0] in terms:
                 return k.called()
-    text = " ".join(x for x in (m.chat_name, m.subject, m.body) if x).casefold()
+    text = " ".join(x for x in (m.chat_name, m.subject, m.body) if x)
     found = [k.called() for k in cfg.kids
-             if any(t and t.casefold() in text for t in (*k.match_terms(), k.class_name))]
+             if any(t and re.search(rf"(?<!\w){re.escape(t)}(?!\w)", text, re.IGNORECASE)
+                    for t in (*k.match_terms(), k.class_name))]  # Mia, never akatemia; 3B, never 13B
     return found[0] if len(found) == 1 else None
 
 
@@ -145,12 +148,14 @@ def recent_messages(cfg: Config, now: datetime, days: int = DEFAULT_DAYS, source
     want_kid = _kid_named(cfg, kid) if kid else None
     tz = ZoneInfo(cfg.timezone)
     now = now.astimezone(tz)
-    today = now.date()
-    since = now - timedelta(days=days)
-    evenings = _evenings(cfg, today - timedelta(days=days), today)
+    first = now.date() - timedelta(days=days - 1)  # the days counted, today included
+    since = datetime.combine(first, datetime.min.time(), tz)
+    # A message is archived on the evening it was read: its own day's, or a later one.
+    evenings = _evenings(cfg, first, now.date())
 
     seen: set[tuple[str, str]] = set()
     picked: list[Message] = []
+    kids: dict[tuple[str, str], str | None] = {}
     for evening in evenings:
         for raw in evening.messages:
             try:
@@ -162,23 +167,23 @@ def recent_messages(cfg: Config, now: datetime, days: int = DEFAULT_DAYS, source
                 continue
             if want_source and m.source != want_source:
                 continue
-            kid_of = _kid_of(cfg, m)
-            if want_kid and kid_of not in (want_kid, None):
-                continue
+            kids[key] = _kid_of(cfg, m)
+            if want_kid and kids[key] not in (want_kid, None):
+                continue  # a message about no one Kid, such as the whole school's, stays
             seen.add(key)
             picked.append(m)
 
     shown, held = held_back.hold_back(picked, words=cfg.ai_filter.enabled)
     shown.sort(key=lambda m: m.timestamp, reverse=True)
     agent = AgentFilter(cfg, [m.to_dict() for m in shown])
-    items = [_item(cfg, agent, m, tz) for m in shown]
+    items = [_item(agent, m, kids[m.source, m.external_id], tz) for m in shown]
 
     result: dict[str, Any] = {
         "as_of": max((e.generated_at for e in evenings if e.generated_at), default=None),
         "days": days,
         "messages": items,
         "held_back": _held_back(held),
-        "missing_days": _missing_days(cfg, evenings, today - timedelta(days=days - 1), today - timedelta(days=1)),
+        "missing_days": _missing_days(cfg, first, now.date() - timedelta(days=1)),
     }
     notes = []
     if result["as_of"] is None:
@@ -186,24 +191,25 @@ def recent_messages(cfg: Config, now: datetime, days: int = DEFAULT_DAYS, source
                      "any messages from them.")
     if result["missing_days"]:
         notes.append("The archive has no evening for " + ", ".join(result["missing_days"])
-                     + ": the evening run made no Brief then (a quiet evening, or the computer was off), "
-                       "so messages read that day may be missing here.")
+                     + ": the evening run archived nothing that day (a quiet evening, or the computer was "
+                       "off or the run failed). Messages from such a day usually come in the next evening's.")
     if held:
         notes.append("Some messages were held back because they look sensitive (health, special support, "
                      "bullying, child welfare); they are counted in held_back with where to read them.")
-    if cfg.ai_filter.enabled and not cfg.ai_filter.agent_sees_names:
-        notes.append("Other people are shown as placeholders such as \"classmate A\" or \"teacher B\", "
-                     "the same person with the same placeholder throughout this result; phone numbers, "
-                     "email addresses and links as [phone 1], [email 1] and [link 1].")
+    if cfg.ai_filter.enabled:
+        notes.append(("" if cfg.ai_filter.agent_sees_names else
+                      "Other people are shown as placeholders such as \"classmate A\" or \"teacher B\", the "
+                      "same person with the same placeholder throughout this result. ")
+                     + "Phone numbers, email addresses and links are shown as [phone 1], [email 1] and [link 1].")
     result["notes"] = notes
     return result
 
 
-def _item(cfg: Config, agent: AgentFilter, m: Message, tz: ZoneInfo) -> dict[str, Any]:
+def _item(agent: AgentFilter, m: Message, kid: str | None, tz: ZoneInfo) -> dict[str, Any]:
     out: dict[str, Any] = {
         "ref": reference(m.source, m.external_id),
         "source": sources.label_of(m.source),
-        "kid": _kid_of(cfg, m),
+        "kid": kid,
         "date": m.timestamp.astimezone(tz).isoformat(timespec="minutes"),
         "sender": agent.sender(m.sender),
         "chat": agent.text(m.chat_name),
@@ -217,17 +223,14 @@ def _item(cfg: Config, agent: AgentFilter, m: Message, tz: ZoneInfo) -> dict[str
 
 def _held_back(held: list[Message]) -> list[dict[str, Any]]:
     """The Held-back Messages counted per Source, with where the parent reads them."""
-    counts: dict[str, int] = {}
-    for m in held:
-        counts[m.source] = counts.get(m.source, 0) + 1
     return [{"source": sources.label_of(name), "count": count,
              "where": f"Read them in {sources.label_of(name)} itself, or in the evening Brief, which lists them."}
-            for name, count in counts.items()]
+            for name, count in Counter(m.source for m in held).items()]
 
 
 # ── The tools as the agent sees them
 
-_SOURCE_NAMES = ", ".join(s.label() for s in sources.ALL)
+_SOURCE_LABELS = ", ".join(s.label() for s in sources.ALL)
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -246,7 +249,7 @@ TOOLS: list[dict[str, Any]] = [
             "properties": {
                 "days": {"type": "integer", "minimum": 1, "maximum": MAX_DAYS, "default": DEFAULT_DAYS,
                          "description": "How many days back, counting today."},
-                "source": {"type": "string", "description": f"Only this Source, such as {_SOURCE_NAMES}."},
+                "source": {"type": "string", "description": f"Only this Source, such as {_SOURCE_LABELS}."},
                 "kid": {"type": "string", "description": "Only messages about this Kid, by name. Messages "
                         "about no one Kid, such as a notice to the whole school, are kept too."},
             },
@@ -333,8 +336,16 @@ def serve(cfg: Config, stdin: IO[str], stdout: IO[str], now: Callable[[], dateti
 
 
 def cmd_agent_connector(args: argparse.Namespace) -> int:
-    cfg = Config.load(args.config)  # the program's logging goes to stderr: stdout is the protocol's
-    return serve(cfg, sys.stdin, sys.stdout)
+    cfg = Config.load(args.config)
+    # The program's logging goes to stderr, as stdout is the protocol's, and only warnings: the
+    # agent's client keeps stderr in its own logs, and the evening run's lines name messages' ids.
+    root = logging.getLogger()
+    level = root.level
+    root.setLevel(logging.WARNING)
+    try:
+        return serve(cfg, sys.stdin, sys.stdout)
+    finally:
+        root.setLevel(level)
 
 
 def register(sub: Any) -> None:

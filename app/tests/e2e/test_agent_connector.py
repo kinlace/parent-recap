@@ -29,7 +29,8 @@ THREE_EVENINGS_AGO = [
     msg("whatsapp", "wa-2", "2026-09-25T18:05:00+03:00", "Eetu tuo pullaa perjantaina.",
         sender="Eetun äiti", chat="3B parents", kid="Mia", metadata={"from_me": False}),
     msg("gmail", "g-1", "2026-09-25T10:00:00+03:00",
-        "Leo's piano lesson moves to Thursday. Questions to mike.brown@kilofc.example.com",
+        "Leo's piano lesson moves to Thursday, after the akatemia concert. "
+        "Questions to mike.brown@kilofc.example.com",
         sender="Coach Mike Brown <mike.brown@kilofc.example.com>", subject="Lesson moved",
         url="https://mail.google.com/mail/u/0/#search/rfc822msgid:abc@kilofc.example.com"),
     msg("gmail", "g-2", "2026-09-25T11:00:00+03:00", "Mian diagnoosi on liitteenä.",
@@ -38,13 +39,15 @@ THREE_EVENINGS_AGO = [
 TONIGHT = [
     msg("whatsapp", "wa-3", "2026-09-27T17:00:00+03:00", "Muistakaa liikuntavaatteet huomenna! Eetu ja Mia ovat valmiina.",
         sender="Anna Laine", chat="3B parents", kid="Mia", metadata={"from_me": False}),
+    msg("whatsapp", "wa-4", "2026-09-27T16:00:00+03:00", "小明明天不来上课。",
+        sender="小明妈妈", chat="Leo piano", kid="Leo", metadata={"from_me": False}),
 ]
 # Out of a three days' window: a week ago.
 A_WEEK_AGO = [
     msg("wilma", "w-0", "2026-09-20T08:00:00+03:00", "Vanha viesti.", sender="Opettaja Virtanen",
         subject="Vanha", kid="Mia"),
 ]
-THIRD_PARTIES = ("Virtanen", "Anna", "Laine", "Eetu", "Mike", "Brown", "Nieminen")
+THIRD_PARTIES = ("Virtanen", "Anna", "Laine", "Eetu", "Mike", "Brown", "Nieminen", "小明")
 CONTACTS = ("040 123 4567", "+358 50 765 4321", "forms.kilo.example.fi", "mike.brown@kilofc.example.com",
             "nieminen@kilo.example.fi", "rfc822msgid")
 
@@ -81,9 +84,8 @@ class Client:
         return {a["id"]: a for a in answers}
 
     def call(self, tool: str, **arguments: Any) -> dict[str, Any]:
-        answer = self.session({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                               "params": {"name": tool, "arguments": arguments}})[1]["result"]
-        return answer
+        return self.session({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+                             "params": {"name": tool, "arguments": arguments}})[1]["result"]
 
     def recent(self, **arguments: Any) -> dict[str, Any]:
         answer = self.call("recent_messages", **arguments)
@@ -127,8 +129,8 @@ def test_the_kids_are_named_and_third_parties_are_stable_role_placeholders(harne
     for name in (*THIRD_PARTIES, *CONTACTS):
         assert name not in seen
     assert "Mia" in seen and "Leo" in seen
-    assert [m["date"][:10] for m in result["messages"]] == ["2026-09-27", "2026-09-25", "2026-09-25",
-                                                            "2026-09-25", "2026-09-25"]
+    assert [m["date"][:10] for m in result["messages"]] == ["2026-09-27", "2026-09-27", "2026-09-25",
+                                                            "2026-09-25", "2026-09-25", "2026-09-25"]
     trip, = [m for m in result["messages"] if m["source"] == "Wilma"]
     assert re.fullmatch(r"teacher [A-Z]", trip["sender"])
     assert trip["kid"] == "Mia"
@@ -139,15 +141,19 @@ def test_the_kids_are_named_and_third_parties_are_stable_role_placeholders(harne
     # The teacher in Wilma is the same teacher in the class group's message
     assert said["text"].startswith(trip["sender"] + " said")
     assert re.fullmatch(r"parent [A-Z]", said["sender"]) and tonight["sender"] == said["sender"]
-    # Eetu, whose mother writes, is a classmate wherever he is named
+    # Eetu, whose mother writes, is a classmate wherever he is named, and so is 小明
     classmate = re.search(r"classmate [A-Z]", pulla["text"]).group()
+    assert pulla["sender"] == f"parent of {classmate}"
     assert classmate in tonight["text"] and "Mia" in tonight["text"]
+    absent = next(m for m in result["messages"] if "明天不来上课" in m["text"])
+    other = re.fullmatch(r"parent of (classmate [A-Z])", absent["sender"]).group(1)
+    assert other != classmate and absent["text"].startswith(other) and absent["kid"] == "Leo"
     lesson = next(m for m in result["messages"] if m["source"] == "Gmail")
     assert re.fullmatch(r"coach [A-Z]", lesson["sender"]) and lesson["kid"] == "Leo"
     assert "[email 1]" in lesson["text"] and "url" not in lesson
     # Every placeholder is one person's, and each has its own letter
     letters = {p.split()[1]: p for p in re.findall(r"(?:classmate|parent|teacher|coach|person) [A-Z]+", seen)}
-    assert len(letters) == len(set(letters.values())) == 4
+    assert len(letters) == len(set(letters.values())) == 5
     for item in result["messages"]:
         assert set(item) >= {"ref", "source", "kid", "date", "sender", "text"}
     assert result["as_of"] == "2026-09-27T21:00:00"
@@ -181,6 +187,15 @@ def test_a_missing_archive_day_is_named(harness, client):
     assert any("2026-09-26" in note for note in result["notes"])
 
 
+def test_the_days_are_counted_with_today(harness, client):
+    archive(harness)
+
+    today = client.recent(days=1)
+
+    assert {m["date"][:10] for m in today["messages"]} == {"2026-09-27"}
+    assert today["missing_days"] == []
+
+
 def test_days_before_the_first_evening_are_not_missing(harness, client):
     harness.write_archive("2026-09-27", {"generated_at": "2026-09-27T21:00:00",
                                          "messages": [m.to_dict() for m in TONIGHT]})
@@ -188,7 +203,7 @@ def test_days_before_the_first_evening_are_not_missing(harness, client):
     result = client.recent(days=7)
 
     assert result["missing_days"] == []
-    assert len(result["messages"]) == 1
+    assert len(result["messages"]) == len(TONIGHT)
 
 
 def test_before_the_first_evening_run_the_agent_is_told_there_is_nothing_yet(harness, client):
@@ -205,7 +220,7 @@ def test_one_source_or_one_kid(harness, client):
     leo = client.recent(kid="leo")
 
     assert [m["source"] for m in wilma["messages"]] == ["Wilma", "Wilma"]
-    assert [m["kid"] for m in leo["messages"]] == ["Leo"]
+    assert [m["kid"] for m in leo["messages"]] == ["Leo", "Leo"]
 
 
 def test_an_unknown_kid_or_source_is_said_to_the_agent(harness, client):
@@ -254,4 +269,5 @@ def test_no_secret_reaches_the_agent_or_the_log(harness, client):
     result = client.recent()
 
     assert GATEWAY_KEY not in text_of(result) and GATEWAY_KEY not in client.stderr
+    assert "g-2" not in client.stderr  # nor which message was held back
     assert "7731905" not in text_of(result)  # the Kid's Wilma student number

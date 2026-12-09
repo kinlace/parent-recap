@@ -75,20 +75,18 @@ class AgentFilter:
 
     def __init__(self, cfg: Config, messages: Iterable[dict[str, Any]]) -> None:
         self.enabled = cfg.ai_filter.enabled
-        self.names = not self.enabled or cfg.ai_filter.agent_sees_names
         self._placeholders = ai_filter.Placeholders()
         self._roles: dict[str, Role] = {}      # a person's ⟦N⟧ number: what they are
         self._shown: dict[str, str] = {}       # a person's ⟦N⟧ number: their placeholder in this result
         self._numbers: dict[tuple[str, str], int] = {}  # a contact detail's kind and ⟦⟧ number: its own
-        if not self.enabled or self.names:
-            return
+        if not self.enabled or cfg.ai_filter.agent_sees_names:
+            return  # no names masked: only contact details, while the filter is on
         messages = list(messages)
-        people = third_parties(cfg, messages)
-        self._placeholders.add_people(people, keep_names=household_names(cfg))
+        self._placeholders.add_people(third_parties(cfg, messages), keep_names=household_names(cfg))
         for m in messages:
             for display in third_parties(cfg, [m]):
                 masked = self._placeholders.mask_text(display)
-                children = {n for n in _CHILD_OF.findall(masked)}
+                children = set(_CHILD_OF.findall(masked))
                 for number in _PERSON.findall(masked):
                     role: Role = "classmate" if number in children else role_of(display, m.get("source"))
                     if self._roles.get(number, "person") == "person":
@@ -102,14 +100,18 @@ class AgentFilter:
 
     def sender(self, display: str | None) -> str | None:
         """A sender as the agent reads it: a Third Party's placeholder alone ("teacher C") where
-        the display name is one person with a role word or nothing else beside them, or else the
-        display name filtered as any text is, such as an organisation's."""
+        the display name is one person with a role word or nothing else beside them, "parent of
+        classmate A" for a classmate's parent (Eetun äiti, 小明妈妈), or else the display name
+        filtered as any text is, such as an organisation's."""
         if display is None or not self.enabled:
             return display
         masked = self._placeholders.mask_text(display)
-        persons = _PERSON.findall(masked)
-        if len(set(persons)) == 1 and not _CHILD_OF.search(masked):
-            return self._person(persons[0])
+        persons = set(_PERSON.findall(masked))
+        child = _CHILD_OF.search(masked)
+        if child and persons == {child.group(1)}:
+            return f"parent of {self._person(child.group(1))}"
+        if len(persons) == 1 and not child:
+            return self._person(persons.pop())
         return _ANY.sub(self._readable, masked)
 
     def _readable(self, m: re.Match[str]) -> str:

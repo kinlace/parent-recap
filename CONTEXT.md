@@ -69,7 +69,7 @@ The Source that reads messages from plain `.json`, `.txt` and `.md` files the fa
 _Avoid_: inbox, import, drop folder, export (in user-facing text)
 
 **AI filter** (zh AI 过滤, fi tekoälysuodatin):
-The step on the Mac that every AI call of the evening Brief goes through: Third Parties' names, phone numbers, email addresses and links become placeholders, which the program turns back into the real values before the Brief goes out, and Held-back Messages are left out altogether (ADR 0013). It is on by default, and a parent can turn it off with `manage`.
+The step on the Mac that every AI call of the evening Brief goes through: Third Parties' names, phone numbers, email addresses and links become placeholders, which the program turns back into the real values before the Brief goes out, and Held-back Messages are left out altogether (ADR 0013). It is on by default, and a parent can turn it off with `manage`. What the Agent Connector hands the Household's own agent goes through it too, with nothing turned back: the Kids by name, Third Parties as placeholders that say who they are ("classmate A", "teacher C"), unless the parent lets the agent see their names (ADR 0056).
 _Avoid_: anonymizer, redaction, masking (in user-facing text), 脱敏
 
 **Agent Connector** (zh AI 助手连接器, fi tekoälyavustajan liitin):
