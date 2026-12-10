@@ -1,0 +1,609 @@
+"""The hosted Agent Connector's sign-in (#1153, ADR 0058), driven as an MCP client such as ChatGPT
+and the parent's browser drive it: discovery from /mcp's 401, ChatGPT's Client ID Metadata
+Document, PKCE, the address and the code the fake mailer got, consent, the token and its refresh,
+and then tool calls that read the Household of the address that got the code, and never another.
+
+The service runs in-process with the household host's fake, as test_agent_service.py runs it: the
+sign-in learns whose Brief an address gets by running each Household's own Agent Connector. The
+mail goes to a fake of the Brief relay's endpoint (test_agents_mail_relay.py tests the relay's
+side, the confirmation mails' daily total among it). Time is the test's clock.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import html
+import json
+import re
+import secrets
+import threading
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlencode, urlsplit
+
+import pytest
+import yaml
+
+from conftest import NOW, msg
+from family_brief.agent_oauth import ClientDocuments, Mailer, SignIn
+from family_brief.agent_service import AgentServer, Directory, Service, from_grants
+from family_brief.agent_grants import Grants
+from family_brief.signup.host import PROGRAM
+from fake_household_host import AGENTS, FakeHouseholdHost
+from setup_page import CAN_LISTEN, Response, _Connection, _PairedServer
+
+pytestmark = pytest.mark.posix  # the service runs on the Linux gateway, as Households' users
+
+ISSUER = "https://gateway.example"
+RESOURCE = ISSUER + "/mcp"
+CHATGPT = "https://chatgpt.com/oauth/client.json"
+CHATGPT_BACK = "https://chatgpt.com/connector_platform_oauth_redirect"
+CHATGPT_DOCUMENT = {"client_id": CHATGPT, "client_name": "ChatGPT", "redirect_uris": [CHATGPT_BACK],
+                    "grant_types": ["authorization_code", "refresh_token"], "response_types": ["code"],
+                    "token_endpoint_auth_method": "none"}
+VIRTANEN, LAINE = "ph-0123abcd", "ph-89abcdef"
+PARENT, OTHER = "parent@example.com", "laine@example.com"
+MINUTE, HOUR = timedelta(minutes=1), timedelta(hours=1)
+
+
+class Clock:
+    """The service's time, moved on by the test: as a datetime, and as seconds for its limits."""
+
+    def __init__(self) -> None:
+        self.at = NOW
+
+    def now(self):
+        return self.at
+
+    def seconds(self) -> float:
+        return self.at.timestamp()
+
+
+class FakeMail(Mailer):
+    """The Brief relay's POST /v1/agents/mail: each mail it was handed, or refused as the relay
+    refuses a code once the day's confirmation mails are used up."""
+
+    def __init__(self) -> None:
+        self.sent: list[dict[str, Any]] = []
+        self.day_used_up = False
+
+    def send(self, to: str, subject: str, text: str, counted: bool) -> bool:
+        if counted and self.day_used_up:
+            return False
+        self.sent.append({"to": to, "subject": subject, "text": text, "counted": counted})
+        return True
+
+    def codes(self, to: str) -> list[str]:
+        return [re.search(r"\b(\d{6})\b", m["text"])[1] for m in self.sent if m["to"] == to and m["counted"]]
+
+
+class Quick:
+    """A household host whose Agent Connector answers every tools/call at once, for the limits."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def run_as(self, name: str, argv: list[str], stdin: str, timeout: int) -> tuple[int, str]:
+        request = json.loads(stdin)
+        if request["method"] == "parent-recap/recipients":
+            return 0, json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": {
+                "recipients": [{"address": PARENT, "language": "en"}] if name == VIRTANEN else []}}) + "\n"
+        self.calls += 1
+        return 0, json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": {"tools": []}}) + "\n"
+
+
+def evening(day: str, *messages) -> dict[str, Any]:
+    return {"generated_at": f"{day}T21:00:00", "messages": [m.to_dict() for m in messages],
+            "summary": {"per_kid": []}, "calendar_created": [], "delivered": True}
+
+
+class Gateway:
+    """The service with its sign-in, serving in the background."""
+
+    def __init__(self, tmp: Path, host: Any = None) -> None:
+        shared = tmp / "shared"
+        (shared / "app" / ".venv" / "bin").mkdir(parents=True)
+        self.host = host or FakeHouseholdHost(tmp / "home", shared, service=AGENTS)
+        self.grants = Grants(tmp / "agents" / "grants.json")
+        self.clock = Clock()
+        self.mail = FakeMail()
+        self.documents = {CHATGPT: json.dumps(CHATGPT_DOCUMENT).encode()}
+        self.fetched: list[str] = []
+        households = (lambda: sorted(self.host.users)) if host is None else (lambda: [VIRTANEN, LAINE])
+        self.sign_in = SignIn(ISSUER, self.grants, Directory(households, self.host, clock=self.clock.seconds).find,
+                              self.mail, ClientDocuments(self.fetch, clock=self.clock.seconds),
+                              now=self.clock.now, spawn=lambda work: work(), clock=self.clock.seconds)
+        service = Service(from_grants(self.grants, self.clock.now), self.host, self.sign_in.resource,
+                          self.sign_in.metadata_url, clock=self.clock.seconds)
+        self.server = AgentServer(service, 0, listener=None if CAN_LISTEN else _PairedServer, sign_in=self.sign_in)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    def fetch(self, url: str) -> bytes:
+        self.fetched.append(url)
+        if url not in self.documents:
+            raise OSError("404")
+        return self.documents[url]
+
+    def stop(self) -> None:
+        self.server.stop()
+        self.thread.join(5)
+
+    def household(self, name: str, config: dict[str, Any], recipients: list[Any], *messages: Any) -> None:
+        home = self.host.create_user(name)
+        (home / ".family").mkdir()
+        (home / ".family" / "config.yaml").write_text(yaml.safe_dump(
+            {**config, "hosted": True, "email": {**config["email"], "to": recipients}},
+            allow_unicode=True, sort_keys=False))
+        (home / "ParentRecap").mkdir()
+        (home / "ParentRecap" / "2026-09-27.raw.json").write_text(json.dumps(evening("2026-09-27", *messages)))
+
+    # ── What the client and the browser send
+
+    def request(self, method: str, path: str, body: bytes | None = None, headers: dict[str, str] | None = None,
+                caller: str = "203.0.113.7") -> Response:
+        parts = urlsplit(self.server.url)
+        conn = _Connection(parts.hostname, parts.port, timeout=60)
+        try:
+            conn.request(method, path, body, headers={"Host": "gateway.example", "X-Forwarded-For": caller,
+                                                      **(headers or {})})
+            r = conn.getresponse()
+            return Response(r.status, {k.lower(): v for k, v in r.getheaders()}, r.read())
+        finally:
+            conn.close()
+
+    def get(self, url: str, **kw: Any) -> Response:
+        parts = urlsplit(url)
+        assert url.startswith(ISSUER), url
+        return self.request("GET", parts.path + (f"?{parts.query}" if parts.query else ""), **kw)
+
+    def post_form(self, path: str, fields: dict[str, str], **kw: Any) -> Response:
+        return self.request("POST", path, urlencode(fields).encode(),
+                            {"Content-Type": "application/x-www-form-urlencoded"}, **kw)
+
+    def mcp(self, token: str | None, method: str = "tools/list", params: dict[str, Any] | None = None) -> Response:
+        body = {"jsonrpc": "2.0", "id": 1, "method": method, **({"params": params} if params else {})}
+        return self.request("POST", "/mcp", json.dumps(body).encode(),
+                            {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+                             **({"Authorization": f"Bearer {token}"} if token else {})})
+
+
+@pytest.fixture
+def gateway(harness, tmp_path):
+    g = Gateway(tmp_path)
+    g.household(VIRTANEN, harness.config, [{"address": PARENT, "language": "fi"}, "partner@example.com"], msg(
+        "wilma", "w-1", "2026-09-27T08:00:00+03:00", "Retki on perjantaina.", sender="Opettaja",
+        subject="Retki perjantaina", kid="Mia"))
+    g.household(LAINE, harness.config, [OTHER], msg(
+        "wilma", "w-9", "2026-09-27T08:00:00+03:00", "Uimakoulu alkaa maanantaina.", sender="Opettaja",
+        subject="Uimakoulu", kid="Mia"))
+    yield g
+    g.stop()
+
+
+# ── A client's side of the sign-in
+
+
+def pkce() -> tuple[str, str]:
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    return verifier, challenge
+
+
+def authorize_query(challenge: str, **changed: str | None) -> dict[str, str]:
+    query = {"response_type": "code", "client_id": CHATGPT, "redirect_uri": CHATGPT_BACK, "state": "st-1",
+             "scope": "read", "resource": RESOURCE, "code_challenge": challenge, "code_challenge_method": "S256",
+             **changed}
+    return {k: v for k, v in query.items() if v is not None}
+
+
+def flow_of(page: Response) -> str:
+    assert page.status == 200, page.body
+    return re.search(r'name="flow" value="([^"]+)"', page.body.decode())[1]
+
+
+def back(r: Response) -> dict[str, str]:
+    """What a redirect to the client carries, which must be ChatGPT's redirect URI."""
+    assert r.status == 303, (r.status, r.body)
+    location = urlsplit(r.headers["location"])
+    assert f"{location.scheme}://{location.netloc}{location.path}" == CHATGPT_BACK
+    return {k: v[0] for k, v in parse_qs(location.query).items()}
+
+
+class Agent:
+    """One sign-in, as ChatGPT and the parent's browser go through it."""
+
+    def __init__(self, gateway: Gateway, client_id: str = CHATGPT, redirect_uri: str = CHATGPT_BACK) -> None:
+        self.g, self.client_id, self.redirect_uri = gateway, client_id, redirect_uri
+        self.verifier, self.challenge = pkce()
+
+    def start(self, **changed: str | None) -> Response:
+        query = authorize_query(self.challenge, client_id=self.client_id, redirect_uri=self.redirect_uri, **changed)
+        return self.g.get(f"{ISSUER}/oauth/authorize?{urlencode(query)}")
+
+    def address(self, address: str) -> tuple[str, Response]:
+        flow = flow_of(self.start())
+        return flow, self.g.post_form("/oauth/authorize", {"flow": flow, "step": "address", "address": address})
+
+    def code(self, flow: str, code: str) -> Response:
+        return self.g.post_form("/oauth/authorize", {"flow": flow, "step": "code", "code": code})
+
+    def consent(self, flow: str, answer: str = "allow") -> Response:
+        return self.g.post_form("/oauth/authorize", {"flow": flow, "step": "consent", "answer": answer})
+
+    def exchange(self, code: str, **changed: str) -> Response:
+        return self.g.post_form("/oauth/token", {"grant_type": "authorization_code", "code": code,
+                                                 "redirect_uri": self.redirect_uri, "client_id": self.client_id,
+                                                 "code_verifier": self.verifier, "resource": RESOURCE, **changed})
+
+    def refresh(self, refresh_token: str) -> Response:
+        return self.g.post_form("/oauth/token", {"grant_type": "refresh_token", "refresh_token": refresh_token,
+                                                 "client_id": self.client_id, "resource": RESOURCE})
+
+    def connect(self, address: str = PARENT) -> dict[str, Any]:
+        """The whole sign-in: its tokens."""
+        flow, _ = self.address(address)
+        assert self.code(flow, self.g.mail.codes(address)[-1]).status == 200
+        got = back(self.consent(flow))
+        tokens = self.exchange(got["code"])
+        assert tokens.status == 200, tokens.body
+        return tokens.json()
+
+
+def call(g: Gateway, token: str, tool: str, **arguments: Any) -> dict[str, Any]:
+    r = g.mcp(token, "tools/call", {"name": tool, "arguments": arguments})
+    assert r.status == 200, (r.status, r.body)
+    return r.json()["result"]
+
+
+# ── The whole sign-in
+
+
+def test_a_client_discovers_signs_in_with_the_mailed_code_refreshes_and_reads_its_household(gateway):
+    g, agent = gateway, Agent(gateway)
+
+    # Discovery, from /mcp's 401.
+    unauthorized = g.mcp(None)
+    assert unauthorized.status == 401
+    said = unauthorized.headers["www-authenticate"]
+    metadata_url = re.search(r'resource_metadata="([^"]+)"', said)[1]
+    assert metadata_url == f"{ISSUER}/.well-known/oauth-protected-resource"
+    resource = g.get(metadata_url).json()
+    assert resource["resource"] == RESOURCE and resource["authorization_servers"] == [ISSUER]
+    assert g.get(f"{ISSUER}/.well-known/oauth-protected-resource/mcp").json() == resource
+    server = g.get(f"{ISSUER}/.well-known/oauth-authorization-server").json()
+    assert server["issuer"] == ISSUER
+    assert server["code_challenge_methods_supported"] == ["S256"]
+    assert server["client_id_metadata_document_supported"] is True
+    assert server["authorization_response_iss_parameter_supported"] is True
+    assert server["token_endpoint_auth_methods_supported"] == ["none"]
+    assert {"authorization_code", "refresh_token"} <= set(server["grant_types_supported"])
+
+    # The authorize page, for ChatGPT by its metadata document.
+    query = authorize_query(agent.challenge)
+    page = g.get(f"{server['authorization_endpoint']}?{urlencode(query)}", headers={"Accept-Language": "fi-FI,fi;q=0.9"})
+    assert g.fetched == [CHATGPT]
+    assert "ChatGPT" in page.body.decode() and "Sähköpostiosoite" in page.body.decode()
+    assert "default-src 'none'" in page.headers["content-security-policy"]
+    flow = flow_of(page)
+
+    # The address, and the code mailed to it in its Recipient's language.
+    asked = g.post_form("/oauth/authorize", {"flow": flow, "step": "address", "address": "Parent@Example.com"})
+    assert asked.status == 200
+    [mailed] = g.mail.sent
+    assert mailed["to"] == PARENT and mailed["counted"] is True
+    assert mailed["subject"] == "Parent Recapin koodisi"
+    assert "vain, jos aloitit juuri itse" in mailed["text"] and "10 minuuttia" in mailed["text"]
+    [code] = g.mail.codes(PARENT)
+
+    # The code, then consent, which names the client and what it can read.
+    consent = agent.code(flow, code)
+    assert consent.status == 200
+    text = consent.body.decode()
+    assert "ChatGPT" in text and "chatgpt.com" in text and "30" in text
+    got = back(agent.consent(flow))
+    assert got["state"] == "st-1" and got["iss"] == ISSUER and got["code"]
+
+    # The token, for /mcp only.
+    tokens = agent.exchange(got["code"])
+    assert tokens.status == 200 and tokens.headers["cache-control"] == "no-store"
+    issued = tokens.json()
+    assert issued["token_type"] == "Bearer" and issued["expires_in"] == 3600 and issued["scope"] == "read"
+
+    # A tool call reads the Household whose Brief the address gets.
+    recent = call(g, issued["access_token"], "recent_messages", days=7)
+    assert [m["subject"] for m in recent["structuredContent"]["messages"]] == ["Retki perjantaina"]
+
+    # The refresh rotates both tokens, and the new access token reads too.
+    g.clock.at += 2 * HOUR
+    assert g.mcp(issued["access_token"]).status == 401
+    refreshed = agent.refresh(issued["refresh_token"])
+    assert refreshed.status == 200, refreshed.body
+    renewed = refreshed.json()
+    assert renewed["refresh_token"] != issued["refresh_token"]
+    assert g.mcp(renewed["access_token"]).status == 200
+
+    # What the grants file keeps: the Household, the client, the resource and the address, no token.
+    [grant] = g.grants.list()
+    assert (grant.household, grant.client_id, grant.client_name, grant.resource, grant.address) == \
+        (VIRTANEN, CHATGPT, "ChatGPT", RESOURCE, PARENT)
+    stored = g.grants.path.read_text()
+    for token in (issued["access_token"], issued["refresh_token"], renewed["access_token"],
+                  renewed["refresh_token"], got["code"]):
+        assert token not in stored
+
+
+def test_a_token_of_one_household_never_reads_anothers(gateway):
+    g = gateway
+    virtanen = Agent(g).connect(PARENT)["access_token"]
+    laine = Agent(g).connect(OTHER)["access_token"]
+
+    mine = call(g, virtanen, "recent_messages", days=7)
+    theirs = call(g, laine, "recent_messages", days=7)
+
+    assert "Retki" in json.dumps(mine) and "Uimakoulu" not in json.dumps(mine)
+    assert "Uimakoulu" in json.dumps(theirs) and "Retki" not in json.dumps(theirs)
+    calls = [c for c in g.host.commands if c[1:] == [PROGRAM, "agent-connector"]]
+    assert calls == g.host.commands  # the only command the service runs as a Household
+    assert {g.grants.bearer(virtanen, g.clock.at).household, g.grants.bearer(laine, g.clock.at).household} == \
+        {VIRTANEN, LAINE}
+
+
+def test_expired_wrong_audience_revoked_and_reused_refresh_tokens_get_401_with_www_authenticate(gateway):
+    g = gateway
+    expired = Agent(g).connect()["access_token"]
+    g.clock.at += HOUR
+    assert g.mcp(expired).status == 401
+
+    elsewhere = g.grants.grant(VIRTANEN, CHATGPT, "ChatGPT", "https://other.example/mcp", PARENT, g.clock.at)
+    wrong_audience = g.grants.issue(elsewhere, "access", HOUR, g.clock.at)
+
+    revoked = Agent(g).connect()["access_token"]
+    for grant in g.grants.list(VIRTANEN):
+        if grant.resource == RESOURCE:
+            g.grants.revoke(VIRTANEN, grant.id)
+
+    agent = Agent(g)
+    tokens = agent.connect()
+    first = agent.refresh(tokens["refresh_token"]).json()
+    reused = agent.refresh(tokens["refresh_token"])
+    assert reused.status == 400 and reused.json()["error"] == "invalid_grant"
+
+    for token in (expired, wrong_audience, revoked, first["access_token"]):
+        r = g.mcp(token)
+        assert r.status == 401, token
+        assert r.headers["www-authenticate"].startswith('Bearer resource_metadata="https://gateway.example/')
+        assert 'error="invalid_token"' in r.headers["www-authenticate"]
+    # The rotated refresh token went with its grant, too.
+    assert agent.refresh(first["refresh_token"]).status == 400
+
+
+# ── The authorization's answers
+
+
+def test_iss_is_in_every_authorization_response_and_pkce_other_than_s256_is_refused(gateway):
+    g, agent = gateway, Agent(gateway)
+
+    plain = back(agent.start(code_challenge_method="plain"))
+    none = back(agent.start(code_challenge=None, code_challenge_method=None))
+    token_flow = back(agent.start(response_type="token"))
+    no_resource = back(agent.start(resource=None))
+    other_resource = back(agent.start(resource="https://other.example/mcp"))
+    other_scope = back(agent.start(scope="write"))
+    flow, _ = agent.address(PARENT)
+    agent.code(flow, g.mail.codes(PARENT)[-1])
+    denied = back(agent.consent(flow, "deny"))
+    allowed = back(Agent(g).consent(*_confirmed(g)))
+
+    for refused in (plain, none):
+        assert refused["error"] == "invalid_request" and "S256" in refused["error_description"]
+    assert token_flow["error"] == "unsupported_response_type"
+    assert no_resource["error"] == other_resource["error"] == "invalid_target"
+    assert other_scope["error"] == "invalid_scope"
+    assert denied["error"] == "access_denied"
+    for answer in (plain, none, token_flow, no_resource, other_resource, other_scope, denied, allowed):
+        assert answer["iss"] == ISSUER and answer["state"] == "st-1"
+    assert "code" in allowed
+
+
+def _confirmed(g: Gateway) -> tuple[str]:
+    agent = Agent(g)
+    flow, _ = agent.address(PARENT)
+    agent.code(flow, g.mail.codes(PARENT)[-1])
+    return (flow,)
+
+
+def test_an_unregistered_redirect_uri_or_unknown_client_is_refused_without_a_redirect(gateway):
+    g = gateway
+
+    elsewhere = Agent(g, redirect_uri="https://evil.example/cb").start()
+    unknown = Agent(g, client_id="https://unknown.example/client.json").start()
+    not_a_url = Agent(g, client_id="c-unknown").start()
+
+    for refused in (elsewhere, unknown, not_a_url):
+        assert refused.status == 400 and "location" not in refused.headers
+    assert "return address" in elsewhere.body.decode()
+    # A document whose client_id isn't its own URL is no client.
+    g.documents["https://liar.example/client.json"] = json.dumps(CHATGPT_DOCUMENT).encode()
+    assert Agent(g, client_id="https://liar.example/client.json").start().status == 400
+
+
+def test_the_code_exchange_needs_the_verifier_the_redirect_uri_and_the_client_and_a_code_works_once(gateway):
+    g, agent = gateway, Agent(gateway)
+    flow, _ = agent.address(PARENT)
+    agent.code(flow, g.mail.codes(PARENT)[-1])
+    code = back(agent.consent(flow))["code"]
+
+    wrong = agent.exchange(code, code_verifier=pkce()[0])
+
+    assert wrong.status == 400 and wrong.json()["error"] == "invalid_grant"
+    assert agent.exchange(code).status == 400  # used, and its grant revoked
+    assert g.grants.list() == []
+    for changed in ({"redirect_uri": "https://evil.example/cb"}, {"client_id": "https://other.example/c.json"},
+                    {"resource": "https://other.example/mcp"}):
+        g.clock.at += HOUR  # each address gets 3 codes an hour
+        flow, _ = agent.address(PARENT)
+        agent.code(flow, g.mail.codes(PARENT)[-1])
+        assert agent.exchange(back(agent.consent(flow))["code"], **changed).status == 400, changed
+    g.clock.at += HOUR
+    flow, _ = agent.address(PARENT)
+    agent.code(flow, g.mail.codes(PARENT)[-1])
+    late = back(agent.consent(flow))["code"]
+    g.clock.at += 5 * MINUTE
+    assert agent.exchange(late).status == 400  # a code lasts 5 minutes
+
+
+# ── The address and the code
+
+
+def shown(page: Response) -> str:
+    """A page's text as the browser shows it."""
+    return html.unescape(page.body.decode())
+
+
+def normalized(page: Response, address: str) -> str:
+    return re.sub(r'value="[^"]+"', 'value=""', page.body.decode().replace(address, "ADDRESS"))
+
+
+def test_known_and_unknown_addresses_get_the_same_page_and_only_a_recipient_of_one_household_a_code(
+        harness, gateway):
+    g = gateway
+    g.household("ph-00000001", harness.config, [OTHER])
+
+    pages = {address: Agent(g).address(address)[1] for address in (PARENT, "stranger@example.com", OTHER)}
+
+    assert {p.status for p in pages.values()} == {200}
+    assert len({normalized(page, address) for address, page in pages.items()}) == 1
+    # Only the address that gets exactly one Household's Brief got a code: the Laines' address
+    # gets two Households' Briefs now, so it gets none.
+    assert [m["to"] for m in g.mail.sent] == [PARENT]
+    # Not an address at all is said, which tells nothing about any Household.
+    _, bad = Agent(g).address("not an address")
+    assert "isn't an email address" in shown(bad)
+
+
+def test_a_code_works_10_minutes_and_5_tries(gateway):
+    g, agent = gateway, Agent(gateway)
+    flow, _ = agent.address(PARENT)
+    [code] = g.mail.codes(PARENT)
+
+    wrong = [agent.code(flow, f"{(int(code) + n) % 10 ** 6:06d}") for n in range(1, 5)]
+    assert [r.status for r in wrong] == [200] * 4
+    assert "Tries left: 1." in shown(wrong[-1])
+    fifth = back(agent.code(flow, "000000" if code != "000000" else "111111"))
+    assert fifth["error"] == "access_denied" and fifth["iss"] == ISSUER
+    assert agent.code(flow, code).status == 400  # that sign-in is over
+
+    flow, _ = agent.address(PARENT)
+    late = g.mail.codes(PARENT)[-1]
+    g.clock.at += 10 * MINUTE
+    expired = agent.code(flow, late)
+    assert expired.status == 200 and "isn't right, or it has expired" in shown(expired)
+
+
+def test_an_address_gets_at_most_3_codes_an_hour_and_none_once_the_days_mails_are_used_up(gateway):
+    g = gateway
+
+    for _ in range(4):
+        Agent(g).address(PARENT)
+    assert len(g.mail.codes(PARENT)) == 3
+    g.clock.at += HOUR
+    flow, _ = Agent(g).address(PARENT)
+    assert len(g.mail.codes(PARENT)) == 4
+
+    g.clock.at += HOUR
+    g.mail.day_used_up = True  # the relay refuses: the confirmation mails' MAILS_PER_DAY is used up
+    agent = Agent(g)
+    flow, page = agent.address(PARENT)
+    assert page.status == 200 and len(g.mail.codes(PARENT)) == 4
+    for code in g.mail.codes(PARENT):
+        assert "isn't right" in shown(agent.code(flow, code))
+
+
+# ── The connection mail
+
+
+def test_each_new_connection_is_mailed_with_a_link_that_revokes_it(gateway):
+    g = gateway
+    tokens = Agent(g).connect()
+
+    [connected] = [m for m in g.mail.sent if not m["counted"]]
+    assert connected["to"] == PARENT and "ChatGPT" in connected["text"]
+    assert connected["subject"] == "Parent Recapiisi yhdistettiin tekoälyavustaja"
+    link = re.search(r"https://gateway\.example/oauth/disconnect\?t=\S+", connected["text"])[0]
+
+    asked = g.get(link)  # a mail scanner opening it disconnects nothing
+    assert asked.status == 200 and '<form method="post">' in asked.body.decode() and "Katkaise" in asked.body.decode()
+    assert g.mcp(tokens["access_token"]).status == 200
+
+    done = g.request("POST", urlsplit(link).path + "?" + urlsplit(link).query, b"")
+    assert done.status == 200 and "Katkaistu" in done.body.decode()
+    assert g.grants.list() == []
+    assert g.mcp(tokens["access_token"]).status == 401
+    assert g.get(link).status == 404
+
+
+# ── Limits
+
+
+def test_a_connection_gets_429_past_60_calls_an_hour_and_500_a_day(harness, tmp_path):
+    host = Quick()
+    g = Gateway(tmp_path, host=host)
+    try:
+        token = Agent(g).connect()
+        access = token["access_token"]
+        statuses = [g.mcp(access).status for _ in range(61)]
+        assert statuses == [200] * 60 + [429]
+        over = g.mcp(access)
+        assert "60 times this hour" in over.json()["error"]["message"] and over.headers["retry-after"]
+
+        agent = Agent(g)
+        for hour in range(1, 9):
+            g.clock.at += HOUR
+            access = agent.refresh(token["refresh_token"]).json()
+            token = access
+            for _ in range(60):
+                g.mcp(access["access_token"])
+        assert host.calls == 500
+        day = g.mcp(token["access_token"])
+        assert day.status == 429 and "500 times today" in day.json()["error"]["message"]
+    finally:
+        g.stop()
+
+
+def test_the_token_endpoint_is_limited_per_ip_and_no_ip_is_stored(gateway):
+    g = gateway
+    Agent(g).connect()  # one exchange from this address
+    answers = [g.post_form("/oauth/token", {"grant_type": "refresh_token", "refresh_token": "x"}).status
+               for _ in range(60)]
+    assert answers == [400] * 59 + [429]
+    assert g.post_form("/oauth/token", {"grant_type": "refresh_token", "refresh_token": "x"},
+                       caller="198.51.100.1").status == 400
+    assert "203.0.113.7" not in g.grants.path.read_text()
+
+
+# ── Clients that register themselves
+
+
+def test_a_client_registers_itself_and_signs_in_with_its_own_redirect_uri(gateway):
+    g = gateway
+    registered = g.request("POST", "/oauth/register", json.dumps(
+        {"client_name": "Claude", "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
+         "token_endpoint_auth_method": "none"}).encode(), {"Content-Type": "application/json"})
+    assert registered.status == 201
+    client = registered.json()
+    assert client["token_endpoint_auth_method"] == "none" and client["client_name"] == "Claude"
+
+    agent = Agent(g, client_id=client["client_id"], redirect_uri="https://claude.ai/api/mcp/auth_callback")
+    flow, _ = agent.address(PARENT)
+    consent = agent.code(flow, g.mail.codes(PARENT)[-1])
+    assert "Claude" in consent.body.decode() and "named itself" in consent.body.decode()
+    r = agent.consent(flow)
+    assert r.status == 303 and r.headers["location"].startswith("https://claude.ai/api/mcp/auth_callback?")
+    assert Agent(g, client_id=client["client_id"]).start().status == 400  # not its redirect URI
+
+    for refused in ({"redirect_uris": ["http://evil.example/cb"]}, {"redirect_uris": []},
+                    {"redirect_uris": ["https://a.example/cb"], "token_endpoint_auth_method": "client_secret_basic"}):
+        assert g.request("POST", "/oauth/register", json.dumps(refused).encode(),
+                         {"Content-Type": "application/json"}).status == 400, refused

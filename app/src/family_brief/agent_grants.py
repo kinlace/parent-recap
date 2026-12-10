@@ -134,10 +134,12 @@ class Grants:
             entry["last_used"] = _stamp(now)
             return _grant(grant_id, entry), dict(held)
 
-    def revoke_grant(self, grant_id: str) -> Grant | None:
-        """The grant `grant_id`, now revoked, or None if there was none."""
-        found = [g for g in self.list() if g.id == grant_id]
-        return found[0] if found and self.revoke(found[0].household, grant_id) else None
+    def peek(self, token: str, kind: str, now: datetime) -> tuple[Grant, dict[str, Any]] | None:
+        """The grant of an unexpired token of `kind`, and what was kept with it, changing nothing."""
+        if not self.path.exists():
+            return None
+        found = _held(self._read(), token, kind, now)
+        return None if found is None else (_grant(found[0], found[2]), dict(found[1]))
 
     # ── Clients that registered themselves
 
