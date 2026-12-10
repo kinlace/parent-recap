@@ -36,7 +36,8 @@ Record on chatgpt.com with **Memory off** (Settings → Personalization), so not
 - **Work email / support:** hello@parentrecap.com, https://parentrecap.com/contact/
 - **Privacy policy:** https://parentrecap.com/privacy/
 - **Terms:** https://parentrecap.com/terms/
-- **Description:** the `longDescription` in `plugin.json`, with "ChatGPT" changed to "Muse".
+- **Description:** the `longDescription` in `plugin.json`, with "ChatGPT" changed to "Muse", and its last sentence replaced by "The connected version is open to invited families now, and we plan to open it to every family in Finland."
+- **Children (reviewer note):** Parent Recap is for parents, not children. A parent connects it to read their own children's school and club messages; other people's names, phone numbers, emails and links become placeholders and sensitive messages are kept out and only counted. The parent's own children appear by first name, as they would if the parent pasted a school message in themselves.
 
 ### Technical specs
 
@@ -49,4 +50,4 @@ Record on chatgpt.com with **Memory off** (Settings → Personalization), so not
 
 ### Value beyond the browser (guideline 1.2)
 
-> Muse can log in to Wilma in its browser, but in our test that took about seven minutes for one question, marked a message as read on the parent's behalf, and the session expired by the next day. Parent Recap answers in one call from an archive it builds each evening across Wilma, MyClub and the family's other sources, never marks anything read, and needs no stored school login in Muse. Before anything reaches Muse, other people's names are replaced by placeholders and sensitive messages (health, special support, bullying, child welfare) are held back and only counted. The outcome is the information itself: what is coming up for each child, with nothing changed in the school's systems.
+> Muse can log in to Wilma in its browser. In our test it took about seven minutes for two questions, sign-in hand-over included, opened messages and so marked one as read on the parent's behalf, and each later check needs a live session the parent may have to sign in to again. Parent Recap answers in one call from an archive it builds each evening across Wilma, MyClub and the family's other sources, never marks anything read, and needs no stored school login in Muse. Before anything reaches Muse, other people's names are replaced by placeholders and sensitive messages (health, special support, bullying, child welfare) are held back and only counted. The outcome is the information itself: what is coming up for each child, with nothing changed in the school's systems.
