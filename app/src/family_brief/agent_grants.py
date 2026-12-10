@@ -2,9 +2,11 @@
 the tokens it holds, in one JSON file in the service's state.
 
 A grant is one connection: its Household, the client (its id and the name it gives), the resource
-its tokens are for, the Recipient's address that confirmed it with a mailed code, when it was made
-and when a token of it was last used. A token is stored only as its SHA-256, with its grant, its
-kind and when it expires, so the file holds no value an agent could use.
+its tokens are for, the Recipient's address that confirmed it with a mailed code, when it was made,
+when it expires (30 days later) and when a token of it was last used. A token, the sign-in's
+authorization code and the link that disconnects the grant among them (#1153), is stored only as
+its SHA-256, with its grant, its kind, when it expires and, for a code, the PKCE challenge and
+redirect URI its exchange checks, so the file holds no value an agent could use.
 
 The service reads and writes it; `sudo admin agents` (ops/gateway/admin) lists and revokes grants
 in it as root, and so do `admin remove` and `admin household … recipients`. Each change holds an
@@ -36,6 +38,13 @@ except ImportError:  # Windows: the service and `admin` run on the Linux gateway
     fcntl = None  # type: ignore[assignment]
 
 ACCESS, REFRESH = "access", "refresh"
+# The sign-in's (#1153): an authorization code, and the link in the mail saying an agent was
+# connected, which revokes that grant. Both are kept hashed, as the others are.
+CODE, DISCONNECT = "code", "disconnect"
+# Used once: a second use of one revokes its grant (OAuth 2.1's refresh token rotation).
+SINGLE_USE = frozenset({CODE, REFRESH})
+# How long a grant lasts from its code: then its parent types a new one (ADR 0058).
+GRANT_DAYS = 30
 
 
 @dataclass(frozen=True)
@@ -48,10 +57,18 @@ class Grant:
     address: str
     created: datetime
     last_used: datetime | None
+    expires: datetime | None = None  # None in a grant made before grants expired
 
 
 class Grants:
-    """The grants file at `path`. A missing file has no grants; only `grant` creates it."""
+    """The grants file at `path`. A missing file has no grants; only `grant` and `register`
+    create it.
+
+    A grant lasts GRANT_DAYS from when it was made, and no token of it longer; one past that is
+    deleted, with its tokens, the next time a grant is made. A token past its time is deleted
+    then too. A token of a SINGLE_USE kind is marked used when redeemed, and a second redemption
+    revokes its grant. The clients that registered themselves (Dynamic Client Registration) are
+    kept in the same file, with their name and redirect URIs."""
 
     def __init__(self, path: Path) -> None:
         self.path = Path(path)
@@ -62,21 +79,28 @@ class Grants:
               address: str, now: datetime) -> str:
         """A new grant's id."""
         with self._change(create=True) as data:
+            _prune(data, now)
             grant_id = _new_id(data["grants"])
             data["grants"][grant_id] = {
                 "household": household, "client_id": client_id, "client_name": client_name,
                 "resource": resource, "address": address, "created": _stamp(now),
-                "last_used": None}
+                "expires": _stamp(now + timedelta(days=GRANT_DAYS)), "last_used": None}
         return grant_id
 
-    def issue(self, grant_id: str, kind: str, lifetime: timedelta, now: datetime) -> str:
-        """A new token of `kind` for the grant, valid for `lifetime`; only its hash is kept."""
+    def issue(self, grant_id: str, kind: str, lifetime: timedelta, now: datetime, **kept: str) -> str:
+        """A new token of `kind` for the grant, valid for `lifetime` but not past the grant; only
+        its hash is kept, with `kept`, such as a code's PKCE challenge."""
         token = secrets.token_urlsafe(32)
         with self._change() as data:
-            if grant_id not in data["grants"]:
+            entry = data["grants"].get(grant_id)
+            if entry is None:
                 raise KeyError(grant_id)
-            data["tokens"][_hash(token)] = {"grant": grant_id, "kind": kind,
-                                            "expires": _stamp(now + lifetime)}
+            expires = now + lifetime
+            ends = _time(entry.get("expires"))
+            if ends is not None:
+                expires = min(expires, ends)
+            data["tokens"][_hash(token)] = {**kept, "grant": grant_id, "kind": kind,
+                                            "expires": _stamp(expires)}
         return token
 
     def bearer(self, token: str, now: datetime, kind: str = ACCESS) -> Grant | None:
@@ -85,15 +109,56 @@ class Grants:
         if not self.path.exists():
             return None
         with self._change() as data:
-            held = data["tokens"].get(_hash(token))
-            if (not isinstance(held, dict) or held.get("kind") != kind
-                    or _time(held.get("expires")) is None or _time(held["expires"]) <= now):
+            found = _held(data, token, kind, now)
+            if found is None:
                 return None
-            entry = data["grants"].get(held.get("grant"))
-            if entry is None:
-                return None
+            grant_id, _held_entry, entry = found
             entry["last_used"] = _stamp(now)
-            return _grant(held["grant"], entry)
+            return _grant(grant_id, entry)
+
+    def redeem(self, token: str, kind: str, now: datetime) -> tuple[Grant, dict[str, Any]] | None:
+        """The grant of an unexpired, unused token of a SINGLE_USE `kind`, and what was kept with
+        it, the token now used; None for any other. A used one revokes its grant."""
+        if not self.path.exists():
+            return None
+        with self._change() as data:
+            held = data["tokens"].get(_hash(token))
+            if isinstance(held, dict) and held.get("kind") == kind and held.get("used"):
+                _delete(data, {held.get("grant")})
+                return None
+            found = _held(data, token, kind, now)
+            if found is None:
+                return None
+            grant_id, held, entry = found
+            held["used"] = True
+            entry["last_used"] = _stamp(now)
+            return _grant(grant_id, entry), dict(held)
+
+    def revoke_grant(self, grant_id: str) -> Grant | None:
+        """The grant `grant_id`, now revoked, or None if there was none."""
+        found = [g for g in self.list() if g.id == grant_id]
+        return found[0] if found and self.revoke(found[0].household, grant_id) else None
+
+    # ── Clients that registered themselves
+
+    def register(self, name: str, redirect_uris: list[str], now: datetime) -> str:
+        """A new client's id."""
+        with self._change(create=True) as data:
+            clients = data.setdefault("clients", {})
+            while (client_id := f"c-{secrets.token_hex(8)}") in clients:
+                pass
+            clients[client_id] = {"client_name": name, "redirect_uris": list(redirect_uris),
+                                  "created": _stamp(now)}
+        return client_id
+
+    def client(self, client_id: str) -> dict[str, Any] | None:
+        found = self._read().get("clients", {}).get(client_id) if self.path.exists() else None
+        return found if isinstance(found, dict) else None
+
+    def clients(self) -> int:
+        """How many clients registered themselves."""
+        found = self._read().get("clients", {}) if self.path.exists() else {}
+        return len(found) if isinstance(found, dict) else 0
 
     # ── Listed and revoked by `admin`
 
@@ -125,11 +190,7 @@ class Grants:
             return 0
         with self._change() as data:
             gone = {gid for gid, entry in data["grants"].items() if revoked(gid, entry)}
-            for gid in gone:
-                del data["grants"][gid]
-            for token in [t for t, held in data["tokens"].items()
-                          if not isinstance(held, dict) or held.get("grant") in gone]:
-                del data["tokens"][token]
+            _delete(data, gone)
         return len(gone)
 
     # ── The file
@@ -193,6 +254,43 @@ class Grants:
             raise
 
 
+def _held(data: dict[str, Any], token: str, kind: str, now: datetime
+          ) -> tuple[str, dict[str, Any], dict[str, Any]] | None:
+    """The grant's id, the token's entry and the grant's entry of an unexpired, unused token of
+    `kind` whose grant stands and hasn't expired."""
+    held = data["tokens"].get(_hash(token))
+    if (not isinstance(held, dict) or held.get("kind") != kind or held.get("used")
+            or (expires := _time(held.get("expires"))) is None or expires <= now):
+        return None
+    entry = data["grants"].get(held.get("grant"))
+    if not isinstance(entry, dict):
+        return None
+    ends = _time(entry.get("expires"))
+    if ends is not None and ends <= now:
+        return None
+    return held["grant"], held, entry
+
+
+def _delete(data: dict[str, Any], gone: set[Any]) -> None:
+    """Deletes the grants `gone` with every token of them."""
+    for gid in gone:
+        data["grants"].pop(gid, None)
+    for token in [t for t, held in data["tokens"].items()
+                  if not isinstance(held, dict) or held.get("grant") in gone]:
+        del data["tokens"][token]
+
+
+def _prune(data: dict[str, Any], now: datetime) -> None:
+    """Deletes the grants past their time, with their tokens, and every token past its own."""
+    _delete(data, {gid for gid, entry in data["grants"].items()
+                   if isinstance(entry, dict) and (ends := _time(entry.get("expires"))) is not None
+                   and ends <= now})
+    for token in [t for t, held in data["tokens"].items()
+                  if not isinstance(held, dict)
+                  or (expires := _time(held.get("expires"))) is None or expires <= now]:
+        del data["tokens"][token]
+
+
 def _new_id(taken: dict[str, Any]) -> str:
     while True:
         grant_id = f"g-{secrets.token_hex(4)}"
@@ -225,4 +323,5 @@ def _grant(grant_id: str, entry: dict[str, Any]) -> Grant:
                  resource=str(entry.get("resource", "")),
                  address=str(entry.get("address", "")),
                  created=_time(entry.get("created")) or datetime.min.replace(tzinfo=UTC),
-                 last_used=_time(entry.get("last_used")))
+                 last_used=_time(entry.get("last_used")),
+                 expires=_time(entry.get("expires")))

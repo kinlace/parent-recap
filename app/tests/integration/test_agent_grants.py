@@ -9,10 +9,10 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from family_brief.agent_grants import ACCESS, REFRESH, Grants
+from family_brief.agent_grants import ACCESS, CODE, REFRESH, Grants
 
 NOW = datetime.fromisoformat("2026-12-10T08:00:00+00:00")
-HOUR = timedelta(hours=1)
+MINUTE, HOUR, DAY = timedelta(minutes=1), timedelta(hours=1), timedelta(days=1)
 
 
 def granted(tmp_path, household="ph-0123abcd", address="parent@example.com"):
@@ -94,3 +94,51 @@ def test_a_revocation_is_kept_by_the_service_s_next_change(tmp_path):
 
     assert service.bearer(token, NOW) is None
     assert [g.household for g in service.list()] == ["ph-89abcdef"]
+
+
+# ── The sign-in's (#1153)
+
+
+def test_a_single_use_token_is_redeemed_once_and_its_reuse_revokes_the_grant(tmp_path):
+    grants, grant = granted(tmp_path)
+    access = grants.issue(grant, ACCESS, HOUR, NOW)
+    refresh = grants.issue(grant, REFRESH, 30 * 24 * HOUR, NOW)
+
+    first = grants.redeem(refresh, REFRESH, NOW + HOUR)
+    again = grants.redeem(refresh, REFRESH, NOW + 2 * HOUR)
+
+    assert first is not None and first[0].id == grant
+    assert again is None
+    assert grants.list() == [] and grants.bearer(access, NOW) is None
+
+
+def test_a_code_keeps_what_its_exchange_checks(tmp_path):
+    grants, grant = granted(tmp_path)
+    code = grants.issue(grant, CODE, 5 * MINUTE, NOW, challenge="abc", redirect_uri="https://x.example/cb")
+
+    assert grants.redeem(code, CODE, NOW + 5 * MINUTE) is None  # expired
+    code = grants.issue(grant, CODE, 5 * MINUTE, NOW, challenge="abc", redirect_uri="https://x.example/cb")
+    _, held = grants.redeem(code, CODE, NOW)
+    assert held["challenge"] == "abc" and held["redirect_uri"] == "https://x.example/cb"
+    assert grants.redeem(code, REFRESH, NOW) is None  # of another kind
+
+
+def test_no_token_outlives_its_grant_s_30_days_and_an_expired_grant_is_deleted(tmp_path):
+    grants, grant = granted(tmp_path)
+    refresh = grants.issue(grant, REFRESH, 40 * DAY, NOW + 29 * DAY)
+
+    assert grants.redeem(refresh, REFRESH, NOW + 30 * DAY) is None
+    grants.grant("ph-89abcdef", "c", "Claude", "r", "other@example.com", NOW + 30 * DAY)
+    assert [g.household for g in grants.list()] == ["ph-89abcdef"]
+    assert grants.list()[0].expires == NOW + 60 * DAY
+
+
+def test_a_registered_client_is_kept_with_its_name_and_redirect_uris(tmp_path):
+    grants = Grants(tmp_path / "agents" / "grants.json")
+
+    client_id = grants.register("Claude", ["https://claude.ai/api/mcp/auth_callback"], NOW)
+
+    assert grants.client(client_id) == {"client_name": "Claude",
+                                        "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
+                                        "created": "2026-12-10T08:00:00Z"}
+    assert grants.client("other") is None and grants.clients() == 1
