@@ -35,6 +35,9 @@ def cmd_run(args: argparse.Namespace) -> int:
         from datetime import datetime
         from zoneinfo import ZoneInfo
         from .demo import hosted
+        if args.dry_run or args.preview:  # writes nothing, as a dry run writes nothing
+            log.info("The Demo Household's job would write its fixture archive; a dry run writes nothing")
+            return 0
         return run_lock.run_alone(cfg, "Brief", lambda: hosted.write(cfg, datetime.now(ZoneInfo(cfg.timezone))))
     options = evening.Options(dry_run=args.dry_run or args.preview, preview=args.preview,
                               sources=args.sources.split(",") if args.sources else None,

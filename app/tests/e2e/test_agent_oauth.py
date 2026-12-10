@@ -716,6 +716,7 @@ def test_without_a_password_set_the_demo_address_is_asked_for_a_code_as_any_othe
     _, asked = Agent(gateway).address(DEMO_ADDRESS)
 
     assert 'type="password"' not in asked.body.decode()
+    assert gateway.mail.sent == []  # and no code is mailed to it: nobody reads it
 
 
 def test_a_new_password_disconnects_the_agents_connected_with_the_old_one(demo):

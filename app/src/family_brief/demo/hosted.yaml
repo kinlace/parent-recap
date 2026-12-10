@@ -63,7 +63,7 @@ evenings:
       digest: Leo's football team put the coming practices in the club calendar.
       kids:
         - kid: Leo
-          notices: ["Football practice is on Tuesdays and Thursdays at 17:30 at Maple Park."]
+          notices: ["Football practice is at 17:30 at Maple Park, on the days in the club calendar."]
 
   - evening: 5
     messages:

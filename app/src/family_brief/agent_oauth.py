@@ -70,7 +70,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from . import agent_oauth_text as words
-from .agent_grants import ACCESS, CODE, DISCONNECT, GRANT_DAYS, REFRESH, Grant, Grants
+from .agent_grants import ACCESS, CODE, DEMO_ADDRESS, DISCONNECT, GRANT_DAYS, REFRESH, Grant, Grants
 
 log = logging.getLogger("family_brief.agent_oauth")
 
@@ -635,7 +635,9 @@ class SignIn:
         except Exception as e:  # noqa: BLE001 - nothing is mailed, and the page has answered
             log.warning("The Households' Recipients couldn't be read: %s", type(e).__name__)
             return
-        if len(found) != 1 or not self.mails.take(_hash(address)):
+        # The Demo Household's address is no one's mailbox: before its password is set, it
+        # gets no code either (#1155).
+        if len(found) != 1 or address == DEMO_ADDRESS or not self.mails.take(_hash(address)):
             return
         household, language = found[0]
         code = f"{secrets.randbelow(10 ** 6):06d}"
