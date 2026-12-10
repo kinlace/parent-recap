@@ -474,6 +474,8 @@ sudo admin agents revoke ph-0123abcd --all       # disconnect all of the Househo
 
 ## The hosted Agent Connector
 
+Each tool's arguments and results, for app directory reviewers: [docs/agent-connector-tools.md](../../docs/agent-connector-tools.md).
+
 A Hosted Household's parent reads its archive from their own AI agent, such as ChatGPT, through the remote MCP server at `https://<gateway>/mcp` (ADR 0058, #1151). It is its own service: the `parent-recap-agents` unit (`parent-recap agents serve`, `parent-recap-agents.service`), under its own system user `parent-recap-agents`, on `127.0.0.1:8083`, with its state in `/var/lib/parent-recap-agents` (the grants file of "Agent connections"). `gateway-setup.sh` installs all of it with the shared program, and checks it answers on `/health`.
 
 - **Routes.** Caddy sends `/mcp`, `/.well-known/oauth-*` and `/oauth/*` (its sign-in) to it. `/mcp` takes a POST with one JSON-RPC message and answers with JSON, never an event stream; `GET /mcp` answers 405, and any other path 404. A request without a token of a standing grant, for this server's `/mcp`, gets 401 with `WWW-Authenticate: Bearer resource_metadata="https://<gateway>/.well-known/oauth-protected-resource"`.
