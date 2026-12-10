@@ -389,7 +389,6 @@ def test_iss_is_in_every_authorization_response_and_pkce_other_than_s256_is_refu
     plain = back(agent.start(code_challenge_method="plain"))
     none = back(agent.start(code_challenge=None, code_challenge_method=None))
     token_flow = back(agent.start(response_type="token"))
-    no_resource = back(agent.start(resource=None))
     other_resource = back(agent.start(resource="https://other.example/mcp"))
     other_scope = back(agent.start(scope="write"))
     flow, _ = agent.address(PARENT)
@@ -400,10 +399,10 @@ def test_iss_is_in_every_authorization_response_and_pkce_other_than_s256_is_refu
     for refused in (plain, none):
         assert refused["error"] == "invalid_request" and "S256" in refused["error_description"]
     assert token_flow["error"] == "unsupported_response_type"
-    assert no_resource["error"] == other_resource["error"] == "invalid_target"
+    assert other_resource["error"] == "invalid_target"
     assert other_scope["error"] == "invalid_scope"
     assert denied["error"] == "access_denied"
-    for answer in (plain, none, token_flow, no_resource, other_resource, other_scope, denied, allowed):
+    for answer in (plain, none, token_flow, other_resource, other_scope, denied, allowed):
         assert answer["iss"] == ISSUER and answer["state"] == "st-1"
     assert "code" in allowed
 
@@ -418,6 +417,22 @@ def test_a_resource_with_an_uppercase_scheme_and_host_is_mcp_too(gateway):
 
     assert page.status == 200 and flow_of(page)
     assert other_path["error"] == "invalid_target"
+
+
+def test_a_missing_resource_the_bare_origin_or_a_trailing_slash_is_mcp_too(gateway):
+    # The OpenAI Platform's tool scan was refused at authorize while chatgpt.com wasn't (#1156).
+    # This server protects one resource, so RFC 8707 lets it take any of these as /mcp.
+    g = gateway
+
+    pages = [Agent(g).start(resource=r) for r in
+             (None, "https://gateway.example", "https://gateway.example/", "https://gateway.example/mcp/")]
+    others = [back(Agent(g).start(resource=r)) for r in
+              ("https://gateway.example/other", "https://other.example/", "https://gateway.example/mcp?x=1")]
+
+    for page in pages:
+        assert page.status == 200 and flow_of(page)
+    for refused in others:
+        assert refused["error"] == "invalid_target"
 
 
 def _confirmed(g: Gateway) -> tuple[str]:
