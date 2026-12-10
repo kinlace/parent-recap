@@ -145,8 +145,8 @@ fi
 chown root:root "$egress"
 chmod 0644 "$egress"
 
-# ── The shared program and the sign-up service (/join/, README "Hosted
-# Households", ADR 0031, ADR 0035)
+# ── The shared program, the sign-up service (/join/, README "Hosted
+# Households", ADR 0031, ADR 0035) and the hosted Agent Connector (/mcp, ADR 0058)
 # Installed from PARENT_RECAP_RELEASE, the folder of an unpacked release of the
 # program (or a checkout), once for the whole server: its install.sh puts it in
 # /usr/local/lib/parent-recap/<version> with its own Python and Node, and the
@@ -231,6 +231,18 @@ if [ -n "${PARENT_RECAP_RELEASE:-}" ]; then
   systemctl daemon-reload
   systemctl enable parent-recap-signup
   systemctl restart parent-recap-signup
+
+  # The hosted Agent Connector (/mcp, README "The hosted Agent Connector", ADR
+  # 0058): its own user, whose only sudoers line (in the file above) runs
+  # `parent-recap agent-connector` as a Household, and its state, the grants
+  # file `admin agents` reads.
+  id parent-recap-agents >/dev/null 2>&1 ||
+    useradd --system --no-create-home --home-dir /var/lib/parent-recap-agents --shell /usr/sbin/nologin parent-recap-agents
+  install -d -o parent-recap-agents -g parent-recap-agents -m 0700 /var/lib/parent-recap-agents
+  install -m 0644 "$here/parent-recap-agents.service" /etc/systemd/system/parent-recap-agents.service
+  systemctl daemon-reload
+  systemctl enable parent-recap-agents
+  systemctl restart parent-recap-agents
 else
   echo "sign-up service skipped: set PARENT_RECAP_RELEASE to install or upgrade it"
 fi
@@ -262,5 +274,7 @@ echo "brief-relay is up"
 if [ "$signup" = yes ]; then
   up 8082 || { echo "the sign-up service did not answer on /health; see: journalctl -u parent-recap-signup" >&2; exit 1; }
   echo "the sign-up service is up on Parent Recap $version; mint an Invite Link with: sudo admin invite --help"
+  up 8083 || { echo "the hosted Agent Connector did not answer on /health; see: journalctl -u parent-recap-agents" >&2; exit 1; }
+  echo "the hosted Agent Connector is up on /mcp"
   echo "every Hosted Household runs $version from its next run: run your own Household's now, before 21:00 (README \"Hosted Households\")"
 fi

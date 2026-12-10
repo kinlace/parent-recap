@@ -1,0 +1,22 @@
+[Unit]
+Description=Parent Recap hosted Agent Connector (/mcp, ADR 0058)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=parent-recap-agents
+Group=parent-recap-agents
+# The shared program every Hosted Household runs (ADR 0035). Its grants file, which maps a token to
+# a Household, is /var/lib/parent-recap-agents/grants.json, where `sudo admin agents` reads it.
+ExecStart=/usr/local/lib/parent-recap/bin/parent-recap agents serve
+WorkingDirectory=/var/lib/parent-recap-agents
+UMask=0077
+Restart=on-failure
+RestartSec=5
+# It runs `agent-connector` as a Household through sudo (signup.sudoers), which needs new
+# privileges: so no NoNewPrivileges, nor what implies it for a service with a User=
+# (systemd.exec(5)). It writes only its own state.
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
