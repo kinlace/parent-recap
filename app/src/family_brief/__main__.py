@@ -151,8 +151,10 @@ def main() -> int:
     pwe.add_argument("--dry-run", action="store_true")
     pwe.set_defaults(func=cmd_weekend_events)
 
-    from . import agent_connector, ai_filter_report, demo, ops, setup_steps, signup, uninstall, update, versions
+    from . import (agent_connector, agent_service, ai_filter_report, demo, ops, setup_steps, signup, uninstall,
+                   update, versions)
     agent_connector.register(sub)
+    agent_service.register(sub)
     demo.register(sub)
     ops.register(sub)
     setup_steps.register(sub)
