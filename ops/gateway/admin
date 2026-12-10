@@ -27,6 +27,13 @@ Reports both say WhatsApp's Linked Device was without a connection for over a da
 Household, mails them the same way that Household's label, its note in households.json, with the
 name the family gave, and the time its Brief comes: nothing else of it.
 
+`agents` lists the hosted Agent Connector's grants (ADR 0058, #1154), the agents a Household
+connected, from the service's grants file, through the shared program's agent_grants.py, and
+`agents revoke` revokes them; each line names the confirming address only as `<address>`, so it can
+be pasted. `remove` revokes a Household's grants before it removes the rest, and
+`household … recipients` revokes, once the Recipients changed, each grant whose confirming address
+is no longer one of them.
+
 Python's standard library only, so it runs on the host's own python3.
 """
 from __future__ import annotations
@@ -82,6 +89,9 @@ usage: sudo admin <task> [arguments]
                                              links; recipients or myclub changes them, asked
                                              for on the terminal
   remove ph-XXXXXXXX                         remove a Hosted Household with everything of it
+  agents [ph-XXXXXXXX]                       the agents each Household connected through the
+                                             Agent Connector: client, connected, last used
+  agents revoke ph-XXXXXXXX GRANT|--all      disconnect one of a Household's agents, or all
   deploy vX.Y.Z|main|COMMIT [--anyway]       snapshot the server's state, then fetch that commit
                                              of the repo and install it all
   deploys                                    the deploys on disk, and which one runs
@@ -170,7 +180,8 @@ class Paths:
     # sign-up service, their config, and every Household's home under `homes`.
     snapshots: Path = Path("/var/lib/parent-recap-deploy/snapshots")
     state: tuple[Path, ...] = (Path("/var/lib/bifrost"), Path("/var/lib/private/brief-relay"),
-                               Path("/var/lib/parent-recap-signup"), Path("/etc/bifrost"),
+                               Path("/var/lib/parent-recap-signup"),
+                               Path("/var/lib/parent-recap-agents"), Path("/etc/bifrost"),
                                Path("/etc/brief-relay"), Path("/etc/parent-recap-signup"))
     # The SMTP credentials set-smtp-credentials.sh writes, and the address the nightly check
     # mails, which gateway-setup.sh asks for.
@@ -182,6 +193,11 @@ class Paths:
     # Exists when a reboot is needed after updates (as `signup status` reads it), per
     # https://ubuntu.com/server/docs/how-to/software/upgrade-your-release/
     reboot_required: Path = Path("/run/reboot-required")
+    # The hosted Agent Connector's grants (ADR 0058) in its service's state, and the shared
+    # program's module that reads and changes them.
+    agents_state: Path = Path("/var/lib/parent-recap-agents/grants.json")
+    agent_grants: Path = Path(
+        "/usr/local/lib/parent-recap/current/app/src/family_brief/agent_grants.py")
 
 
 class Usage(Exception):
@@ -196,7 +212,8 @@ def main(argv: list[str], paths: Paths | None = None,
          run: Callable[[list[str], dict], tuple[int, str]] | None = None,
          smtp: Callable[..., Any] | None = None,
          ask: Callable[[str], str] | None = None,
-         answers: Callable[[str, int], bool] | None = None) -> int:
+         answers: Callable[[str, int], bool] | None = None,
+         call: Callable[[list[str], dict], int] | None = None) -> int:
     paths = paths or Paths()
     exec_as = exec_as or _exec
     if not is_root():
@@ -222,7 +239,14 @@ def main(argv: list[str], paths: Paths | None = None,
                       "autodeploy resume", flush=True)
             return exec_as(_as_service(paths, [], "signup", "status", *args), _clean_env())
         if task == "household":
-            return _household(paths, args, exec_as)
+            return _household(paths, args, exec_as, call or _call)
+        if task == "agents":
+            try:
+                return _agents(paths, args)
+            except (OSError, ValueError) as e:
+                print(f"admin agents: the grants in {paths.agents_state} couldn't be read or "
+                      f"changed: {e}", file=sys.stderr)
+                return 1
         if task == "deploy":
             return _deploy(paths, args, edge or Edge())
         if task == "deploys":
@@ -236,6 +260,9 @@ def main(argv: list[str], paths: Paths | None = None,
         if task == "remove":
             if len(args) != 1:
                 raise Usage("remove ph-XXXXXXXX")
+            # Its agents first (#1154): nothing of it may read it once its removal began.
+            if LABEL.fullmatch(args[0]) and not _revoke_household(paths, args[0]):
+                return 1
             # The login goes on its stdin: sudo writes the variables it preserves into its log
             # line with the command, which the read-only `mini` login can read (#1091). NAME=value
             # lines, as LinuxHost.from_stdin in the program reads them.
@@ -320,11 +347,14 @@ HOUSEHOLD_USAGE = "household ph-XXXXXXXX [recipients|myclub]"
 HOUSEHOLD_TASKS = {None: "show", "recipients": "recipients", "myclub": "myclub"}
 
 
-def _household(paths: Paths, args: list[str], exec_as: Callable[[list[str], dict], int]) -> int:
+def _household(paths: Paths, args: list[str], exec_as: Callable[[list[str], dict], int],
+               call: Callable[[list[str], dict], int]) -> int:
     """Runs `signup show`, `signup recipients` or `signup myclub` as the Household's own user, on
     this terminal (#782). Root runs it straight, not through the sign-up service's user, whom
     signup.sudoers lets read none of a Household's MyClub links. What is typed, the addresses
-    and links, goes to the program's stdin, never on its command line, which sudo logs."""
+    and links, goes to the program's stdin, never on its command line, which sudo logs.
+    `recipients` then revokes each of the Household's agents whose confirming address is no
+    longer a Recipient (#1154)."""
     if not 1 <= len(args) <= 2 or (args[1:] and args[1] not in HOUSEHOLD_TASKS):
         raise Usage(HOUSEHOLD_USAGE)
     label = args[0]
@@ -338,8 +368,126 @@ def _household(paths: Paths, args: list[str], exec_as: Callable[[list[str], dict
               file=sys.stderr)
         return 1
     command = HOUSEHOLD_TASKS[args[1] if args[1:] else None]
-    return exec_as(["sudo", "-u", label, "-H", "--", paths.program, "signup", command],
-                   _clean_env())
+    argv = ["sudo", "-u", label, "-H", "--", paths.program, "signup", command]
+    if command != "recipients":
+        return exec_as(argv, _clean_env())
+    code = call(argv, _clean_env())
+    # Whether or not it wrote a change: only addresses that are no Recipient now are revoked.
+    config = paths.homes / label / ".family" / "config.yaml"
+    try:
+        addresses = _recipients(paths, [config] if config in _configs(paths) else []).get(
+            str(config))
+    except SystemExit as e:
+        print(f"admin household: {e.code}", file=sys.stderr)
+        addresses = None
+    if addresses is None:
+        print(f"{label}'s config couldn't be read, so its agents weren't checked: an agent "
+              f"connected by a removed Recipient stays until `sudo admin agents revoke {label} "
+              "GRANT` disconnects it", file=sys.stderr)
+        return code or 1
+    return code if _revoke_unconfirmed(paths, label,
+                                       [a for a in addresses if isinstance(a, str)]) else 1
+
+
+# ── The hosted Agent Connector's grants (ADR 0058, #1154)
+
+AGENTS_USAGE = "agents [ph-XXXXXXXX] | agents revoke ph-XXXXXXXX GRANT|--all"
+# What a client calls itself is its own to say: printed without control characters, shortened,
+# and with anything shaped like an address as `<address>`, as the confirming one is.
+CLIENT_NAME = 40
+ADDRESS_LIKE = re.compile(r"\S+@\S+")
+
+
+def _agents(paths: Paths, args: list[str]) -> int:
+    if args[:1] == ["revoke"]:
+        rest = args[1:]
+        if len(rest) != 2 or not LABEL.fullmatch(rest[0]):
+            raise Usage(AGENTS_USAGE)
+        label, which = rest
+        grants = _grants(paths)
+        if which == "--all":
+            n = grants.revoke_household(label) if grants else 0
+            print(f"{label}: {_connections(n)} revoked" if n
+                  else f"{label}: no agent connected, nothing revoked")
+            return 0
+        if not grants or not grants.revoke(label, which):
+            print(f"{label} has no agent connection {which}: sudo admin agents {label} lists "
+                  "them", file=sys.stderr)
+            return 1
+        print(f"{label}: agent connection {which} revoked; its tokens get 401 from now on")
+        return 0
+    if len(args) > 1 or (args and not LABEL.fullmatch(args[0])):
+        raise Usage(AGENTS_USAGE)
+    grants = _grants(paths)
+    listed = grants.list(args[0] if args else None) if grants else []
+    if not listed:
+        print(f"no agent connected to {args[0]}" if args
+              else "no agent connected to any Hosted Household")
+        return 0
+    print("times in UTC; the confirming address is shown as <address>")
+    for g in listed:
+        used = f"last used {_utc(g.last_used)}" if g.last_used else "never used"
+        print(f"{g.household}  {g.id}  {_client_name(g.client_name)}, connected "
+              f"{_utc(g.created)}, {used}, confirmed by <address>")
+    return 0
+
+
+def _grants(paths: Paths) -> Any:
+    """The grants file through the shared program's agent_grants.py; None when the service has
+    stored none, without loading the module."""
+    if not paths.agents_state.exists():
+        return None
+    module = sys.modules.get("agent_grants")
+    if module is None:
+        spec = importlib.util.spec_from_file_location("agent_grants", paths.agent_grants)
+        if spec is None or not paths.agent_grants.exists():
+            sys.exit(f"{paths.agent_grants} is missing: the shared program isn't installed")
+        module = sys.modules["agent_grants"] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    return module.Grants(paths.agents_state)
+
+
+def _revoke_household(paths: Paths, label: str) -> bool:
+    """Revokes every grant of the Household, saying how many; False when it couldn't."""
+    try:
+        grants = _grants(paths)
+        n = grants.revoke_household(label) if grants else 0
+    except (SystemExit, OSError, ValueError) as e:
+        print(f"❌ {label}: its agents couldn't be disconnected "
+              f"({getattr(e, 'code', None) or e}). Nothing was removed.", file=sys.stderr)
+        return False
+    print(f"✅ {label}: {_connections(n)} revoked" if n else f"— {label}: no agent connected",
+          flush=True)
+    return True
+
+
+def _revoke_unconfirmed(paths: Paths, label: str, addresses: list[str]) -> bool:
+    """Revokes the Household's grants confirmed by none of `addresses`; False when it couldn't."""
+    try:
+        grants = _grants(paths)
+        n = grants.revoke_unless_confirmed_by(label, addresses) if grants else 0
+    except (SystemExit, OSError, ValueError) as e:
+        print(f"❌ {label}: its agents couldn't be checked ({getattr(e, 'code', None) or e}): "
+              f"sudo admin agents {label} lists them", file=sys.stderr)
+        return False
+    if n:
+        print(f"✅ {label}: {_connections(n)} by a Recipient no longer there revoked")
+    return True
+
+
+def _connections(n: int) -> str:
+    return f"{n} agent connection{'s' if n != 1 else ''}"
+
+
+def _client_name(name: str) -> str:
+    shown = ADDRESS_LIKE.sub("<address>", "".join(c for c in name if c.isprintable())).strip()
+    if len(shown) > CLIENT_NAME:
+        shown = shown[:CLIENT_NAME - 1] + "…"
+    return shown or "(no name)"
+
+
+def _utc(when: datetime) -> str:
+    return when.astimezone(UTC).strftime("%Y-%m-%d %H:%M")
 
 
 def _find(paths: Paths, text: str, fetch: Callable[..., dict] | None,
@@ -399,19 +547,7 @@ def _find_households(paths: Paths, address: str) -> int:
     configs = _configs(paths)
     if not configs:
         return 0
-    if not Path(paths.python).exists():
-        sys.exit(f"{paths.python} is missing: the shared program isn't installed")
-    failed = f"couldn't read the Households' configs with {paths.python}"
-    try:
-        read = subprocess.run([paths.python, "-I", "-c", READ_RECIPIENTS, *map(str, configs)],
-                              capture_output=True, text=True, cwd="/", timeout=60)
-    except subprocess.TimeoutExpired:
-        sys.exit(f"{failed}: it took over a minute")
-    try:
-        recipients = json.loads(read.stdout)
-    except ValueError:
-        # Its last line says why, such as a missing module; it never quotes a config.
-        sys.exit(f"{failed}: {(read.stderr.strip().splitlines() or ['no answer'])[-1]}")
+    recipients = _recipients(paths, configs)
     notes = _notes(paths.store / "households.json")
     found = 0
     for config in configs:
@@ -424,6 +560,25 @@ def _find_households(paths: Paths, address: str) -> int:
             found += 1
             print(f"{label} ({notes[label]})" if notes.get(label) else label)
     return found
+
+
+def _recipients(paths: Paths, configs: list[Path]) -> dict[str, list[Any] | None]:
+    """Each config's Recipients' addresses, None for one that couldn't be read, by its path."""
+    if not configs:
+        return {}
+    if not Path(paths.python).exists():
+        sys.exit(f"{paths.python} is missing: the shared program isn't installed")
+    failed = f"couldn't read the Households' configs with {paths.python}"
+    try:
+        read = subprocess.run([paths.python, "-I", "-c", READ_RECIPIENTS, *map(str, configs)],
+                              capture_output=True, text=True, cwd="/", timeout=60)
+    except subprocess.TimeoutExpired:
+        sys.exit(f"{failed}: it took over a minute")
+    try:
+        return json.loads(read.stdout)
+    except ValueError:
+        # Its last line says why, such as a missing module; it never quotes a config.
+        sys.exit(f"{failed}: {(read.stderr.strip().splitlines() or ['no answer'])[-1]}")
 
 
 def _configs(paths: Paths) -> list[Path]:
@@ -1939,6 +2094,14 @@ def _as_service(paths: Paths, sudo_options: list[str], *program_args: str) -> li
 
 def _clean_env() -> dict[str, str]:
     return {k: v for k, v in os.environ.items() if k not in ADMIN_LOGIN}
+
+
+def _call(argv: list[str], env: dict) -> int:
+    """Runs it on this terminal, from / as _exec does, and returns its exit."""
+    try:
+        return subprocess.run(argv, env=env, cwd="/").returncode
+    except KeyboardInterrupt:
+        return 130
 
 
 def _exec(argv: list[str], env: dict, stdin: bytes | None = None) -> NoReturn:

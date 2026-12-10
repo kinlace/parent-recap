@@ -85,7 +85,7 @@ the import path, so a test may import a helper from a test in another layer.
 
 | File                            | What it covers                                                                                               |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `test_admin.py`                 | The gateway's `admin` command: each task, root only, key off/on, a Household found, nightly + sign-up mails  |
+| `test_admin.py`                 | The gateway's `admin` command: each task, root only, key off/on, a Household found, nightly + sign-up mails, agent connections listed and revoked; `test_agent_grants.py`: their grants file, a token reads only unexpired and unrevoked, no token's value stored (ADR 0058) |
 | `test_admin_autodeploy.py`      | `admin autodeploy`: a new `stable` deployed and mailed, switched back, waiting, paused, refused for days     |
 | `test_admin_reports.py`         | `admin reports`: each Household's last Run Report, the silent ones first, one Household's runs, no key or address |
 | `test_admin_problems.py`        | `admin problems`: the Problem Reports without their words, one shown whole with nothing a terminal acts on (#925) |
