@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "parent-recap",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Lets a parent in Finland ask ChatGPT about their children's school and club news: exams and events coming up, the evening Brief, and recent messages from Wilma and other sources. Read-only.",
   "keywords": [
     "parents",
@@ -15,7 +15,7 @@
       "interface": {
         "displayName": "Parent Recap",
         "shortDescription": "Your kids' school news",
-        "longDescription": "For parents in Finland whose school and club news is spread across Wilma, MyClub and other services. Parent Recap reads them each evening and keeps the last 30 days. Connect it to ChatGPT and ask in your own words: what exams are coming up, what the evening Brief said, what Wilma has sent about one child this week, or what you need to prepare before Friday.\n\nIt only reads. It never sends messages, replies to teachers or changes anything in Wilma. Before anything reaches ChatGPT, other people's names become placeholders such as \"teacher A\" or \"classmate B\", and messages that look sensitive (health, special support, bullying, child welfare) are kept out and only counted, with where to read them.\n\nThe connected version is for families invited to Parent Recap's hosted service. Parent Recap is free.",
+        "longDescription": "For parents in Finland whose school and club news is spread across Wilma, MyClub and other services. Parent Recap reads them each evening and keeps the last 30 days. Connect it to ChatGPT and ask in your own words: what exams are coming up, what the evening Brief said, what Wilma has sent about one child this week, or what you need to prepare before Friday.\n\nIt only reads. It never sends messages, replies to teachers or changes anything in Wilma. Before anything reaches ChatGPT, other people's names become placeholders such as \"teacher A\" or \"classmate B\", and messages that look sensitive (health, special support, bullying, child welfare) are kept out and only counted, with where to read them.\n\nThe connected version is for families invited to Parent Recap's hosted service.",
         "category": "Education & Research",
         "capabilities": [
           "Read upcoming exams and events",
@@ -95,7 +95,7 @@
         "translations": {
           "zh-CN": {
             "subtitle": "孩子学校的消息",
-            "description": "给在芬兰的家长用。孩子学校和俱乐部的消息分散在 Wilma、MyClub 等好几个地方，Parent Recap 每天晚上把它们读一遍，保留最近 30 天。连上 ChatGPT 以后，直接用中文问：最近有什么考试、昨晚的日报说了什么、这周 Wilma 关于某个孩子发了什么、周五前要准备什么。\n\n它只读，不发消息，不回老师，也不改 Wilma 里的任何东西。内容交给 ChatGPT 之前，其他人的名字会换成「老师 A」「同学 B」这样的代称；看起来敏感的消息（健康、特殊支持、霸凌、儿童保护）不会给 ChatGPT，只告诉你有几条、去哪里看。\n\n连接版目前只对受邀使用 Parent Recap 托管服务的家庭开放。Parent Recap 免费。"
+            "description": "给在芬兰的家长用。孩子学校和俱乐部的消息分散在 Wilma、MyClub 等好几个地方，Parent Recap 每天晚上把它们读一遍，保留最近 30 天。连上 ChatGPT 以后，直接用中文问：最近有什么考试、昨晚的日报说了什么、这周 Wilma 关于某个孩子发了什么、周五前要准备什么。\n\n它只读，不发消息，不回老师，也不改 Wilma 里的任何东西。内容交给 ChatGPT 之前，其他人的名字会换成「老师 A」「同学 B」这样的代称；看起来敏感的消息（健康、特殊支持、霸凌、儿童保护）不会给 ChatGPT，只告诉你有几条、去哪里看。\n\n连接版目前只对受邀使用 Parent Recap 托管服务的家庭开放。"
           }
         }
       }
