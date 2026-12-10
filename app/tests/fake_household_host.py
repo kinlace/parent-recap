@@ -36,15 +36,16 @@ from fake_system import FakeJobs, FakeSecrets
 
 
 SUDOERS = Path(__file__).resolve().parents[2] / "ops" / "gateway" / "signup.sudoers"
-AS_HOUSEHOLD = re.compile(r"parent-recap-signup\s+ALL\s*=\s*\(%parent-recap-households\)\s+"
-                          r"NOPASSWD:\s*(.+)")
+SIGNUP = "parent-recap-signup"  # the sign-up service's user
+AGENTS = "parent-recap-agents"  # the hosted Agent Connector service's user (#1152)
 AS_ROOT = re.compile(r"parent-recap-signup\s+ALL\s*=\s*\(root\)\s+NOPASSWD:\s*(.+)")
 
 
-def household_rules(text: str) -> list[list[str]]:
+def household_rules(text: str, service: str = SIGNUP) -> list[list[str]]:
     """The commands a sudoers file lets the service's user run as a Household, each its path
     and its arguments, one line a rule."""
-    return _rules(text, AS_HOUSEHOLD)
+    return _rules(text, re.compile(rf"{re.escape(service)}\s+ALL\s*=\s*\(%parent-recap-households\)\s+"
+                                   r"NOPASSWD:\s*(.+)"))
 
 
 def root_rules(text: str) -> list[list[str]]:
@@ -81,8 +82,9 @@ class User:
 
 
 class FakeHouseholdHost:
-    def __init__(self, root: Path, shared: Path) -> None:
+    def __init__(self, root: Path, shared: Path, service: str = SIGNUP) -> None:
         self.root = root
+        self.service = service  # the service's user, whose sudoers rules run_as keeps to
         self.shared = shared            # the shared copy every user's `parent-recap` runs
         self.users: dict[str, User] = {}
         self.keys: dict[str, str] = {}  # each Gateway Key by its name
@@ -144,8 +146,8 @@ class FakeHouseholdHost:
         self.told.append(name)
 
     def run_as(self, name: str, argv: list[str], stdin: str, timeout: int) -> tuple[int, str]:
-        assert allowed(argv, household_rules(SUDOERS.read_text())), \
-            f"signup.sudoers doesn't let the service run {argv} as a Household"
+        assert allowed(argv, household_rules(SUDOERS.read_text(), self.service)), \
+            f"signup.sudoers doesn't let {self.service} run {argv} as a Household"
         self.commands.append([name, *argv])
         self.log.append(("run_as", name, *argv))
         return self.run_own(name, argv, stdin)

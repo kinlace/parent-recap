@@ -13,10 +13,11 @@ import pytest
 import requests
 
 from family_brief.setup_server.first_brief import BRIEF_LOOKBACK_HOURS
+from family_brief import agent_service
 from family_brief.signup import host_linux
-from family_brief.signup.host import PROGRAM, HostError, user_name
+from family_brief.signup.host import PROGRAM, USER, HostError, user_name
 from family_brief.signup.host_linux import LinuxHost
-from fake_household_host import SUDOERS, allowed, household_rules, root_rules
+from fake_household_host import AGENTS, SUDOERS, allowed, household_rules, root_rules
 
 NAME = "ph-0123abcd"
 
@@ -231,6 +232,27 @@ def test_the_sudoers_rules_let_the_service_run_its_own_commands_as_a_household()
 ])
 def test_the_sudoers_rules_let_the_service_run_nothing_else_as_a_household(argv):
     assert not allowed(argv, household_rules(SUDOERS.read_text()))
+
+
+def test_the_sudoers_rules_let_the_agents_service_run_only_the_agent_connector_as_a_household():
+    # The hosted Agent Connector's service (#1152, ADR 0058): exactly `agent-connector`, the
+    # command agent_service.py runs, with no other argument.
+    rules = household_rules(SUDOERS.read_text(), AGENTS)
+
+    assert rules == [[PROGRAM, "agent-connector"]]
+    assert allowed(agent_service.AGENT_CONNECTOR, rules)
+    for argv in (*RUNS, [PROGRAM, "agent-connector", "--config", "/tmp/x.yaml"],
+                 [PROGRAM, "agent-connector", "serve"], [PROGRAM, "doctor"], ["/usr/bin/bash"]):
+        assert not allowed(argv, rules), argv
+    # That one line is all its user has: nothing as root, nor as anyone else.
+    assert len([line for line in SUDOERS.read_text().splitlines() if line.startswith(AGENTS)]) == 1
+    # The sign-up's user may not run it.
+    assert not allowed(agent_service.AGENT_CONNECTOR, household_rules(SUDOERS.read_text()))
+
+
+def test_the_agents_service_names_the_program_and_a_household_as_the_sign_up_does():
+    assert agent_service.PROGRAM == PROGRAM
+    assert agent_service.HOUSEHOLD.pattern == USER.pattern
 
 
 @pytest.mark.posix  # a shell script, as on the server

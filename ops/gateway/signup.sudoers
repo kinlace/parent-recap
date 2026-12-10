@@ -15,3 +15,7 @@ parent-recap-signup ALL=(%parent-recap-households) NOPASSWD: /usr/local/lib/pare
 parent-recap-signup ALL=(%parent-recap-households) NOPASSWD: /usr/local/lib/parent-recap/bin/parent-recap run --first-brief --lookback-hours 72
 parent-recap-signup ALL=(%parent-recap-households) NOPASSWD: /usr/local/lib/parent-recap/bin/parent-recap signup health
 parent-recap-signup ALL=(%parent-recap-households) NOPASSWD: /usr/local/lib/parent-recap/bin/parent-recap schedule uninstall
+# The hosted Agent Connector's service, its own user (ADR 0058, #1152): as a Household's user, only
+# the Agent Connector, with no other argument, which reads the archive and writes nothing but its
+# count of calls. Which Household it runs as is the service's mapping from a token to a Household.
+parent-recap-agents ALL=(%parent-recap-households) NOPASSWD: /usr/local/lib/parent-recap/bin/parent-recap agent-connector
