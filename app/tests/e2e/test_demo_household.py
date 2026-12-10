@@ -77,6 +77,14 @@ def test_its_job_reads_no_source_calls_no_model_and_sends_nothing(harness):
         [f"2026-09-{d}.raw.json" for d in range(20, 27)]
 
 
+@pytest.mark.parametrize("flag", ["--dry-run", "--preview"])
+def test_a_dry_run_writes_nothing(harness, flag):
+    harness.config = hosted.config()
+    assert harness.cli("run", flag) == 0
+    assert not harness.archive_dir.exists() or not any(harness.archive_dir.glob("*.raw.json"))
+    assert not harness.state_path.exists()
+
+
 def test_each_day_its_archive_is_written_again_and_older_evenings_go(harness):
     run_job(harness, "2026-09-27")
     run_job(harness, "2026-10-05")
