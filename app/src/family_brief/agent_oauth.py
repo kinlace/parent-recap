@@ -82,9 +82,9 @@ MAILS_PER_ADDRESS_HOUR = 3
 FLOW_LIFETIME = timedelta(minutes=30)  # a sign-in under way, from its first page
 MAX_FLOWS = 500
 # Per IP address an hour: the authorize pages (each GET and POST), which a parent's browser uses;
-# the token endpoint, which an agent's company calls for all its users from a few addresses, a
-# refresh an hour per connection, so it is high (its tokens can't be guessed anyway); and
-# self-registrations.
+# the token endpoint, high so that an agent's company calling for many families from a few
+# addresses, a refresh an hour per connection, isn't throttled (its tokens can't be guessed
+# anyway); and self-registrations.
 AUTHORIZE_PER_IP, TOKEN_PER_IP, REGISTER_PER_IP = 30, 1000, 10
 MAX_CLIENTS = 1000  # self-registered, in all
 CACHE_SECONDS = 3600
@@ -407,6 +407,19 @@ class SignIn:
     def _ip(self, caller: str) -> str:
         return hmac.new(self._salt, caller.encode(), hashlib.sha256).hexdigest()
 
+    def _is_resource(self, given: str | None) -> bool:
+        """Whether `given` names /mcp. The MCP authorization spec (2026-07-28, "Canonical Server
+        URI") says to accept an uppercase scheme and host, so those are compared without case;
+        the path exactly."""
+        if not given:
+            return False
+        try:
+            parts, ours = urlsplit(given), urlsplit(self.resource)
+        except ValueError:
+            return False
+        return (parts.scheme.lower(), parts.netloc.lower(), parts.path, parts.query, parts.fragment) == \
+            (ours.scheme, ours.netloc, ours.path, "", "")
+
     # ── Metadata
 
     def protected_resource(self) -> dict[str, Any]:
@@ -470,7 +483,7 @@ class SignIn:
         challenge, method = one("code_challenge"), one("code_challenge_method")
         if method != "S256" or not challenge or not CHALLENGE.fullmatch(challenge):
             return refuse("invalid_request", "PKCE with code_challenge_method=S256 is required.")
-        if one("resource") != self.resource:
+        if not self._is_resource(one("resource")):
             return refuse("invalid_target", f"resource must be {self.resource}.")
         scope = one("scope")
         if scope is not None and set(scope.split()) - {SCOPE}:
@@ -623,7 +636,7 @@ class SignIn:
             return _json(status, {"error": error, "error_description": description})
 
         resource = form.get("resource")
-        if resource is not None and resource != self.resource:
+        if resource is not None and not self._is_resource(resource):
             return refuse("invalid_target", f"resource must be {self.resource}.")
         client_id = form.get("client_id", "")
         now = self.now()
