@@ -6,7 +6,8 @@ which lists every Household's last run and doctor's statuses (`sudo admin househ
 `signup health` run as each; `signup remove`, which removes a Household with everything of it
 (`sudo admin remove`, ops/gateway/admin); and `signup show`, `signup recipients` and `signup
 myclub`, run as a Household's user, which show and change its Recipients and MyClub links
-(`sudo admin household`, edit.py).
+(`sudo admin household`, edit.py); and `signup demo`, which makes the Demo Household (`sudo admin
+demo`, demo.py).
 
 The service runs as its own user, on the server's shared copy of the program (ADR 0035), whose
 wilma CLI checks a family's sign-in; every Household runs the same copy as its own user. It reads
@@ -73,8 +74,19 @@ def register(sub) -> None:
     from .household import cmd_household
     household.set_defaults(func=cmd_household)
 
+    demo = steps.add_parser("demo", help="Make the Demo Household, with made-up data and no Source, "
+                            "for the hosted Agent Connector's reviewers (sudo admin demo runs it)")
+    demo.set_defaults(func=cmd_demo)
+
     from . import edit
     edit.register(steps)
+
+
+def cmd_demo(args: argparse.Namespace) -> int:
+    from .demo import make
+    from .host_linux import LinuxHost
+    # No Gateway Key is minted: the gateway's admin login isn't needed.
+    return make(store(), LinuxHost("", ""))
 
 
 def store() -> Store:

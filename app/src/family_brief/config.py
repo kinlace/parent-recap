@@ -286,6 +286,10 @@ class Config(BaseModel):
     # A Hosted Household, which `signup household` makes (ADR 0031), rather than one on the family's
     # own computer; the Brief's footer says which (#669)
     hosted: bool = False
+    # The Demo Household (ADR 0058, #1155), a Hosted Household with made-up Kids and no Source,
+    # which `signup demo` makes: its evening job writes a fixture archive dated from today
+    # (demo/hosted.py) instead of running the evening run.
+    demo: bool = False
     re_reminders: ReReminders = "once"   # not asked in setup; the manage skill changes it
     kids: list[Kid]
     gmail: GmailConfig = GmailConfig()

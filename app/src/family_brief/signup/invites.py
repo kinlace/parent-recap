@@ -62,6 +62,13 @@ class HouseholdRecord:
     evening: str  # HH:MM, when its Brief comes
     created: str
     note: str = ""  # its Invite Link's note and the family's chosen name, such as whose it is
+    # The Demo Household (#1155), left out of `admin households`' counts, the nightly check and
+    # the deploy check
+    demo: bool = False
+
+    def to_json(self) -> dict[str, Any]:
+        out: dict[str, Any] = {"user": self.user, "evening": self.evening, "created": self.created, "note": self.note}
+        return {**out, "demo": True} if self.demo else out
 
 
 class Store:
@@ -105,14 +112,15 @@ class Store:
     def households(self) -> list[HouseholdRecord]:
         try:
             raw = json.loads(self._households.read_text(encoding="utf-8"))
-            return [HouseholdRecord(h["user"], h["evening"], h["created"], str(h.get("note") or ""))
+            return [HouseholdRecord(h["user"], h["evening"], h["created"], str(h.get("note") or ""),
+                                    h.get("demo") is True)
                     for h in raw]
         except (OSError, ValueError, KeyError, TypeError):
             return []
 
     def add_household(self, household: HouseholdRecord) -> None:
         listed = [*self.households(), household]
-        self._write(self._households, json.dumps([h.__dict__ for h in listed], indent=2))
+        self._write(self._households, json.dumps([h.to_json() for h in listed], indent=2))
 
     def remove_household(self, user: str) -> bool:
         """Takes `user` off the list, and says whether it was on it."""
@@ -120,7 +128,7 @@ class Store:
         kept = [h for h in listed if h.user != user]
         if len(kept) == len(listed):
             return False
-        self._write(self._households, json.dumps([h.__dict__ for h in kept], indent=2))
+        self._write(self._households, json.dumps([h.to_json() for h in kept], indent=2))
         return True
 
     def _write(self, path: Path, text: str) -> None:

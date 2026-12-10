@@ -158,8 +158,13 @@ def list_sources(cfg: Config, now: datetime) -> dict[str, Any]:
     as_of = state.last_run_at
     unread = sources.unread(cfg, state)
     listed = []
+    # The Demo Household reads no Source: its archive is made of these (#1155).
+    made_of: tuple[str, ...] = ()
+    if cfg.demo:
+        from .demo import hosted
+        made_of = hosted.SOURCES
     for source in sources.available():
-        if not source.connected(cfg) and source.name not in unread:
+        if not source.connected(cfg) and source.name not in unread and source.name not in made_of:
             continue
         item: dict[str, Any] = {
             "source": source.name, "name": source.label(),

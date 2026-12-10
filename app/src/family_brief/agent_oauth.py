@@ -32,6 +32,11 @@ which the Brief relay counts as it sends it (`RelayMail`). After the code, a con
 the client and what it can read; allowing makes the grant, and mails the confirming address which
 agent was connected, with a link that revokes that grant (`/oauth/disconnect`).
 
+The Demo Household (#1155), with made-up data, alone signs in with a password instead, for
+reviewers who can't get a mailed code: its own address, DEMO_ADDRESS, is asked for the password
+once `admin demo password` has set one, with the same 5 tries, and its connection is mailed to no
+one. A password posted for any other address's sign-in is refused.
+
 The sign-ins under way are kept in memory only, as are the per-IP counts on the authorize, token
 and register endpoints, kept under a keyed hash that changes with each start, so no IP address is
 stored anywhere. The grants file (agent_grants.py) holds what lasts: grants, hashed tokens and the
@@ -334,6 +339,7 @@ class Flow:
     code_expires: datetime | None = None
     tries: int = 0
     confirmed: bool = False
+    demo: bool = False  # the Demo Household's address, which signs in with its password (#1155)
 
 
 def _hash(value: str) -> str:
@@ -535,6 +541,14 @@ class SignIn:
                  f'pattern="[0-9]{{6}}" maxlength="6" required></label><button type="submit">{escape(t["next"])}</button>')
         return _page(HTTPStatus.OK, flow.language, words.form({"flow": flow_id, "step": "code"}, inner, AUTHORIZE))
 
+    def _password_page(self, flow_id: str, flow: Flow, error: str = "") -> Reply:
+        t = words.text(flow.language)
+        inner = (words.para(t["password_ask"].format(address=flow.address))
+                 + (words.para(error, error=True) if error else "")
+                 + f'<label>{escape(t["password"])}<input type="password" name="password" '
+                 f'autocomplete="current-password" required></label><button type="submit">{escape(t["next"])}</button>')
+        return _page(HTTPStatus.OK, flow.language, words.form({"flow": flow_id, "step": "password"}, inner, AUTHORIZE))
+
     def _consent_page(self, flow_id: str, flow: Flow) -> Reply:
         t = words.text(flow.language)
         where = flow.client.where or t["self_registered"]
@@ -558,12 +572,33 @@ class SignIn:
             address = form.get("address", "").strip().lower()
             if len(address) > 254 or not ADDRESS.fullmatch(address):
                 return self._address_page(flow_id, flow, t["not_an_address"])
+            # The Demo Household's address alone is asked for a password, and only once one is
+            # set; every other address gets the same code page, known or not (#1155).
+            demo = self.grants.demo()
             with self._lock:  # one address a sign-in, however many posts come at once
                 if flow.address is not None:
-                    return self._code_page(flow_id, flow)
+                    return self._password_page(flow_id, flow) if flow.demo else self._code_page(flow_id, flow)
                 flow.address = address
+                if demo is not None and address == demo[1]:
+                    flow.demo, flow.household = True, demo[0]
+            if flow.demo:
+                return self._password_page(flow_id, flow)
             self.spawn(lambda: self._mail_code(flow, address))
             return self._code_page(flow_id, flow)
+        if step == "password" and flow.demo and not flow.confirmed:
+            with self._lock:  # counted before it is compared, as a code's tries are
+                flow.tries += 1
+                tries = flow.tries
+            household = self.grants.demo_password(form.get("password", "")) if tries <= TRIES else None
+            if household is not None and household == flow.household:
+                with self._lock:
+                    flow.confirmed = True
+                return self._consent_page(flow_id, flow)
+            if tries >= TRIES:
+                self._end(flow_id)
+                return self._back(flow.redirect_uri, error="access_denied",
+                                  error_description="The password was wrong too many times.", state=flow.state)
+            return self._password_page(flow_id, flow, t["wrong_password"].format(left=TRIES - tries))
         if step == "code" and flow.address is not None and not flow.confirmed:
             code = form.get("code", "").strip()
             # Each try is counted, and refused once they are used up, before the code is
@@ -613,7 +648,7 @@ class SignIn:
                 flow.code_hash = None
 
     def _granted(self, flow: Flow) -> Reply:
-        if flow.household is None or flow.address is None:  # only a mailed code confirms a flow
+        if flow.household is None or flow.address is None:  # a mailed code or the demo's password confirms
             raise RuntimeError("a sign-in confirmed without a Household")
         now = self.now()
         grant = self.grants.grant(flow.household, flow.client.id, flow.client.name, self.resource, flow.address, now)
@@ -625,7 +660,8 @@ class SignIn:
         body = t["connected_body"].format(client=flow.client.name, address=flow.address,
                                           link=f"{self.issuer}{DISCONNECT_PATH}?t={link}")
         address = flow.address
-        self.spawn(lambda: self.mailer.send(address, t["connected_subject"], body, counted=False) or None)
+        if not flow.demo:  # the Demo Household's address is no one's mailbox
+            self.spawn(lambda: self.mailer.send(address, t["connected_subject"], body, counted=False) or None)
         log.info("An agent was connected to %s (%s)", flow.household, grant)
         return self._back(flow.redirect_uri, code=code, state=flow.state)
 

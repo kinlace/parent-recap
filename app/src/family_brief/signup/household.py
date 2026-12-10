@@ -26,6 +26,10 @@ as `setup evaka` saves one, with the device cookie eVaka set on that check; the 
 secrets store; the wilma CLI's sign-in the service checked, for the shared copy's CLI (installed with it, so only a copy without one installs it here); and the
 evening jobs at `evening`, which run the shared copy too. It prints one line of
 JSON, `{"result": "created"}` or why not, which never holds the password, a link or the key.
+
+Given `{"demo": true}` alone, as `signup demo` gives it, it makes the Demo Household instead
+(demo/hosted.py, #1155): no Source, no sign-in and no Gateway Key, only its fixed config, its
+fixture archive and its job.
 """
 from __future__ import annotations
 
@@ -112,7 +116,11 @@ class Household(_Strict):
 def cmd_household(args: argparse.Namespace) -> int:
     config = Path(os.path.expanduser(args.config or "~/.family/config.yaml"))
     try:
-        household = Household.model_validate(json.loads(sys.stdin.read()))
+        given = json.loads(sys.stdin.read())
+        if given == {"demo": True}:  # `signup demo`'s: the Demo Household, all of it fixed (#1155)
+            from ..demo import hosted
+            return _print(hosted.create(config))
+        household = Household.model_validate(given)
     except ValueError as e:  # pydantic's ValidationError is one; neither quotes the values here
         errors = (setup_save.invalid(e)["errors"] if isinstance(e, ValidationError)
                   else ["not JSON"])
