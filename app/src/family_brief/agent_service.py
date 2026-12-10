@@ -12,11 +12,15 @@ gateway-setup.sh installs (ops/gateway/signup.sudoers) lets the service's user r
 without arguments, as any Household and nothing else.
 
 Which Household a request is for comes from its bearer token alone: the token's grant in the
-grants file (agent_grants.py). So isolation between Households rests on that mapping, as
-SECURITY.md says. Until the service's own sign-in (#1151's OAuth ticket) issues tokens, none is
-issued on the server, and every request gets 401.
+grants file (agent_grants.py), which the service's own sign-in made (agent_oauth.py, #1153), and
+only a token for this server's /mcp. So isolation between Households rests on that mapping, as
+SECURITY.md says. A request without such a token gets 401 with `WWW-Authenticate: Bearer
+resource_metadata="…"`, which points the agent at the sign-in. The sign-in learns which Household
+an address gets the Brief of by asking each Household's Agent Connector for its Recipients
+(`Directory`), the same command run as it; it mails through the Brief relay on localhost.
 
-Limits, so one agent can't slow the evening runs or the gateway: one call at a time per Household
+Limits, so one agent can't slow the evening runs or the gateway: per connection (its grant) 60
+calls an hour and 500 in 24 hours (then 429 with a short reason); one call at a time per Household
 (another waits a few seconds, then gets 429), 30 seconds a call, and at most 4 calls at once on the
 server (a fifth waits as long, then gets 429).
 
@@ -33,7 +37,9 @@ import re
 import signal
 import socketserver
 import subprocess
+import sys
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -43,7 +49,9 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from . import __version__
-from .agent_grants import Grants
+from .agent_connector import RECIPIENTS_METHOD
+from .agent_grants import Grant, Grants
+from .agent_oauth import SCOPE, ClientDocuments, RelayMail, SignIn, Window, refused
 
 log = logging.getLogger("family_brief.agent_service")
 
@@ -59,6 +67,9 @@ HOUSEHOLD = re.compile(r"ph-[0-9a-f]{8}")  # a Hosted Household's user, as signu
 CALL_SECONDS = 30
 WAIT_SECONDS = 5  # how long a call waits for its Household's, or the server's, turn before 429
 AT_ONCE = 4
+CALLS_PER_HOUR, CALLS_PER_DAY = 60, 500  # per connection: its grant, whose access token changes hourly
+HOUSEHOLDS_GROUP = "parent-recap-households"
+RELAY_MAIL = "http://127.0.0.1:8081/v1/agents/mail"  # the Brief relay's, on localhost (#1153)
 MAX_BODY = 64 * 1024
 PROTOCOL_VERSION = "2025-06-18"  # agent_connector.py's, when the client asks for none
 # The methods answered by running the Agent Connector as the Household; the others need no archive.
@@ -125,27 +136,40 @@ class Busy(Exception):
 
 @dataclass
 class Service:
-    """The service without its HTTP: `households` gives the Household an access token reads, or
-    None for a token that reads none; `host` runs the Agent Connector as it."""
-    households: Callable[[str], str | None]
+    """The service without its HTTP: `grants` gives the grant of an unexpired access token, or
+    None for a token that reads none; a grant reads only when its tokens are for `resource`, this
+    server's /mcp. `host` runs the Agent Connector as its Household. A 401 names `metadata_url`,
+    the Protected Resource Metadata (agent_oauth.py)."""
+    grants: Callable[[str], Grant | None]
     host: RunsAsHousehold
+    resource: str
+    metadata_url: str
     call_seconds: int = CALL_SECONDS
     wait_seconds: float = WAIT_SECONDS
     at_once: int = AT_ONCE
+    clock: Callable[[], float] = time.monotonic
 
     def __post_init__(self) -> None:
         self._running = threading.BoundedSemaphore(self.at_once)
         self._turns: dict[str, threading.Lock] = {}
         self._turns_lock = threading.Lock()
+        self._per_hour = Window(CALLS_PER_HOUR, 3600, self.clock)
+        self._per_day = Window(CALLS_PER_DAY, 24 * 3600, self.clock)
+
+    def _unauthorized(self, error: str | None = None) -> Answer:
+        said = f'Bearer resource_metadata="{self.metadata_url}", scope="{SCOPE}"'
+        return Answer(HTTPStatus.UNAUTHORIZED, headers={"WWW-Authenticate": said + (f', error="{error}"' if error else "")})
 
     def post(self, authorization: str | None, content_type: str, body: bytes) -> Answer:
         """The answer to a POST to /mcp."""
         scheme, _, token = (authorization or "").strip().partition(" ")
         if scheme.lower() != "bearer" or not token.strip():
-            return Answer(HTTPStatus.UNAUTHORIZED, headers={"WWW-Authenticate": "Bearer"})
-        household = self.households(token.strip())
-        if household is None or not HOUSEHOLD.fullmatch(household):
-            return Answer(HTTPStatus.UNAUTHORIZED, headers={"WWW-Authenticate": 'Bearer error="invalid_token"'})
+            return self._unauthorized()
+        grant = self.grants(token.strip())
+        # A token for another resource is another server's: it reads nothing here.
+        if grant is None or grant.resource != self.resource or not HOUSEHOLD.fullmatch(grant.household):
+            return self._unauthorized("invalid_token")
+        household = grant.household
         if content_type != "application/json":
             return Answer(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, _error(None, -32700, "The body must be JSON."))
         try:
@@ -167,6 +191,16 @@ class Service:
             return Answer(HTTPStatus.OK, _result(rid, {}))
         if method not in FORWARDED:
             return Answer(HTTPStatus.OK, _error(rid, -32601, f"Method not found: {method}"))
+        # Per connection, as its access token changes each hour (decisions on #1153).
+        over = refused(grant.id, self._per_hour, self._per_day)
+        if over is self._per_hour:
+            return Answer(HTTPStatus.TOO_MANY_REQUESTS,
+                          _error(rid, -32000, f"This connection has asked {CALLS_PER_HOUR} times this hour, "
+                                              "the most it may; try again later."), {"Retry-After": "600"})
+        if over is self._per_day:
+            return Answer(HTTPStatus.TOO_MANY_REQUESTS,
+                          _error(rid, -32000, f"This connection has asked {CALLS_PER_DAY} times today, "
+                                              "the most it may; try again tomorrow."), {"Retry-After": "3600"})
         try:
             return Answer(HTTPStatus.OK, self._forward(household, request))
         except Busy as e:
@@ -251,22 +285,73 @@ def _error(rid: Any, code: int, message: str) -> dict[str, Any]:
 
 
 def from_grants(grants: Grants, now: Callable[[], datetime] = lambda: datetime.now(UTC)
-                ) -> Callable[[str], str | None]:
-    """The Household of an unexpired access token in the grants file, or None."""
-    def household(token: str) -> str | None:
-        grant = grants.bearer(token, now())
-        return grant.household if grant else None
-    return household
+                ) -> Callable[[str], Grant | None]:
+    """The grant of an unexpired access token in the grants file, or None."""
+    return lambda token: grants.bearer(token, now())
+
+
+class Directory:
+    """Which Hosted Households' Brief an address gets, for the sign-in (agent_oauth.py): asked of
+    each Household's own Agent Connector (`parent-recap/recipients`, run as it like any call), as
+    the service can read no Household's config itself, and kept `keep_seconds`. `households`
+    lists the Households' users."""
+
+    def __init__(self, households: Callable[[], list[str]], host: RunsAsHousehold,
+                 keep_seconds: float = 600, clock: Callable[[], float] = time.monotonic) -> None:
+        self.households, self.host, self.keep_seconds, self.clock = households, host, keep_seconds, clock
+        self._read_at: float | None = None
+        self._by_address: dict[str, list[tuple[str, str]]] = {}
+        self._lock = threading.Lock()
+
+    def find(self, address: str) -> list[tuple[str, str]]:
+        """Each Household whose Brief `address` gets, with the Recipient's language there."""
+        with self._lock:
+            if self._read_at is None or self.clock() - self._read_at >= self.keep_seconds:
+                self._by_address = self._read()
+                self._read_at = self.clock()
+            return list(self._by_address.get(address.strip().lower(), []))
+
+    def _read(self) -> dict[str, list[tuple[str, str]]]:
+        by_address: dict[str, list[tuple[str, str]]] = {}
+        asked = json.dumps({"jsonrpc": "2.0", "id": 1, "method": RECIPIENTS_METHOD}) + "\n"
+        for household in self.households():
+            if not HOUSEHOLD.fullmatch(household):
+                continue
+            try:
+                _code, out = self.host.run_as(household, AGENT_CONNECTOR, asked, CALL_SECONDS)
+            except Exception as e:  # noqa: BLE001 - one Household that doesn't answer isn't found
+                log.warning("%s's Recipients couldn't be read: %s", household, e)
+                continue
+            answer = _answer_in(out, 1) or {}
+            recipients = (answer.get("result") or {}).get("recipients")
+            for r in recipients if isinstance(recipients, list) else []:
+                if isinstance(r, dict) and isinstance(r.get("address"), str):
+                    entry = (household, str(r.get("language") or "en"))
+                    found = by_address.setdefault(r["address"].strip().lower(), [])
+                    if entry[0] not in [h for h, _ in found]:
+                        found.append(entry)
+        return by_address
+
+
+def households_group() -> list[str]:
+    """The Hosted Households' users: the members of their group, as household-user adds them."""
+    import grp  # the Linux gateway's
+    try:
+        return [m for m in grp.getgrnam(HOUSEHOLDS_GROUP).gr_mem if HOUSEHOLD.fullmatch(m)]
+    except KeyError:
+        return []
 
 
 # ── HTTP
 
 
 class AgentServer:
-    def __init__(self, service: Service, port: int, listener: type[ThreadingHTTPServer] | None = None) -> None:
+    def __init__(self, service: Service, port: int, listener: type[ThreadingHTTPServer] | None = None,
+                 sign_in: SignIn | None = None) -> None:
         self.service = service
         self.httpd = (listener or _HTTPServer)(("127.0.0.1", port), _Handler)
         self.httpd.service = service  # type: ignore[attr-defined]
+        self.httpd.sign_in = sign_in  # type: ignore[attr-defined]
         self.port = self.httpd.server_address[1]
 
     @property
@@ -298,15 +383,15 @@ class _Handler(BaseHTTPRequestHandler):
         pass  # a request line says nothing worth keeping
 
     def do_GET(self) -> None:
-        path = self.path.partition("?")[0]
+        path, _, query = self.path.partition("?")
         if path == HEALTH:
             return self._send(Answer(HTTPStatus.OK), b"ok", "text/plain; charset=utf-8")
+        if path != MCP and self._signed_in("GET", path, query, b""):
+            return
         self._other(path)
 
     def do_POST(self) -> None:
-        path = self.path.partition("?")[0]
-        if path != MCP:
-            return self._other(path)
+        path, _, query = self.path.partition("?")
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
@@ -316,6 +401,10 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(Answer(HTTPStatus.REQUEST_ENTITY_TOO_LARGE), b"Too large",
                               "text/plain; charset=utf-8")
         body = self.rfile.read(length)
+        if path != MCP:
+            if self._signed_in("POST", path, query, body):
+                return
+            return self._other(path)
         service: Service = self.server.service  # type: ignore[attr-defined]
         answer = service.post(self.headers.get("Authorization"), self.headers.get_content_type(), body)
         if answer.body is None:
@@ -325,9 +414,23 @@ class _Handler(BaseHTTPRequestHandler):
     def do_DELETE(self) -> None:
         self._other(self.path.partition("?")[0])
 
+    def _signed_in(self, method: str, path: str, query: str, body: bytes) -> bool:
+        """Whether the sign-in answered the request, on one of its paths (agent_oauth.py)."""
+        sign_in: SignIn | None = self.server.sign_in  # type: ignore[attr-defined]
+        if sign_in is None:
+            return False
+        # Caddy sets X-Forwarded-For to the client's address; the last one is the one it saw. It
+        # is kept only as a keyed hash in memory, to count requests.
+        caller = (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[-1].strip()
+        reply = sign_in.handle(method, path, query, body, self.headers, caller)
+        if reply is None:
+            return False
+        self._send(Answer(reply.status, headers=reply.headers), reply.body, reply.kind)
+        return True
+
     def _other(self, path: str) -> None:
-        """Any request but a POST to /mcp: 405 at /mcp, which takes only POST, else 404. The OAuth
-        metadata paths Caddy sends here answer 404 until the service's sign-in comes (#1151)."""
+        """Any request but a POST to /mcp or one the sign-in answers: 405 at /mcp, which takes
+        only POST, else 404."""
         if path == MCP:
             return self._send(Answer(HTTPStatus.METHOD_NOT_ALLOWED, headers={"Allow": "POST"}),
                               b"Method not allowed", "text/plain; charset=utf-8")
@@ -346,9 +449,19 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
+    host_name, mail_key = os.environ.get("GATEWAY_HOST", ""), os.environ.get("AGENTS_MAIL_KEY", "")
+    if not host_name or not mail_key:
+        # 78: a setting is missing, which restarting won't fix (the unit doesn't restart on it).
+        print("parent-recap agents serve: GATEWAY_HOST or AGENTS_MAIL_KEY isn't set "
+              "(gateway-setup.sh writes them; see ops/gateway/README.md)", file=sys.stderr)
+        return 78
     grants = Grants(Path(args.grants))
-    server = AgentServer(Service(from_grants(grants), SudoHost()), args.port)
-    log.info("The hosted Agent Connector is served on %s%s", server.url, MCP)
+    host = SudoHost()
+    sign_in = SignIn(f"https://{host_name}", grants, Directory(households_group, host).find,
+                     RelayMail(args.relay, mail_key), ClientDocuments())
+    service = Service(from_grants(grants), host, sign_in.resource, sign_in.metadata_url)
+    server = AgentServer(service, args.port, sign_in=sign_in)
+    log.info("The hosted Agent Connector is served on %s%s for %s", server.url, MCP, sign_in.resource)
     server.serve_forever()
     return 0
 
@@ -361,4 +474,6 @@ def register(sub: Any) -> None:
     serve.add_argument("--port", type=int, default=PORT)
     serve.add_argument("--grants", default=os.environ.get("AGENT_GRANTS") or str(GRANTS),
                        help="The grants file (default: AGENT_GRANTS, or the one `sudo admin agents` reads)")
+    serve.add_argument("--relay", default=RELAY_MAIL, help="The Brief relay's endpoint the sign-in's mail goes "
+                       "through, under AGENTS_MAIL_KEY")
     serve.set_defaults(func=cmd_serve)

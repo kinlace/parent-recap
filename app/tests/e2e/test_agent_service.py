@@ -7,8 +7,8 @@ Household's, never another's. A request without a token that reads a Household g
 GET to /mcp 405. One call at a time per Household, at most four at once on the server, each a
 short wait and then 429; a call that runs past 30 seconds is said to the agent.
 
-The token comes from the grants file the service will issue tokens into once its sign-in comes
-(#1151's OAuth ticket); here the test writes it there itself.
+The token comes from the grants file the sign-in issues tokens into (test_agent_oauth.py does the
+whole sign-in); here the test writes it there itself.
 """
 from __future__ import annotations
 
@@ -51,8 +51,9 @@ class Hosted:
         (shared / "app" / ".venv" / "bin").mkdir(parents=True)
         self.host = host or FakeHouseholdHost(tmp / "home", shared, service=AGENTS)
         self.grants = Grants(tmp / "agents" / "grants.json")
-        self.server = AgentServer(Service(from_grants(self.grants), self.host, **limits), 0,
-                                  listener=None if CAN_LISTEN else _PairedServer)
+        self.server = AgentServer(Service(from_grants(self.grants), self.host, RESOURCE,
+                                          "https://gateway.example/.well-known/oauth-protected-resource", **limits),
+                                  0, listener=None if CAN_LISTEN else _PairedServer)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
@@ -170,7 +171,7 @@ def test_get_on_mcp_is_405_and_anything_else_is_404(harness, hosted):
 
     assert stream.status == 405 and stream.headers["allow"] == "POST"
     assert ended.status == 405
-    for path in ("/", "/join/abc", "/.well-known/oauth-protected-resource/mcp", "/mcp/x"):
+    for path in ("/", "/join/abc", "/mcp/x"):
         assert hosted.request("GET", path).status == 404, path
     assert hosted.request(path="/other", body={}, token=virtanen).status == 404
 
