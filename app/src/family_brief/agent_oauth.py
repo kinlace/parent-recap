@@ -44,12 +44,14 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import http.client
 import ipaddress
 import json
 import logging
 import re
 import secrets
 import socket
+import ssl
 import threading
 import time
 import urllib.error
@@ -79,9 +81,11 @@ TRIES = 5
 MAILS_PER_ADDRESS_HOUR = 3
 FLOW_LIFETIME = timedelta(minutes=30)  # a sign-in under way, from its first page
 MAX_FLOWS = 500
-# Per IP address an hour: the authorize pages (each GET and POST), the token endpoint (a refresh
-# an hour per connection, and a few sign-ins), and self-registrations.
-AUTHORIZE_PER_IP, TOKEN_PER_IP, REGISTER_PER_IP = 30, 60, 10
+# Per IP address an hour: the authorize pages (each GET and POST), which a parent's browser uses;
+# the token endpoint, which an agent's company calls for all its users from a few addresses, a
+# refresh an hour per connection, so it is high (its tokens can't be guessed anyway); and
+# self-registrations.
+AUTHORIZE_PER_IP, TOKEN_PER_IP, REGISTER_PER_IP = 30, 1000, 10
 MAX_CLIENTS = 1000  # self-registered, in all
 CACHE_SECONDS = 3600
 FETCH_SECONDS = 5
@@ -155,24 +159,37 @@ class Client:
     where: str  # the host of its metadata document, or "" for one that registered itself
 
 
+class _Pinned(http.client.HTTPSConnection):
+    """HTTPS to `host`'s certificate, but connected to the one address already checked, so a
+    name that resolves again to another can't lead the fetch inside the server's network."""
+
+    def __init__(self, host: str, address: str) -> None:
+        super().__init__(host, 443, timeout=FETCH_SECONDS, context=ssl.create_default_context())
+        self._address = address
+
+    def connect(self) -> None:
+        sock = socket.create_connection((self._address, 443), self.timeout)
+        self.sock = self._context.wrap_socket(sock, server_hostname=self.host)  # type: ignore[attr-defined]
+
+
 def _fetch_https(url: str) -> bytes:
-    """The body of an HTTPS GET of `url`, from a public address, without redirects, at most
-    MAX_DOCUMENT bytes, within FETCH_SECONDS."""
-    host = urlsplit(url).hostname or ""
-    for *_, address in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM):
-        if not ipaddress.ip_address(address[0]).is_global:
-            raise ValueError("the client's host isn't a public address")
-
-    class _NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, *_args: Any, **_kwargs: Any) -> None:
-            return None
-
-    opener = urllib.request.build_opener(_NoRedirect)
-    request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "ParentRecap"})
-    with opener.open(request, timeout=FETCH_SECONDS) as r:
+    """The body of an HTTPS GET of `url`, from a public address, through no proxy, without
+    redirects, at most MAX_DOCUMENT bytes, each step within FETCH_SECONDS."""
+    parts = urlsplit(url)
+    host = parts.hostname or ""
+    addresses = [a[4][0] for a in socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)]
+    if not addresses or not all(ipaddress.ip_address(a).is_global for a in addresses):
+        raise ValueError("the client's host isn't a public address")
+    conn = _Pinned(host, addresses[0])
+    try:
+        conn.request("GET", parts.path + (f"?{parts.query}" if parts.query else ""),
+                     headers={"Accept": "application/json", "User-Agent": "ParentRecap"})
+        r = conn.getresponse()
         if r.status != 200:
             raise ValueError(f"the client's document answered {r.status}")
         body = r.read(MAX_DOCUMENT + 1)
+    finally:
+        conn.close()
     if len(body) > MAX_DOCUMENT:
         raise ValueError("the client's document is too large")
     return body
@@ -483,9 +500,10 @@ class SignIn:
                 return None
             return flow
 
-    def _end(self, flow_id: str) -> None:
+    def _end(self, flow_id: str) -> bool:
+        """Ends a sign-in; whether it was still under way."""
         with self._lock:
-            self._flows.pop(flow_id, None)
+            return self._flows.pop(flow_id, None) is not None
 
     def _address_page(self, flow_id: str, flow: Flow, error: str = "") -> Reply:
         t = words.text(flow.language)
@@ -527,27 +545,34 @@ class SignIn:
             address = form.get("address", "").strip().lower()
             if len(address) > 254 or not ADDRESS.fullmatch(address):
                 return self._address_page(flow_id, flow, t["not_an_address"])
-            flow.address = address
+            with self._lock:  # one address a sign-in, however many posts come at once
+                if flow.address is not None:
+                    return self._code_page(flow_id, flow)
+                flow.address = address
             self.spawn(lambda: self._mail_code(flow, address))
             return self._code_page(flow_id, flow)
         if step == "code" and flow.address is not None and not flow.confirmed:
-            flow.tries += 1
             code = form.get("code", "").strip()
+            # Each try is counted, and refused once they are used up, before the code is
+            # compared, so posts sent at once get no more than TRIES between them.
             with self._lock:
-                right = (flow.code_hash is not None and flow.code_expires is not None
+                flow.tries += 1
+                tries = flow.tries
+                right = (tries <= TRIES and flow.code_hash is not None and flow.code_expires is not None
                          and self.now() < flow.code_expires and SIX_DIGITS.fullmatch(code) is not None
                          and hmac.compare_digest(flow.code_hash, _hash(code)))
                 if right:
                     flow.confirmed = True
             if right:
                 return self._consent_page(flow_id, flow)
-            if flow.tries >= TRIES:
+            if tries >= TRIES:
                 self._end(flow_id)
                 return self._back(flow.redirect_uri, error="access_denied",
                                   error_description="The code was wrong too many times.", state=flow.state)
-            return self._code_page(flow_id, flow, t["wrong_code"].format(left=TRIES - flow.tries))
+            return self._code_page(flow_id, flow, t["wrong_code"].format(left=TRIES - tries))
         if step == "consent" and flow.confirmed:
-            self._end(flow_id)
+            if not self._end(flow_id):  # another post answered it already
+                return _page(HTTPStatus.BAD_REQUEST, flow.language, words.para(t["expired"]))
             if form.get("answer") != "allow":
                 return self._back(flow.redirect_uri, error="access_denied",
                                   error_description="The parent didn't allow it.", state=flow.state)
@@ -575,7 +600,8 @@ class SignIn:
                 flow.code_hash = None
 
     def _granted(self, flow: Flow) -> Reply:
-        assert flow.household is not None and flow.address is not None
+        if flow.household is None or flow.address is None:  # only a mailed code confirms a flow
+            raise RuntimeError("a sign-in confirmed without a Household")
         now = self.now()
         grant = self.grants.grant(flow.household, flow.client.id, flow.client.name, self.resource, flow.address, now)
         code = self.grants.issue(grant, CODE, CODE_LIFETIME, now, challenge=flow.challenge,
