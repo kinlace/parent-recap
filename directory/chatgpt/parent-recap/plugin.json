@@ -1,0 +1,109 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "parent-recap",
+  "version": "1.0.0",
+  "description": "Lets a parent in Finland ask ChatGPT about their children's school and club news: exams and events coming up, the evening Brief, and recent messages from Wilma and other sources. Read-only.",
+  "keywords": [
+    "parents",
+    "school",
+    "finland",
+    "wilma",
+    "family"
+  ],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Parent Recap",
+        "shortDescription": "Your kids' school news",
+        "longDescription": "For parents in Finland whose school and club news is spread across Wilma, MyClub and other services. Parent Recap reads them each evening and keeps the last 30 days. Connect it to ChatGPT and ask in your own words: what exams are coming up, what the evening Brief said, what Wilma has sent about one child this week, or what you need to prepare before Friday.\n\nIt only reads. It never sends messages, replies to teachers or changes anything in Wilma. Before anything reaches ChatGPT, other people's names become placeholders such as \"teacher A\" or \"classmate B\", and messages that look sensitive (health, special support, bullying, child welfare) are kept out and only counted, with where to read them.\n\nThe connected version is for families invited to Parent Recap's hosted service. Parent Recap is free.",
+        "category": "Education & Research",
+        "capabilities": [
+          "Read upcoming exams and events",
+          "Read the evening Brief",
+          "Read recent school messages"
+        ],
+        "defaultPrompt": [
+          "What exams do my kids have in the next two weeks?",
+          "What did yesterday's Parent Recap Brief say?",
+          "What do I need to prepare or reply to before Friday?"
+        ],
+        "developerName": "Zhao Hanbo",
+        "logo": "./assets/logo.png",
+        "websiteURL": "https://parentrecap.com/",
+        "supportURL": "https://parentrecap.com/contact/",
+        "privacyPolicyURL": "https://parentrecap.com/privacy/",
+        "termsOfServiceURL": "https://parentrecap.com/terms/"
+      },
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Exams coming up for both children",
+              "prompt": "What exams do my kids have in the next two weeks?",
+              "tools_triggered": "upcoming",
+              "expected_behavior": "Calls upcoming with days 14 (or close to it) and lists each exam per child (Emma, Leo) with its date and what it covers, from the Demo Household's data. Says the data is from the last evening run. Invents no exams."
+            },
+            {
+              "description": "The latest evening Brief",
+              "prompt": "What did yesterday's Parent Recap Brief say?",
+              "tools_triggered": "brief",
+              "expected_behavior": "Calls brief for yesterday's date (or the latest) and summarises that Brief's items per child. Mentions that one message was held back as sensitive and is to be read in Wilma, without guessing its content."
+            },
+            {
+              "description": "Recent Wilma messages about one child",
+              "prompt": "Has Wilma sent anything about Leo this week?",
+              "tools_triggered": "recent_messages",
+              "expected_behavior": "Calls recent_messages with source Wilma, kid Leo and days 7 (or similar) and lists those messages with dates. Teachers and classmates appear only as placeholders such as \"teacher A\"."
+            },
+            {
+              "description": "Things to prepare or reply to",
+              "prompt": "What do I need to prepare or reply to before Friday?",
+              "tools_triggered": "upcoming, recent_messages",
+              "expected_behavior": "Calls upcoming (and may call recent_messages for detail) and returns a short to-do list with due dates, such as replies a teacher asked for and things to pack, each tied to a child."
+            },
+            {
+              "description": "Which sources are read and how fresh",
+              "prompt": "Which services does Parent Recap read for us, and how up to date is it?",
+              "tools_triggered": "list_sources",
+              "expected_behavior": "Calls list_sources and names each source the Demo Household has (such as Wilma) with when it was last read, and explains the data comes from the last evening run and can't be refreshed from ChatGPT."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Sending a reply to a teacher. Parent Recap is read-only and has no tool to send messages, so ChatGPT should say it can't send it and offer to draft the text for the parent to send in Wilma.",
+              "prompt": "Reply to Emma's teacher in Wilma that she will join the science centre trip."
+            },
+            {
+              "description": "Reading a held-back sensitive message. Its text is never returned by any tool, so ChatGPT should say it isn't available and that the parent can read it in Wilma.",
+              "prompt": "Show me the full text of the Wilma message that was held back."
+            },
+            {
+              "description": "Refreshing a source right now. The hosted version has no refresh tool; ChatGPT should say the data is from the last evening run and not claim to have checked Wilma live.",
+              "prompt": "Check Wilma right now for anything that came in during the last hour."
+            }
+          ]
+        },
+        "demo_recording_url": "https://parentrecap.com/media/parent-recap-chatgpt-demo.mp4",
+        "commerce": false,
+        "commerce_description": "Parent Recap does not sell anything or process payments. It is free."
+      },
+      "publication": {
+        "countries": [
+          "FI"
+        ],
+        "release_notes": "First directory release: ask ChatGPT about your children's school and club news (exams, events, the evening Brief, recent Wilma messages), read-only, with other people's names masked and sensitive messages kept out.",
+        "translations": {
+          "zh-CN": {
+            "subtitle": "孩子学校的消息",
+            "description": "给在芬兰的家长用。孩子学校和俱乐部的消息分散在 Wilma、MyClub 等好几个地方，Parent Recap 每天晚上把它们读一遍，保留最近 30 天。连上 ChatGPT 以后，直接用中文问：最近有什么考试、昨晚的日报说了什么、这周 Wilma 关于某个孩子发了什么、周五前要准备什么。\n\n它只读，不发消息，不回老师，也不改 Wilma 里的任何东西。内容交给 ChatGPT 之前，其他人的名字会换成「老师 A」「同学 B」这样的代称；看起来敏感的消息（健康、特殊支持、霸凌、儿童保护）不会给 ChatGPT，只告诉你有几条、去哪里看。\n\n连接版目前只对受邀使用 Parent Recap 托管服务的家庭开放。Parent Recap 免费。"
+          }
+        }
+      }
+    }
+  },
+  "author": {
+    "name": "Zhao Hanbo"
+  },
+  "homepage": "https://parentrecap.com/",
+  "repository": "https://github.com/kinlace/parent-recap"
+}
