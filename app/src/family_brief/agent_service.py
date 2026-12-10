@@ -69,20 +69,25 @@ HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 
 class HostError(RuntimeError):
-    """A command run as a Household that couldn't be run or didn't end in time."""
+    """A command run as a Household that couldn't be run."""
+
+
+class TimedOut(HostError):
+    """A command run as a Household that didn't end in time."""
 
 
 class RunsAsHousehold(Protocol):
     def run_as(self, name: str, argv: list[str], stdin: str, timeout: int) -> tuple[int, str]:
         """Runs `argv` as the user `name` with `stdin` as its input, and returns its exit code
-        and output. Raises an error (signup.host.HostError on the sign-up's hosts) when it
-        couldn't be run or didn't end in `timeout` seconds."""
+        and output. Raises TimedOut when it didn't end in `timeout` seconds, and an error when it
+        couldn't be run."""
 
 
 class SudoHost:
     """The server's: `sudo -n -u ph-XXXXXXXX -H -- argv`, from /. A command that runs past its
-    time is sent SIGTERM, which sudo passes on to it, then killed: so it never runs on as the next
-    call of its Household starts."""
+    time is sent SIGTERM, which sudo passes on to it and which ends the Agent Connector, and sudo
+    is killed 2 seconds later if it still runs. (Killing sudo can't reach the command itself,
+    which runs as the Household's user: the service's user may signal only sudo.)"""
 
     def run_as(self, name: str, argv: list[str], stdin: str, timeout: int) -> tuple[int, str]:
         if not HOUSEHOLD.fullmatch(name):
@@ -102,7 +107,7 @@ class SudoHost:
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.communicate()
-            raise HostError(f"{name}'s command didn't end within {timeout} seconds") from None
+            raise TimedOut(f"{name}'s command didn't end within {timeout} seconds") from None
         return p.returncode, out + err
 
 
@@ -193,10 +198,12 @@ class Service:
                           ensure_ascii=False) + "\n"
         try:
             code, out = self.host.run_as(household, AGENT_CONNECTOR, line, self.call_seconds)
-        except Exception as e:  # noqa: BLE001 - the host's HostError, or a sudo that failed otherwise
-            log.warning("The Agent Connector as %s didn't answer: %s", household, type(e).__name__)
-            return _failed(request, f"Parent Recap didn't answer within {self.call_seconds} seconds; "
-                                    "try again, or ask for less, such as fewer days.")
+        except Exception as e:  # noqa: BLE001 - the agent is told, and the service keeps serving
+            log.warning("The Agent Connector as %s didn't answer: %s", household, e)
+            if isinstance(e, TimedOut):
+                return _failed(request, f"Parent Recap didn't answer within {self.call_seconds} seconds; "
+                                        "try again, or ask for less, such as fewer days.")
+            return _failed(request, "Parent Recap couldn't answer this; try again later.")
         answer = _answer_in(out, rid)
         if answer is None:
             log.warning("The Agent Connector as %s answered nothing (exit code %s)", household, code)

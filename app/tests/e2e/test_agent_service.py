@@ -24,7 +24,7 @@ import yaml
 
 from conftest import NOW, msg
 from family_brief.agent_grants import ACCESS, Grants
-from family_brief.agent_service import AgentServer, HostError, Service, from_grants
+from family_brief.agent_service import AgentServer, HostError, Service, TimedOut, from_grants
 from family_brief.signup.host import PROGRAM
 from fake_household_host import AGENTS, FakeHouseholdHost
 from setup_page import CAN_LISTEN, Response, _Connection, _PairedServer, wait_for
@@ -267,10 +267,13 @@ class Slow:
 
     def __init__(self) -> None:
         self.timeouts: list[int] = []
+        self.fails = False  # True: the command couldn't be run at all
 
     def run_as(self, name: str, argv: list[str], stdin: str, timeout: int) -> tuple[int, str]:
         self.timeouts.append(timeout)
-        raise HostError(f"{name}'s command didn't end within {timeout} seconds")
+        if self.fails:
+            raise HostError("sudo couldn't be run: No such file or directory")
+        raise TimedOut(f"{name}'s command didn't end within {timeout} seconds")
 
 
 def test_a_call_that_runs_past_30_seconds_is_said_to_the_agent(harness, tmp_path):
@@ -280,9 +283,13 @@ def test_a_call_that_runs_past_30_seconds_is_said_to_the_agent(harness, tmp_path
         token = hosted.token(VIRTANEN)
         called = hosted.call(token, "upcoming")
         listed = hosted.rpc(token, "tools/list")
+        host.fails = True
+        not_run = hosted.call(token, "upcoming")
     finally:
         hosted.stop()
 
     assert called["isError"] is True and "within 30 seconds" in called["content"][0]["text"]
     assert listed.status == 200 and "within 30 seconds" in listed.json()["error"]["message"]
-    assert host.timeouts == [30, 30]
+    assert host.timeouts == [30, 30, 30]
+    # A command that couldn't be run at all isn't said to have run out of time.
+    assert not_run["isError"] is True and "couldn't answer" in not_run["content"][0]["text"]

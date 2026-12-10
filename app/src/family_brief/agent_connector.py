@@ -356,12 +356,15 @@ def brief(cfg: Config, now: datetime, day: str | None = None) -> dict[str, Any]:
     archive's `.md` has, through the AI filter for agents, with its Held-back Messages counted per
     Source. The text's people are masked as those of that evening's and the earlier evenings' messages
     a Brief can re-remind from."""
+    today = now.astimezone(ZoneInfo(cfg.timezone)).date()
     days = _archived_days(cfg)
+    if cfg.hosted:  # what the archive keeps, though the evening run hasn't pruned it yet (ADR 0057)
+        days = [d for d in days if d >= _oldest_kept(cfg, today)]
     if day is None:
         if not days:
             return {"date": None, "as_of": None, "text": None, "held_back": [],
-                    "notes": ["The archive has no Brief yet: the evening run hasn't run"
-                              + ("" if cfg.hosted else " on this computer") + " yet. Once it has, its Brief is here."]}
+                    "notes": [f"The archive has no Brief yet: the evening run hasn't run{_here(cfg)} yet. "
+                              "Once it has, its Brief is here."]}
         wanted = days[-1]
     else:
         try:
@@ -372,7 +375,7 @@ def brief(cfg: Config, now: datetime, day: str | None = None) -> dict[str, Any]:
             raise ToolError("date must be a day as YYYY-MM-DD"
                             + (f", such as {days[-1].isoformat()}, the latest Brief's." if days else "."))
         if wanted not in days:
-            raise ToolError(_no_brief_on(cfg, wanted, days, now.astimezone(ZoneInfo(cfg.timezone)).date()))
+            raise ToolError(_no_brief_on(cfg, wanted, days, today))
     data = _archived(cfg, wanted)
     if data is None:
         raise ToolError(f"The Brief of {wanted.isoformat()} can't be read from the archive.")
@@ -400,19 +403,29 @@ def brief(cfg: Config, now: datetime, day: str | None = None) -> dict[str, Any]:
             "held_back": held, "notes": notes}
 
 
+def _here(cfg: Config) -> str:
+    """Where the evening run runs, as a Brief's answer says it: nowhere a Hosted Household's parent
+    would call "this computer"."""
+    return "" if cfg.hosted else " on this computer"
+
+
+def _oldest_kept(cfg: Config, today: date) -> date:
+    """The oldest evening a Hosted Household's archive keeps, as archive.prune keeps it (ADR 0057)."""
+    return today - timedelta(days=cfg.archive.keep_days)
+
+
 def _no_brief_on(cfg: Config, wanted: date, days: list[date], today: date) -> str:
     """Why the archive has no Brief of `wanted`, and the dates it has Briefs for. A Hosted
     Household's archive keeps only its last days (ADR 0057)."""
-    here = "" if cfg.hosted else " on this computer"
     if not days:
         return (f"There is no Brief for {wanted.isoformat()}: the archive has no Brief yet, as the evening run "
-                f"hasn't run{here} yet.")
+                f"hasn't run{_here(cfg)} yet.")
     if wanted >= today:
         why = "that evening's run hasn't happened yet"
-    elif cfg.hosted and wanted < today - timedelta(days=cfg.archive.keep_days):
+    elif cfg.hosted and wanted < _oldest_kept(cfg, today):
         why = f"this family's archive keeps Briefs for {cfg.archive.keep_days} days only"
     elif wanted < days[0]:
-        why = f"Parent Recap's first Brief{here} is {days[0].isoformat()}'s"
+        why = f"Parent Recap's first Brief{_here(cfg)} is {days[0].isoformat()}'s"
     else:
         why = "the evening run archived nothing that day (a quiet evening, or the computer was off or the run failed)"
     newest = [d.isoformat() for d in reversed(days[-_MAX_DATES_LISTED:])]
@@ -721,8 +734,8 @@ def _week_item(agent: AgentFilter, item: week_ahead.WeekItem) -> dict[str, Any]:
 # ── The tools as the agent sees them
 
 _SOURCE_LABELS = ", ".join(s.label() for s in sources.ALL)
-# Every tool only reads, changes nothing and, but refresh, reads only the archive: so an agent such
-# as ChatGPT runs it without asking the parent each time (#1152).
+# Every tool only reads and changes nothing, and every tool but refresh reads only the archive: so an
+# agent such as ChatGPT runs it without asking the parent each time (#1152).
 _READS_ONLY: dict[str, bool] = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
 
 TOOLS: list[dict[str, Any]] = [
