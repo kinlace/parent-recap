@@ -496,6 +496,18 @@ class Bindings:
             self._write(state)
             return True
 
+    def take_counted_mail(self) -> bool:
+        """Counts one sign-in code the hosted Agent Connector mails (#1153) in the day's
+        confirmation mails, or False when they are used up. Its limits per address are the
+        agents service's own, by the hour."""
+        with self.lock:
+            state = self._read()
+            if state["mails"] >= MAILS_PER_DAY:
+                return False
+            state["mails"] += 1
+            self._write(state)
+            return True
+
     def add(self, key: Key, recipients: list[dict[str, str]]) -> list[dict]:
         """Binds a new key to `recipients`, none confirmed yet."""
         entries = [{**r, "token": self.token(), "confirmed": None} for r in recipients]
@@ -989,10 +1001,55 @@ def _who(prefix: str, value: str) -> str:
 class Relay:
     def __init__(self, keys: Bifrost, cap: DailyCap, mailer: Mailer, stop_url: str,
                  bindings: Bindings, confirm_url: str, last_sent: LastSent | None = None,
-                 reports: Reports | None = None, problems: Problems | None = None) -> None:
+                 reports: Reports | None = None, problems: Problems | None = None,
+                 agents_key: str = "") -> None:
         self.keys, self.cap, self.mailer, self.stop_url = keys, cap, mailer, stop_url
         self.bindings, self.confirm_url, self.last_sent = bindings, confirm_url, last_sent
         self.reports, self.problems = reports, problems
+        self.agents_key = agents_key
+
+    def agents_mail(self, key_value: str | None, raw: bytes) -> tuple[int, dict]:
+        """POST /v1/agents/mail, on localhost only (Caddy doesn't route it): one plain-text
+        message the hosted Agent Connector's sign-in sends (#1153), under the key it shares with
+        the relay (AGENTS_MAIL_KEY), so no other local user can send through it.
+
+        {"to": address, "subject": str, "text": str, "counted": bool}
+
+        A `counted` one, a sign-in code, takes one of the day's confirmation mails
+        (MAILS_PER_DAY), or gets 429. Nothing of it is logged but the outcome."""
+        try:
+            if not self.agents_key:
+                raise Refused(404, "not found")
+            if not key_value or not secrets.compare_digest(key_value.encode(), self.agents_key.encode()):
+                raise Refused(401, "missing or wrong key")
+            body = self._body(raw)
+            if not isinstance(body, dict):
+                raise Refused(400, "the body must be a JSON object")
+            to, counted = body.get("to"), body.get("counted")
+            if not isinstance(to, str) or not ADDRESS.fullmatch(to):
+                raise Refused(400, "`to` must be one plain name@domain")
+            if not isinstance(counted, bool):
+                raise Refused(400, "`counted` must be true or false")
+            subject = _text(body, "subject", one_line=True)
+            text = _text(body, "text")
+            msg = EmailMessage()
+            msg["From"], msg["To"], msg["Subject"] = FROM, to, subject
+            msg["Date"] = formatdate(usegmt=True)
+            msg["Message-ID"] = make_msgid(domain=FROM_ADDR.split("@")[1])
+            msg.set_content(text)
+            if counted and not self.bindings.take_counted_mail():
+                raise Refused(429, "too many confirmation emails today; try again tomorrow")
+            try:
+                refused = self.mailer.send(msg, [to])
+            except Refused:
+                raise
+            except Exception as e:
+                raise Refused(500, f"the relay failed ({e.__class__.__name__})") from None
+        except Refused as e:
+            log.info("agents-mail outcome=%s %s", e.status, e.reason)
+            return e.status, {"error": e.reason}
+        log.info("agents-mail counted=%s outcome=%s", counted, "refused" if refused else "sent")
+        return 200, {"sent": not refused}
 
     def problem(self, key_value: str | None, report_id: str | None, caller: str,
                 raw: bytes) -> tuple[int, dict]:
@@ -1318,7 +1375,10 @@ def handler(relay: Relay) -> type[BaseHTTPRequestHandler]:
                           self._caller(), raw),
                       "/v1/problem": lambda raw: relay.problem(
                           self.headers.get("x-api-key"), self.headers.get("x-report-id"),
-                          self._caller(), raw)}
+                          self._caller(), raw),
+                      # Localhost only: Caddy doesn't route it (#1153).
+                      "/v1/agents/mail": lambda raw: relay.agents_mail(
+                          self.headers.get("x-agents-key"), raw)}
             if self.path not in routes:
                 return self._answer(404, {"error": "not found"})
             raw = self._read()
@@ -1384,7 +1444,10 @@ def main() -> None:
         bindings=Bindings(state / "bindings.json"),
         confirm_url=f"https://{env['GATEWAY_HOST']}/brief/confirm",
         last_sent=LastSent(state / LAST_SENT),
-        reports=reports, problems=problems)
+        reports=reports, problems=problems,
+        # The key the hosted Agent Connector's service mails its sign-in codes with (#1153), from
+        # the file gateway-setup.sh writes for both; without it /v1/agents/mail answers 404.
+        agents_key=env.get("AGENTS_MAIL_KEY", ""))
     _prune_hourly(reports, problems)
     port = int(env.get("BRIEF_RELAY_PORT", "8081"))
     server = ThreadingHTTPServer(("127.0.0.1", port), handler(relay))
