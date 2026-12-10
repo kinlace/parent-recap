@@ -739,9 +739,14 @@ def test_on_a_hosted_household_a_range_past_the_archives_30_days_says_which_date
 def test_on_a_hosted_household_a_brief_older_than_the_archive_keeps_says_which_dates_exist(harness, client):
     hosted(harness)
     write_briefs(harness)
+    # Older than the archive keeps, but not yet pruned: the evening run prunes it next.
+    harness.write_archive("2026-08-01", {"generated_at": "2026-08-01T21:00:00", "messages": [],
+                                         "summary": {"per_kid": []}, "calendar_created": [], "delivered": True})
 
-    said = client.call("brief", date="2026-08-01")["content"][0]["text"]
+    answer = client.call("brief", date="2026-08-01")
+    said = answer["content"][0]["text"]
 
-    assert "keeps Briefs for 30 days" in said
+    assert answer["isError"] is True
+    assert "keeps Briefs for 30 days" in said and "2026-08-01's" not in said
     assert all(day in said for day in ("2026-09-20", "2026-09-25", "2026-09-27"))
     assert "this computer" not in said
