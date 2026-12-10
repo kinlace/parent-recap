@@ -15,13 +15,14 @@ import json
 import smtplib
 import sys
 import urllib.error
-from datetime import datetime
+from datetime import datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from family_brief import agent_grants
 from family_brief.signup.status import REBOOT_PENDING, Status, line
 
 GATEWAY = Path(__file__).resolve().parents[3] / "ops" / "gateway"
@@ -180,7 +181,13 @@ class Server:
             maintainers_env=etc / "brief-relay" / "maintainers.env",
             reboot_required=tmp_path / "run" / "reboot-required",
             wilma_egress_env=etc / "parent-recap" / "wilma-egress.env",
+            agents_state=tmp_path / "agents" / "grants.json",
+            agent_grants=GATEWAY.parents[1] / "app" / "src" / "family_brief" / "agent_grants.py",
         )
+        # What a program `admin` ran on this terminal and waited for does, such as a maintainer
+        # changing a Household's Recipients; and its exit.
+        self.on_call: Any = None
+        self.call_exit = 0
         # The Finnish egress for Wilma (ADR 0046): whether its port answers, and each try.
         self.egress_up = True
         self.egress_tried: list[tuple[str, int]] = []
@@ -237,12 +244,18 @@ class Server:
         def egress_answers(host: str, port: int) -> bool:
             self.egress_tried.append((host, port))
             return self.egress_up
+
+        def call(argv: list[str], env: dict) -> int:
+            self.ran.append((argv, env))
+            if self.on_call:
+                self.on_call()
+            return self.call_exit
         try:
             return admin.main(list(args), paths=self.paths, is_root=lambda: self.root_user,
                               exec_as=exec_as, fetch=self.bifrost, today="2026-11-04",
                               run=self.run, smtp=self.smtp,
                               ask=self.ask if self.answers is not None else None,
-                              answers=egress_answers)
+                              answers=egress_answers, call=call)
         except SystemExit as e:
             if isinstance(e.code, str):
                 print(e.code, file=sys.stderr)
@@ -263,7 +276,8 @@ def test_help_lists_every_task_one_line_each(server, capsys):
     out = capsys.readouterr().out
     for task in ("invite", "households", "keys", "cost", "key new", "key off", "key on",
                  "key name", "find",
-                 "remove", "check", "household", "signed-up", "reports"):
+                 "remove", "check", "household", "signed-up", "reports",
+                 "agents [ph-XXXXXXXX]", "agents revoke"):
         assert sum(line.lstrip().startswith(task + " ") for line in out.splitlines()) == 1, task
 
 
@@ -1193,3 +1207,187 @@ def test_signed_up_takes_one_household_s_label_only(server, capsys, args):
     assert server.admin("signed-up", *args) == 2
 
     assert server.smtp.sent == [] and "usage" in capsys.readouterr().err
+
+
+# ── The hosted Agent Connector's grants (ADR 0058, #1154)
+
+CONNECTED = datetime.fromisoformat("2026-12-01T08:00:00+00:00")
+
+
+def connect(server: Server, label: str, address: str = "parent@example.com",
+            client: str = "ChatGPT") -> tuple[str, str]:
+    """A grant as the service makes it once `address` typed its code, and an access token of it."""
+    grants = agent_grants.Grants(server.paths.agents_state)
+    grant = grants.grant(label, "https://chatgpt.com/oauth/client.json", client,
+                         "https://gateway.example/mcp", address, CONNECTED)
+    return grant, grants.issue(grant, agent_grants.ACCESS, timedelta(hours=1), CONNECTED)
+
+
+def can_read(server: Server, token: str) -> bool:
+    """Whether the service would take the token: a None here is its 401."""
+    return agent_grants.Grants(server.paths.agents_state).bearer(
+        token, CONNECTED + timedelta(minutes=5)) is not None
+
+
+def test_agents_lists_each_household_s_connections_without_address_kid_or_token(server, capsys):
+    server.household("ph-0123abcd", ["parent@example.com"])
+    server.household("ph-89abcdef", ["other@example.com"])
+    first, token = connect(server, "ph-0123abcd")
+    can_read(server, token)  # used at 08:05
+    second, _ = connect(server, "ph-89abcdef", "other@example.com", "Claude")
+
+    assert server.admin("agents") == 0
+
+    out = capsys.readouterr().out
+    lines = [line for line in out.splitlines() if line.startswith("ph-")]
+    assert lines == [
+        f"ph-0123abcd  {first}  ChatGPT, connected 2026-12-01 08:00, last used "
+        "2026-12-01 08:05, confirmed by <address>",
+        f"ph-89abcdef  {second}  Claude, connected 2026-12-01 08:00, never used, "
+        "confirmed by <address>"]
+    assert "@" not in out and "Mia" not in out and token not in out
+    assert server.ran == []
+
+
+def test_agents_with_a_label_lists_that_household_s_only(server, capsys):
+    connect(server, "ph-0123abcd")
+    other, _ = connect(server, "ph-89abcdef", "other@example.com")
+
+    assert server.admin("agents", "ph-0123abcd") == 0
+
+    out = capsys.readouterr().out
+    assert "ph-0123abcd" in out and other not in out and "ph-89abcdef" not in out
+
+
+def test_agents_prints_no_address_a_client_put_in_its_own_name(server, capsys):
+    connect(server, "ph-0123abcd", client="Agent of parent@example.com\x1b[2J")
+
+    assert server.admin("agents") == 0
+
+    out = capsys.readouterr().out
+    assert "@" not in out and "\x1b" not in out and "Agent of <address>" in out
+
+
+@pytest.mark.parametrize("args", [(), ("ph-0123abcd",)])
+def test_agents_without_any_connection_says_so(server, capsys, args):
+    assert server.admin("agents", *args) == 0
+    assert "no agent connected" in capsys.readouterr().out
+
+
+def test_agents_revoke_one_disconnects_it_and_no_other(server, capsys):
+    gone, gone_token = connect(server, "ph-0123abcd")
+    kept, kept_token = connect(server, "ph-0123abcd", client="Claude")
+
+    assert server.admin("agents", "revoke", "ph-0123abcd", gone) == 0
+
+    assert f"{gone} revoked" in capsys.readouterr().out
+    assert not can_read(server, gone_token) and can_read(server, kept_token)
+    server.admin("agents", "ph-0123abcd")
+    out = capsys.readouterr().out
+    assert kept in out and gone not in out
+
+
+def test_agents_revoke_all_disconnects_every_one_of_the_household_only(server, capsys):
+    _, first = connect(server, "ph-0123abcd")
+    _, second = connect(server, "ph-0123abcd", client="Claude")
+    _, other = connect(server, "ph-89abcdef", "other@example.com")
+
+    assert server.admin("agents", "revoke", "ph-0123abcd", "--all") == 0
+
+    assert "2 agent connections revoked" in capsys.readouterr().out
+    assert not can_read(server, first) and not can_read(server, second)
+    assert can_read(server, other)
+
+
+def test_agents_revoke_refuses_another_household_s_grant(server, capsys):
+    grant, token = connect(server, "ph-89abcdef")
+
+    assert server.admin("agents", "revoke", "ph-0123abcd", grant) == 1
+
+    assert "no agent connection" in capsys.readouterr().err and can_read(server, token)
+
+
+@pytest.mark.parametrize("args", [("revoke",), ("revoke", "ph-0123abcd"),
+                                  ("revoke", "parent@example.com", "--all"),
+                                  ("revoke", "ph-0123abcd", "g-01234567", "x"),
+                                  ("ph-0123abcd", "ph-89abcdef"), ("PH-0123ABCD",)])
+def test_agents_takes_a_label_and_one_grant_or_all(server, capsys, args):
+    _, token = connect(server, "ph-0123abcd")
+
+    assert server.admin("agents", *args) == 2
+
+    assert "usage" in capsys.readouterr().err and can_read(server, token)
+
+
+def test_remove_revokes_the_household_s_agents_before_it_removes_it(server, capsys):
+    _, token = connect(server, "ph-0123abcd")
+    _, other = connect(server, "ph-89abcdef", "other@example.com")
+
+    assert server.admin("remove", "ph-0123abcd") == 0
+
+    assert "ph-0123abcd: 1 agent connection revoked" in capsys.readouterr().out
+    assert not can_read(server, token) and can_read(server, other)
+    [(argv, _env)] = server.ran
+    assert argv[-2:] == ["remove", "ph-0123abcd"]
+
+
+def test_remove_whose_agents_couldn_t_be_revoked_removes_nothing(server, capsys):
+    connect(server, "ph-0123abcd")
+    server.paths.agent_grants = server.root / "missing" / "agent_grants.py"
+    sys.modules.pop("agent_grants", None)
+    try:
+        assert server.admin("remove", "ph-0123abcd") == 1
+    finally:
+        sys.modules.pop("agent_grants", None)
+
+    assert "Nothing was removed" in capsys.readouterr().err and server.ran == []
+
+
+def test_removing_a_recipient_revokes_the_agents_that_address_confirmed(server, capsys):
+    server.household("ph-0123abcd", ["parent@example.com", "Second@Example.com"])
+    _, removed = connect(server, "ph-0123abcd", "parent@example.com")
+    _, kept = connect(server, "ph-0123abcd", "second@example.com")
+    _, other = connect(server, "ph-89abcdef", "parent@example.com")
+    config = server.homes / "ph-0123abcd" / ".family" / "config.yaml"
+
+    def maintainer_removes_parent() -> None:
+        changed = json.loads(config.read_text())
+        changed["email"]["to"] = ["Second@Example.com"]
+        config.write_text(json.dumps(changed))
+    server.on_call = maintainer_removes_parent
+
+    assert server.admin("household", "ph-0123abcd", "recipients") == 0
+
+    assert "1 agent connection by a Recipient no longer there revoked" in capsys.readouterr().out
+    assert not can_read(server, removed)
+    assert can_read(server, kept) and can_read(server, other)
+
+
+def test_recipients_unchanged_revoke_no_agent(server, capsys):
+    server.household("ph-0123abcd", ["parent@example.com"])
+    _, token = connect(server, "ph-0123abcd")
+    server.call_exit = 1  # the maintainer didn't answer yes
+
+    assert server.admin("household", "ph-0123abcd", "recipients") == 1
+
+    assert can_read(server, token) and "revoked" not in capsys.readouterr().out
+
+
+def test_recipients_with_a_config_it_can_t_read_say_the_agents_weren_t_checked(server, capsys):
+    server.household("ph-0123abcd", ["parent@example.com"])
+    _, token = connect(server, "ph-0123abcd")
+    config = server.homes / "ph-0123abcd" / ".family" / "config.yaml"
+    server.on_call = lambda: config.write_text("email: [unclosed")
+
+    assert server.admin("household", "ph-0123abcd", "recipients") == 1
+
+    assert "agents weren't checked" in capsys.readouterr().err and can_read(server, token)
+
+
+def test_household_show_and_myclub_leave_the_agents_as_they_are(server):
+    server.household("ph-0123abcd", ["parent@example.com"])
+    _, token = connect(server, "ph-0123abcd", "gone@example.com")
+
+    assert server.admin("household", "ph-0123abcd", "myclub") == 0
+
+    assert can_read(server, token)
