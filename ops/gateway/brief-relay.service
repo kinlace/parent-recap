@@ -10,6 +10,8 @@ DynamicUser=true
 # without it the relay starts only to exit and say so.
 EnvironmentFile=/etc/bifrost/bifrost.env
 EnvironmentFile=-/etc/brief-relay/brief-relay.env
+# The key the hosted Agent Connector's sign-in mails its codes with (/v1/agents/mail, #1153).
+EnvironmentFile=-/etc/parent-recap-agents/mail.env
 UnsetEnvironment=ANTHROPIC_API_KEY
 # GATEWAY_HOST comes from the drop-in gateway-setup.sh writes.
 ExecStart=/usr/bin/python3 /usr/local/lib/brief-relay/brief_relay.py

@@ -19,9 +19,11 @@
 		reverse_proxy 127.0.0.1:8082
 	}
 	# The hosted Agent Connector (ADR 0058): the remote MCP server a Hosted Household's own agent
-	# reads at /mcp, and its sign-in's OAuth metadata under /.well-known/oauth-* (#1151). The
-	# service answers 405 to GET /mcp, and 404 to a path it doesn't serve.
-	@agents path /mcp /.well-known/oauth-*
+	# reads at /mcp, and its sign-in: the OAuth metadata under /.well-known/oauth-*, and the
+	# authorize pages, token, registration and disconnect link under /oauth/ (#1153). The service
+	# answers 405 to GET /mcp, and 404 to a path it doesn't serve. The relay's /v1/agents/mail,
+	# which the sign-in mails through, is localhost only.
+	@agents path /mcp /.well-known/oauth-* /oauth/*
 	handle @agents {
 		reverse_proxy 127.0.0.1:8083
 	}

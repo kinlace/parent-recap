@@ -8,10 +8,15 @@ User=parent-recap-agents
 Group=parent-recap-agents
 # The shared program every Hosted Household runs (ADR 0035). Its grants file, which maps a token to
 # a Household, is /var/lib/parent-recap-agents/grants.json, where `sudo admin agents` reads it.
+# Its sign-in (#1153) mails codes through the Brief relay on localhost with the key it shares with
+# the relay, which gateway-setup.sh made; GATEWAY_HOST, its issuer's host, comes from the drop-in
+# gateway-setup.sh writes. Without either it exits 78.
+EnvironmentFile=/etc/parent-recap-agents/mail.env
 ExecStart=/usr/local/lib/parent-recap/bin/parent-recap agents serve
 WorkingDirectory=/var/lib/parent-recap-agents
 UMask=0077
 Restart=on-failure
+RestartPreventExitStatus=78
 RestartSec=5
 # It runs `agent-connector` as a Household through sudo (signup.sudoers), which needs new
 # privileges: so no NoNewPrivileges, nor what implies it for a service with a User=
