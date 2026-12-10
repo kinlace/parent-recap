@@ -85,7 +85,7 @@ the import path, so a test may import a helper from a test in another layer.
 
 | File                            | What it covers                                                                                               |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `test_admin.py`                 | The gateway's `admin` command: each task, root only, key off/on, a Household found, nightly + sign-up mails, agent connections listed and revoked; `test_agent_grants.py`: their grants file, a token reads only unexpired and unrevoked, no token's value stored (ADR 0058) |
+| `test_admin.py`                 | The gateway's `admin` command: each task, root only, key off/on, a Household found, nightly + sign-up mails, agent connections listed and revoked; `test_agent_grants.py`: their grants file, a token reads only unexpired and unrevoked, no token's value stored, codes and refresh tokens used once with reuse revoking, 30 days a grant (ADR 0058) |
 | `test_admin_autodeploy.py`      | `admin autodeploy`: a new `stable` deployed and mailed, switched back, waiting, paused, refused for days     |
 | `test_admin_reports.py`         | `admin reports`: each Household's last Run Report, the silent ones first, one Household's runs, no key or address |
 | `test_admin_problems.py`        | `admin problems`: the Problem Reports without their words, one shown whole with nothing a terminal acts on (#925) |
@@ -94,6 +94,7 @@ the import path, so a test may import a helper from a test in another layer.
 | `test_brief_relay.py`           | The gateway's Brief relay: the key, the cap, the request, the message, keys on request                       |
 | `test_report_relay.py`          | The gateway taking a Run Report: by key or id, the per-caller limit, only the program's fields, 30 days      |
 | `test_problem_relay.py`         | The gateway taking a Problem Report: by key or id, the size and count limits, its shape, never logged, 30 days (#925) |
+| `test_agents_mail_relay.py`     | The relay's `/v1/agents/mail` for the hosted Agent Connector's sign-in: only under the shared key, codes counted in the confirmation mails' daily total, not routed by Caddy (#1153) |
 | `test_collector_labels.py`      | The labels Sources add to Messages are English; the timetable only on the evening before its day             |
 | `test_command_path.py`          | `parent-recap` put in its own folder on the PATH, once, and recorded                                         |
 | `test_versions.py`              | The install's switch to a new version, the previous one kept, `switch-back` (ADR 0047); on Windows with the Linked Device stopped and under the run lock (#991) |
@@ -229,6 +230,7 @@ slowest tests, so add one for a main path, not for each result.
 | `test_agent_connector.py` | `parent-recap agent-connector` through a test MCP client over stdio: `recent_messages` through the AI filter for agents, the manage switch, the filter off, a missing day (#1141); `list_sources` before and after the first evening run, a Source not read with why, no secret, the per-day call count (#1140); `brief` latest and by date, a date without one, the manage switch, the filter off (#1142); `refresh` reads only Gmail, WhatsApp, MyClub and Eepos, never Wilma or eVaka, leaves the state and the Linked Device's store as they were, a Source it can't read said with why, no secret (#1144); every tool's annotations, and a Hosted Household's: no `refresh`, nothing refreshable, ranges and Brief dates past the archive's 30 days say which dates exist (#1152) |
 | `test_agent_connector_upcoming.py` | `upcoming` through the same client: the events, exams, Changed School Hours and Action Items due in the next days per Kid from the archive, as the Week Ahead gathers them, each with its date, Source and ref, one Kid, more days, a Brief never delivered left out (#1143) |
 | `test_agent_service.py` | The hosted Agent Connector's service over HTTP with the household host's fake: exactly `agent-connector` run as the token's Household, its tools and answers and never another's, 401 without a good token, 405 for `GET /mcp`, one JSON-RPC message a request, 429 per Household and server-wide, a call past 30 seconds (#1152) |
+| `test_agent_oauth.py` | The hosted Agent Connector's sign-in as ChatGPT and the parent's browser do it: discovery, its client metadata document, PKCE, the mailed code, consent, token and refresh, then tools that read only that Household; 401s, `iss` in every redirect, the same page for any address, code expiry, tries and mail caps, the connection mail's disconnect link, 429 per connection and per IP, self-registered clients (#1153) |
 
 ## Adapter tests
 

@@ -73,6 +73,17 @@ systemctl daemon-reload
 systemctl enable bifrost
 systemctl restart bifrost
 
+# ── The key the hosted Agent Connector's sign-in mails through the relay with
+# (README "The hosted Agent Connector", #1153): made once, root's alone; both
+# units read it through EnvironmentFile, so neither service's user can read
+# the file, and no other local user can send through the relay's
+# /v1/agents/mail.
+install -d -m 0700 /etc/parent-recap-agents
+agents_mail=/etc/parent-recap-agents/mail.env
+if ! grep -qs '^AGENTS_MAIL_KEY=.' "$agents_mail"; then
+  (umask 077 && printf 'AGENTS_MAIL_KEY=%s\n' "$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')" >"$agents_mail")
+fi
+
 # ── Brief relay (POST /v1/brief, README "Sending the Brief")
 # Starts without the SMTP credentials only to exit and say so: set them with
 # set-smtp-credentials.sh, which restarts it.
@@ -240,6 +251,9 @@ if [ -n "${PARENT_RECAP_RELEASE:-}" ]; then
     useradd --system --no-create-home --home-dir /var/lib/parent-recap-agents --shell /usr/sbin/nologin parent-recap-agents
   install -d -o parent-recap-agents -g parent-recap-agents -m 0700 /var/lib/parent-recap-agents
   install -m 0644 "$here/parent-recap-agents.service" /etc/systemd/system/parent-recap-agents.service
+  # Its sign-in's issuer, https://$GATEWAY_HOST (#1153).
+  mkdir -p /etc/systemd/system/parent-recap-agents.service.d
+  printf '[Service]\nEnvironment=GATEWAY_HOST=%s\n' "$GATEWAY_HOST" >/etc/systemd/system/parent-recap-agents.service.d/gateway.conf
   systemctl daemon-reload
   systemctl enable parent-recap-agents
   systemctl restart parent-recap-agents

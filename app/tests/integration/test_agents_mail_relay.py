@@ -82,4 +82,6 @@ def test_codes_share_the_confirmation_mails_daily_total(tmp_path, day):
 
 
 def test_the_route_is_served_on_localhost_but_not_by_caddy():
-    assert "/v1/agents" not in (Path(br.__file__).parent / "Caddyfile").read_text()
+    routes = [line.strip() for line in (Path(br.__file__).parent / "Caddyfile").read_text().splitlines()
+              if line.strip().startswith(("@", "handle "))]
+    assert routes and not any("/v1/agents" in r or "/v1/*" in r for r in routes)
