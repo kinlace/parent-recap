@@ -85,11 +85,11 @@ the import path, so a test may import a helper from a test in another layer.
 
 | File                            | What it covers                                                                                               |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `test_admin.py`                 | The gateway's `admin` command: each task, root only, key off/on, a Household found, nightly + sign-up mails, agent connections listed and revoked; `test_agent_grants.py`: their grants file, a token reads only unexpired and unrevoked, no token's value stored, codes and refresh tokens used once with reuse revoking, 30 days a grant (ADR 0058) |
+| `test_admin.py`                 | The gateway's `admin` command: each task, root only, key off/on, a Household found, nightly + sign-up mails, agent connections listed and revoked, the Demo Household made and its password set (#1155); `test_agent_grants.py`: their grants file, a token reads only unexpired and unrevoked, no token's value stored, codes and refresh tokens used once with reuse revoking, 30 days a grant (ADR 0058) |
 | `test_admin_autodeploy.py`      | `admin autodeploy`: a new `stable` deployed and mailed, switched back, waiting, paused, refused for days     |
 | `test_admin_reports.py`         | `admin reports`: each Household's last Run Report, the silent ones first, one Household's runs, no key or address |
 | `test_admin_problems.py`        | `admin problems`: the Problem Reports without their words, one shown whole with nothing a terminal acts on (#925) |
-| `test_admin_deploy.py`          | `admin deploy`: what is refused, the evening window, each deploy kept, recorded, checked                     |
+| `test_admin_deploy.py`          | `admin deploy`: what is refused, the evening window, each deploy kept, recorded, checked; the Demo Household left out (#1155) |
 | `test_admin_rollback.py`        | Each deploy's snapshot and its pruning, `admin deploys`, which deploy `rollback` picks, `--restore`          |
 | `test_brief_relay.py`           | The gateway's Brief relay: the key, the cap, the request, the message, keys on request; `test_agents_mail_relay.py`: its `/v1/agents/mail` for the Agent Connector's sign-in, only under the shared key, codes in the confirmation mails' daily total, not routed by Caddy (#1153) |
 | `test_report_relay.py`          | The gateway taking a Run Report: by key or id, the per-caller limit, only the program's fields, 30 days      |
@@ -190,7 +190,7 @@ The nights and helpers more than one `test_nightly_*.py` uses are in `e2e/nights
 | `test_new_source_doctor_uninstall.py`      | A Source added only to the registry in `doctor` and `uninstall`        |
 | `test_setup_page_browser.py`               | Main paths and each step's own, in a real browser (ADR 0024)           |
 | `test_signup.py`                           | Hosted sign-up: page, name, Wilma and a bare town's own one (#1064), the town's Wilma sites (#1072), reviewed and best-effort languages (#1094), MyClub, Brief, mail, 404s, removal |
-| `test_hosted_status.py`                    | `signup status`: each Household's last run and doctor, nothing private |
+| `test_hosted_status.py`                    | `signup status`: each Household's last run and doctor, nothing private; the Demo Household made once, marked, named but not checked or counted (#1155) |
 | `test_hosted_household.py`                 | `signup show`, `recipients`, `myclub`: one Household seen and changed  |
 
 The page's server, its calls and the steps several files walk through are in `e2e/setup_page.py`.
@@ -229,7 +229,8 @@ slowest tests, so add one for a main path, not for each result.
 | `test_agent_connector.py` | `parent-recap agent-connector` through a test MCP client over stdio: `recent_messages` through the AI filter for agents, the manage switch, the filter off, a missing day (#1141); `list_sources` before and after the first evening run, a Source not read with why, no secret, the per-day call count (#1140); `brief` latest and by date, a date without one, the manage switch, the filter off (#1142); `refresh` reads only Gmail, WhatsApp, MyClub and Eepos, never Wilma or eVaka, leaves the state and the Linked Device's store as they were, a Source it can't read said with why, no secret (#1144); every tool's annotations, and a Hosted Household's: no `refresh`, nothing refreshable, ranges and Brief dates past the archive's 30 days say which dates exist (#1152) |
 | `test_agent_connector_upcoming.py` | `upcoming` through the same client: the events, exams, Changed School Hours and Action Items due in the next days per Kid from the archive, as the Week Ahead gathers them, each with its date, Source and ref, one Kid, more days, a Brief never delivered left out (#1143) |
 | `test_agent_service.py` | The hosted Agent Connector's service over HTTP with the household host's fake: exactly `agent-connector` run as the token's Household, its tools and answers and never another's, 401 without a good token, 405 for `GET /mcp`, one JSON-RPC message a request, 429 per Household and server-wide, a call past 30 seconds (#1152) |
-| `test_agent_oauth.py` | The hosted Agent Connector's sign-in as ChatGPT and the parent's browser do it: discovery, its client metadata document, PKCE, the mailed code, consent, token and refresh, then tools that read only that Household; 401s, `iss` in every redirect, the same page for any address, code expiry, tries and mail caps, the connection mail's disconnect link, 429 per connection and per IP, self-registered clients (#1153) |
+| `test_agent_oauth.py` | The hosted Agent Connector's sign-in as ChatGPT and the parent's browser do it: discovery, its client metadata document, PKCE, the mailed code, consent, token and refresh, then tools that read only that Household; 401s, `iss` in every redirect, the same page for any address, code expiry, tries and mail caps, the connection mail's disconnect link, 429 per connection and per IP, self-registered clients (#1153); the Demo Household's password, only for its address and refused for every other Household (#1155) |
+| `test_demo_household.py` | The Demo Household's evening job writes its fixture archive dated from today, reading no Source and sending nothing, and for any today the four tools answer from it: recent messages, upcoming exams and events, a Brief (#1155) |
 
 ## Adapter tests
 
