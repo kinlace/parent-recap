@@ -414,17 +414,23 @@ class SignIn:
         return hmac.new(self._salt, caller.encode(), hashlib.sha256).hexdigest()
 
     def _is_resource(self, given: str | None) -> bool:
-        """Whether `given` names /mcp. The MCP authorization spec (2026-07-28, "Canonical Server
-        URI") says to accept an uppercase scheme and host, so those are compared without case;
-        the path exactly."""
+        """Whether `given` names /mcp, the one resource this server protects. The MCP authorization
+        spec (2026-07-28, "Canonical Server URI") says to accept an uppercase scheme and host, so
+        those are compared without case. A missing resource, the bare origin and a trailing slash
+        are taken as /mcp too (RFC 8707 lets the server pick its default): the OpenAI Platform's
+        tool scan was refused with one of them (#1156), and every token is for /mcp whatever was
+        asked. Another host or path is refused, and logged so the next mismatch can be read."""
         if not given:
-            return False
+            return True
         try:
             parts, ours = urlsplit(given), urlsplit(self.resource)
         except ValueError:
-            return False
-        return (parts.scheme.lower(), parts.netloc.lower(), parts.path, parts.query, parts.fragment) == \
-            (ours.scheme, ours.netloc, ours.path, "", "")
+            parts = None
+        if parts is not None and (parts.scheme.lower(), parts.netloc.lower(), parts.query, parts.fragment) == \
+                (ours.scheme, ours.netloc, "", "") and parts.path.rstrip("/") in ("", ours.path):
+            return True
+        log.info("An agent asked for a resource other than %s: %r", self.resource, given[:200])
+        return False
 
     # ── Metadata
 
