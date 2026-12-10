@@ -676,3 +676,72 @@ def test_no_secret_reaches_the_agent_or_the_log_from_a_refresh(harness, client):
     why = {s["source"]: s["why"] for s in result["not_refreshed"]}
     assert "couldn't be read just now" in why["MyClub"] and "couldn't be read just now" in why["Eepos"]
     assert "103" not in client.stderr  # nor which message was held back
+
+
+# ── Every tool's annotations, and a Hosted Household's Agent Connector (#1152, ADR 0058)
+
+
+def test_every_tool_says_it_only_reads_and_changes_nothing(harness, client):
+    answers = client.session({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+
+    for tool in answers[2]["result"]["tools"]:
+        assert tool["annotations"]["readOnlyHint"] is True, tool["name"]
+        assert tool["annotations"]["destructiveHint"] is False, tool["name"]
+        # Only refresh reaches beyond the archive, to the Sources themselves.
+        assert tool["annotations"]["openWorldHint"] is (tool["name"] == "refresh"), tool["name"]
+
+
+def hosted(harness: Harness) -> None:
+    harness.config["hosted"] = True
+
+
+def test_a_hosted_household_has_no_refresh(harness, client):
+    hosted(harness)
+
+    answers = client.session({"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+                             {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                              "params": {"name": "refresh", "arguments": {}}})
+
+    tools = {t["name"]: t for t in answers[2]["result"]["tools"]}
+    assert list(tools) == ["list_sources", "recent_messages", "brief", "upcoming"]
+    for tool in tools.values():
+        assert tool["annotations"] == {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
+    assert tools["recent_messages"]["inputSchema"]["properties"]["days"]["maximum"] == 30
+    assert "refresh" not in json.dumps(tools)
+    assert answers[3]["result"]["isError"] is True
+    assert "No tool is called 'refresh'" in answers[3]["result"]["content"][0]["text"]
+
+
+def test_on_a_hosted_household_list_sources_says_nothing_can_be_read_again(harness, client):
+    hosted(harness)
+    harness.set_up_sources()
+
+    result = client.sources()
+
+    assert result["sources"] and all(s["refreshable"] is False for s in result["sources"])
+    assert any("Nothing can be read again now" in note for note in result["notes"])
+    assert "refresh" not in json.dumps(result["notes"])
+
+
+def test_on_a_hosted_household_a_range_past_the_archives_30_days_says_which_dates_exist(harness, client):
+    hosted(harness)
+    archive(harness)
+
+    within = client.recent(days=30)
+    past = client.call("recent_messages", days=31)
+
+    assert within["days"] == 30
+    assert past["isError"] is True
+    said = past["content"][0]["text"]
+    assert "30 days" in said and "2026-09-20" in said and "2026-09-27" in said
+
+
+def test_on_a_hosted_household_a_brief_older_than_the_archive_keeps_says_which_dates_exist(harness, client):
+    hosted(harness)
+    write_briefs(harness)
+
+    said = client.call("brief", date="2026-08-01")["content"][0]["text"]
+
+    assert "keeps Briefs for 30 days" in said
+    assert all(day in said for day in ("2026-09-20", "2026-09-25", "2026-09-27"))
+    assert "this computer" not in said
