@@ -26,7 +26,7 @@ import pytest
 import yaml
 
 from conftest import NOW, msg
-from family_brief.agent_oauth import ClientDocuments, Mailer, SignIn
+from family_brief.agent_oauth import TOKEN_PER_IP, ClientDocuments, Mailer, SignIn
 from family_brief.agent_service import AgentServer, Directory, Service, from_grants
 from family_brief.agent_grants import Grants
 from family_brief.signup.host import PROGRAM
@@ -429,6 +429,20 @@ def test_an_unregistered_redirect_uri_or_unknown_client_is_refused_without_a_red
     assert Agent(g, client_id="https://liar.example/client.json").start().status == 400
 
 
+@pytest.mark.parametrize("address", ["10.0.0.5", "127.0.0.1", "169.254.169.254", "::1"])
+def test_a_client_document_on_a_private_address_is_never_fetched(monkeypatch, address):
+    import socket
+
+    from family_brief import agent_oauth
+    family = socket.AF_INET6 if ":" in address else socket.AF_INET
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: [(family, socket.SOCK_STREAM, 6, "", (address, 443))])
+    monkeypatch.setattr(socket, "create_connection", lambda *a, **k: pytest.fail("connected"))
+
+    with pytest.raises(ValueError, match="public address"):
+        agent_oauth._fetch_https("https://chatgpt.com/oauth/client.json")
+    assert ClientDocuments(agent_oauth._fetch_https).get("https://chatgpt.com/oauth/client.json") is None
+
+
 def test_the_code_exchange_needs_the_verifier_the_redirect_uri_and_the_client_and_a_code_works_once(gateway):
     g, agent = gateway, Agent(gateway)
     flow, _ = agent.address(PARENT)
@@ -575,9 +589,10 @@ def test_a_connection_gets_429_past_60_calls_an_hour_and_500_a_day(harness, tmp_
 def test_the_token_endpoint_is_limited_per_ip_and_no_ip_is_stored(gateway):
     g = gateway
     Agent(g).connect()  # one exchange from this address
+    # High, as an agent's company refreshes every user's connection from a few addresses.
     answers = [g.post_form("/oauth/token", {"grant_type": "refresh_token", "refresh_token": "x"}).status
-               for _ in range(60)]
-    assert answers == [400] * 59 + [429]
+               for _ in range(TOKEN_PER_IP)]
+    assert answers == [400] * (TOKEN_PER_IP - 1) + [429]
     assert g.post_form("/oauth/token", {"grant_type": "refresh_token", "refresh_token": "x"},
                        caller="198.51.100.1").status == 400
     assert "203.0.113.7" not in g.grants.path.read_text()
