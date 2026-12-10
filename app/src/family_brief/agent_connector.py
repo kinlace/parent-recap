@@ -19,6 +19,11 @@ Tools:
   Kid, gathered from the archive as Sunday's Week Ahead gathers them (ADR 0053).
 
 Each call of a tool is counted per day (agent_connector_calls.py), by the tool's name only.
+
+A Hosted Household's agent reaches it through the hosted Agent Connector service (agent_service.py,
+ADR 0058), which runs this command as the Household's user for each request. There it has no
+`refresh`, `list_sources` says nothing can be read again, and a range reaches back no further than
+the archive keeps (ADR 0057), saying which dates it has.
 """
 from __future__ import annotations
 
@@ -157,7 +162,8 @@ def list_sources(cfg: Config, now: datetime) -> dict[str, Any]:
         item: dict[str, Any] = {
             "source": source.name, "name": source.label(),
             "last_read": _iso(state.caught_up_at(source.name) if as_of else None, tz),
-            "refreshable": source.refreshable,
+            # The hosted Agent Connector has no refresh (ADR 0058).
+            "refreshable": source.refreshable and not cfg.hosted,
         }
         if source.name in unread:
             item["not_read_because"] = unread[source.name].reason
@@ -171,7 +177,11 @@ def list_sources(cfg: Config, now: datetime) -> dict[str, Any]:
             "There is no data yet: Parent Recap's first evening run hasn't happened. The first Brief "
             f"runs at {first:%H:%M} on {first:%A %Y-%m-%d} ({cfg.timezone}); after it, these Sources "
             "can be asked about."]
-    else:
+    if cfg.hosted:
+        result["notes"] = [*result.get("notes", []),
+                           "Nothing can be read again now: every Source is only as new as its last_read time, "
+                           "from the last evening run."]
+    elif as_of is not None:
         result["notes"] = [
             "A Source with refreshable true can be read again with refresh when the parent asks for fresh news; "
             "the others (such as Wilma and eVaka) are only as new as their last_read time, from the "
@@ -239,8 +249,25 @@ def _source_named(wanted: str) -> str:
                     + ", ".join(s.label() for s in sources.ALL) + ".")
 
 
-def _check_days(days: Any) -> None:
-    if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days <= MAX_DAYS:
+def _max_days(cfg: Config) -> int:
+    """The most days a range reaches back: on a Hosted Household, no further than its archive
+    keeps (ADR 0057)."""
+    return min(MAX_DAYS, cfg.archive.keep_days) if cfg.hosted else MAX_DAYS
+
+
+def _check_days(days: Any, cfg: Config | None = None) -> None:
+    """Refuses a number of days that isn't one, or one past the most. With `cfg`, a range that
+    reaches back past what a Hosted Household's archive keeps says which dates it has."""
+    if not isinstance(days, int) or isinstance(days, bool) or not 1 <= days:
+        raise ToolError(f"days must be a whole number from 1 to {MAX_DAYS if cfg is None else _max_days(cfg)}.")
+    if cfg is not None and cfg.hosted and days > _max_days(cfg):
+        kept = _archived_days(cfg)
+        raise ToolError(
+            f"This family's archive keeps the last {cfg.archive.keep_days} days only, so days can be at most "
+            f"{_max_days(cfg)}. "
+            + (f"It has evenings from {kept[0].isoformat()} to {kept[-1].isoformat()}." if kept
+               else "It has no evening yet."))
+    if days > MAX_DAYS:
         raise ToolError(f"days must be a whole number from 1 to {MAX_DAYS}.")
 
 
@@ -248,7 +275,7 @@ def recent_messages(cfg: Config, now: datetime, days: int = DEFAULT_DAYS, source
                     kid: str | None = None) -> dict[str, Any]:
     """The archived messages of the last `days` days, newest first, through the AI filter for
     agents, with the Held-back Messages only counted per Source and the days the archive misses."""
-    _check_days(days)
+    _check_days(days, cfg)
     want_source = _source_named(source) if source else None
     want_kid = _kid_named(cfg, kid) if kid else None
     tz = ZoneInfo(cfg.timezone)
@@ -333,8 +360,8 @@ def brief(cfg: Config, now: datetime, day: str | None = None) -> dict[str, Any]:
     if day is None:
         if not days:
             return {"date": None, "as_of": None, "text": None, "held_back": [],
-                    "notes": ["The archive has no Brief yet: the evening run hasn't run on this computer yet. "
-                              "Once it has, its Brief is here."]}
+                    "notes": ["The archive has no Brief yet: the evening run hasn't run"
+                              + ("" if cfg.hosted else " on this computer") + " yet. Once it has, its Brief is here."]}
         wanted = days[-1]
     else:
         try:
@@ -345,7 +372,7 @@ def brief(cfg: Config, now: datetime, day: str | None = None) -> dict[str, Any]:
             raise ToolError("date must be a day as YYYY-MM-DD"
                             + (f", such as {days[-1].isoformat()}, the latest Brief's." if days else "."))
         if wanted not in days:
-            raise ToolError(_no_brief_on(wanted, days, now.astimezone(ZoneInfo(cfg.timezone)).date()))
+            raise ToolError(_no_brief_on(cfg, wanted, days, now.astimezone(ZoneInfo(cfg.timezone)).date()))
     data = _archived(cfg, wanted)
     if data is None:
         raise ToolError(f"The Brief of {wanted.isoformat()} can't be read from the archive.")
@@ -373,15 +400,19 @@ def brief(cfg: Config, now: datetime, day: str | None = None) -> dict[str, Any]:
             "held_back": held, "notes": notes}
 
 
-def _no_brief_on(wanted: date, days: list[date], today: date) -> str:
-    """Why the archive has no Brief of `wanted`, and the dates it has Briefs for."""
+def _no_brief_on(cfg: Config, wanted: date, days: list[date], today: date) -> str:
+    """Why the archive has no Brief of `wanted`, and the dates it has Briefs for. A Hosted
+    Household's archive keeps only its last days (ADR 0057)."""
+    here = "" if cfg.hosted else " on this computer"
     if not days:
         return (f"There is no Brief for {wanted.isoformat()}: the archive has no Brief yet, as the evening run "
-                "hasn't run on this computer yet.")
+                f"hasn't run{here} yet.")
     if wanted >= today:
         why = "that evening's run hasn't happened yet"
+    elif cfg.hosted and wanted < today - timedelta(days=cfg.archive.keep_days):
+        why = f"this family's archive keeps Briefs for {cfg.archive.keep_days} days only"
     elif wanted < days[0]:
-        why = f"Parent Recap's first Brief on this computer is {days[0].isoformat()}'s"
+        why = f"Parent Recap's first Brief{here} is {days[0].isoformat()}'s"
     else:
         why = "the evening run archived nothing that day (a quiet evening, or the computer was off or the run failed)"
     newest = [d.isoformat() for d in reversed(days[-_MAX_DATES_LISTED:])]
@@ -690,6 +721,9 @@ def _week_item(agent: AgentFilter, item: week_ahead.WeekItem) -> dict[str, Any]:
 # ── The tools as the agent sees them
 
 _SOURCE_LABELS = ", ".join(s.label() for s in sources.ALL)
+# Every tool only reads, changes nothing and, but refresh, reads only the archive: so an agent such
+# as ChatGPT runs it without asking the parent each time (#1152).
+_READS_ONLY: dict[str, bool] = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
 
 TOOLS: list[dict[str, Any]] = [
     {
@@ -702,7 +736,7 @@ TOOLS: list[dict[str, Any]] = [
             "before answering questions about the kids' school, daycare or clubs. as_of says when the data "
             "was collected."),
         "inputSchema": {"type": "object", "properties": {}},
-        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+        "annotations": _READS_ONLY,
     },
     {
         "name": "recent_messages",
@@ -726,7 +760,7 @@ TOOLS: list[dict[str, Any]] = [
             },
             "additionalProperties": False,
         },
-        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+        "annotations": _READS_ONLY,
     },
     {
         "name": "brief",
@@ -746,7 +780,7 @@ TOOLS: list[dict[str, Any]] = [
             },
             "additionalProperties": False,
         },
-        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+        "annotations": _READS_ONLY,
     },
     {
         "name": "refresh",
@@ -767,7 +801,8 @@ TOOLS: list[dict[str, Any]] = [
             },
             "additionalProperties": False,
         },
-        "annotations": {"readOnlyHint": True, "openWorldHint": True},
+        # It reads the Sources themselves, beyond the archive: the open world.
+        "annotations": {**_READS_ONLY, "openWorldHint": True},
     },
     {
         "name": "upcoming",
@@ -791,13 +826,30 @@ TOOLS: list[dict[str, Any]] = [
             },
             "additionalProperties": False,
         },
-        "annotations": {"readOnlyHint": True, "openWorldHint": False},
+        "annotations": _READS_ONLY,
     },
 ]
 
 
+def tools(cfg: Config) -> list[dict[str, Any]]:
+    """The tools this Household's agent gets. A Hosted Household's has no refresh (ADR 0058), and
+    its recent_messages reaches back only as far as its archive keeps (ADR 0057)."""
+    if not cfg.hosted:
+        return TOOLS
+    out = []
+    for tool in TOOLS:
+        if tool["name"] == "refresh":
+            continue
+        if tool["name"] == "recent_messages":
+            schema = tool["inputSchema"]
+            days = {**schema["properties"]["days"], "maximum": _max_days(cfg)}
+            tool = {**tool, "inputSchema": {**schema, "properties": {**schema["properties"], "days": days}}}
+        out.append(tool)
+    return out
+
+
 def _call(cfg: Config, now: Callable[[], datetime], name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    if name not in {t["name"] for t in TOOLS}:
+    if name not in {t["name"] for t in tools(cfg)}:
         raise ToolError(f"No tool is called {name!r}.")
     agent_connector_calls.count(cfg, name, now())  # the tool's name only, never its arguments
     if name == "list_sources":
@@ -836,7 +888,7 @@ def handle(cfg: Config, request: Any, now: Callable[[], datetime]) -> dict[str, 
     if method == "ping":
         return _result(rid, {})
     if method == "tools/list":
-        return _result(rid, {"tools": TOOLS})
+        return _result(rid, {"tools": tools(cfg)})
     if method == "tools/call":
         if not isinstance(params, dict) or not isinstance(params.get("name"), str):
             return _error(rid, -32602, "tools/call needs a tool name")
