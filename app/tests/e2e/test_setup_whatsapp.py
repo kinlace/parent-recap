@@ -183,10 +183,12 @@ def test_a_code_not_scanned_in_time_offers_a_new_one_and_the_old_job_runs_again(
     assert statuses(page.url)["whatsapp"] == "to-do"
     assert not linked_device.auth_folder().exists()
     assert harness.jobs.always_running  # the old pairing goes on
-    phone.plays([{"qr": "2@fresh"}, *SCANNED])
+    # The phone scans only once the test has seen the fresh code, so asking can't miss it.
+    phone.plays([{"qr": "2@fresh"}, {"wait": "scan"}, *SCANNED])
     page.context.timeouts.whatsapp_pair = 20
     pair(page.url)
     until_said(page.url, "qr", qr="2@fresh")
+    phone.go("scan")
     until_said(page.url, "paired")
 
 
