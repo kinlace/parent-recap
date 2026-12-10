@@ -407,6 +407,18 @@ def test_iss_is_in_every_authorization_response_and_pkce_other_than_s256_is_refu
     assert "code" in allowed
 
 
+def test_a_resource_with_an_uppercase_scheme_and_host_is_mcp_too(gateway):
+    # The MCP authorization spec (2026-07-28), "Canonical Server URI": implementations SHOULD
+    # accept uppercase scheme and host components.
+    g, agent = gateway, Agent(gateway)
+
+    page = agent.start(resource="HTTPS://Gateway.Example/mcp")
+    other_path = back(agent.start(resource="https://gateway.example/MCP"))
+
+    assert page.status == 200 and flow_of(page)
+    assert other_path["error"] == "invalid_target"
+
+
 def _confirmed(g: Gateway) -> tuple[str]:
     agent = Agent(g)
     flow, _ = agent.address(PARENT)
