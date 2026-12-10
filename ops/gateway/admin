@@ -392,6 +392,7 @@ def _household(paths: Paths, args: list[str], exec_as: Callable[[list[str], dict
 # ── The hosted Agent Connector's grants (ADR 0058, #1154)
 
 AGENTS_USAGE = "agents [ph-XXXXXXXX] | agents revoke ph-XXXXXXXX GRANT|--all"
+GRANT = re.compile(r"g-[0-9a-f]{8}")  # a grant's id, as agent_grants.py makes it
 # What a client calls itself is its own to say: printed without control characters, shortened,
 # and with anything shaped like an address as `<address>`, as the confirming one is.
 CLIENT_NAME = 40
@@ -404,6 +405,8 @@ def _agents(paths: Paths, args: list[str]) -> int:
         if len(rest) != 2 or not LABEL.fullmatch(rest[0]):
             raise Usage(AGENTS_USAGE)
         label, which = rest
+        if which != "--all" and not GRANT.fullmatch(which):
+            raise Usage(AGENTS_USAGE)
         grants = _grants(paths)
         if which == "--all":
             n = grants.revoke_household(label) if grants else 0
@@ -443,7 +446,11 @@ def _grants(paths: Paths) -> Any:
         if spec is None or not paths.agent_grants.exists():
             sys.exit(f"{paths.agent_grants} is missing: the shared program isn't installed")
         module = sys.modules["agent_grants"] = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
+        try:
+            spec.loader.exec_module(module)
+        except BaseException:
+            del sys.modules["agent_grants"]  # not a half-loaded one for the next call
+            raise
     return module.Grants(paths.agents_state)
 
 

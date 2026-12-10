@@ -21,10 +21,9 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import secrets
 import tempfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -36,7 +35,6 @@ try:
 except ImportError:  # Windows: the service and `admin` run on the Linux gateway only
     fcntl = None  # type: ignore[assignment]
 
-GRANT_ID = re.compile(r"g-[0-9a-f]{8}")
 ACCESS, REFRESH = "access", "refresh"
 
 
@@ -122,7 +120,7 @@ class Grants:
         return self._revoke(lambda _gid, entry: entry.get("household") == household
                             and str(entry.get("address", "")).strip().lower() not in kept)
 
-    def _revoke(self, revoked: Any) -> int:
+    def _revoke(self, revoked: Callable[[str, dict[str, Any]], bool]) -> int:
         if not self.path.exists():
             return 0
         with self._change() as data:
@@ -183,6 +181,8 @@ class Grants:
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=1, sort_keys=True)
+                f.flush()
+                os.fsync(f.fileno())
             os.chmod(tmp, mode)
             if owner is not None and hasattr(os, "chown") and owner != (os.geteuid(),
                                                                         os.getegid()):

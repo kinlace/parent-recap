@@ -1310,6 +1310,7 @@ def test_agents_revoke_refuses_another_household_s_grant(server, capsys):
 @pytest.mark.parametrize("args", [("revoke",), ("revoke", "ph-0123abcd"),
                                   ("revoke", "parent@example.com", "--all"),
                                   ("revoke", "ph-0123abcd", "g-01234567", "x"),
+                                  ("revoke", "ph-0123abcd", "parent@example.com"),
                                   ("ph-0123abcd", "ph-89abcdef"), ("PH-0123ABCD",)])
 def test_agents_takes_a_label_and_one_grant_or_all(server, capsys, args):
     _, token = connect(server, "ph-0123abcd")
