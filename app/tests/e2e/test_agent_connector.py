@@ -750,3 +750,26 @@ def test_on_a_hosted_household_a_brief_older_than_the_archive_keeps_says_which_d
     assert "keeps Briefs for 30 days" in said and "2026-08-01's" not in said
     assert all(day in said for day in ("2026-09-20", "2026-09-25", "2026-09-27"))
     assert "this computer" not in said
+
+
+RECIPIENTS = {"jsonrpc": "2.0", "id": 4, "method": "parent-recap/recipients"}
+
+
+def test_a_hosted_household_tells_its_service_the_brief_recipients_and_their_languages(harness, client):
+    """The hosted service's sign-in learns which Household an address gets the Brief of by asking
+    the Agent Connector run as each (#1153); the service never forwards this request from an
+    agent, and only a Hosted Household answers it."""
+    hosted(harness)
+    harness.config["email"]["to"] = ["Parent@Example.com", {"address": "partner@example.com", "language": "fi"}]
+
+    answer = client.session(RECIPIENTS)[4]
+
+    assert answer["result"] == {"recipients": [{"address": "parent@example.com", "language": "zh"},
+                                               {"address": "partner@example.com", "language": "fi"}]}
+
+
+def test_a_household_on_its_own_computer_has_no_recipients_request(harness, client):
+    answer = client.session(RECIPIENTS)[4]
+
+    assert answer["error"]["code"] == -32601
+    assert "example.com" not in json.dumps(answer)

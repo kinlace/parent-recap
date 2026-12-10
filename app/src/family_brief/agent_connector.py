@@ -53,6 +53,8 @@ log = logging.getLogger(__name__)
 
 NAME = "parent-recap"
 PROTOCOL_VERSION = "2025-06-18"
+# What the hosted service asks a Hosted Household's Agent Connector for its Brief's Recipients (#1153).
+RECIPIENTS_METHOD = "parent-recap/recipients"
 DEFAULT_DAYS = 3
 UPCOMING_DAYS = 7
 # How many days before today `upcoming` names those the archive misses: the last week's, which
@@ -902,6 +904,11 @@ def handle(cfg: Config, request: Any, now: Callable[[], datetime]) -> dict[str, 
         return _result(rid, {})
     if method == "tools/list":
         return _result(rid, {"tools": tools(cfg)})
+    if method == RECIPIENTS_METHOD and cfg.hosted:
+        # The hosted service's sign-in asks it, run as each Household, whose Brief an address
+        # gets (agent_oauth.py, #1153). The service never forwards it from an agent.
+        return _result(rid, {"recipients": [{"address": r.address.strip().lower(), "language": cfg.language_of(r)}
+                                            for r in cfg.email.to]})
     if method == "tools/call":
         if not isinstance(params, dict) or not isinstance(params.get("name"), str):
             return _error(rid, -32602, "tools/call needs a tool name")
