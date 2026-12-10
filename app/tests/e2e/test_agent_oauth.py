@@ -28,7 +28,8 @@ import yaml
 from conftest import NOW, msg
 from family_brief.agent_oauth import TOKEN_PER_IP, ClientDocuments, Mailer, SignIn
 from family_brief.agent_service import AgentServer, Directory, Service, from_grants
-from family_brief.agent_grants import Grants
+from family_brief import agent_grants
+from family_brief.agent_grants import DEMO_ADDRESS, Grants
 from family_brief.signup.host import PROGRAM
 from fake_household_host import AGENTS, FakeHouseholdHost
 from setup_page import CAN_LISTEN, Response, _Connection, _PairedServer
@@ -634,3 +635,98 @@ def test_a_client_registers_itself_and_signs_in_with_its_own_redirect_uri(gatewa
                     {"redirect_uris": ["https://a.example/cb"], "token_endpoint_auth_method": "client_secret_basic"}):
         assert g.request("POST", "/oauth/register", json.dumps(refused).encode(),
                          {"Content-Type": "application/json"}).status == 400, refused
+
+
+# ── The Demo Household's password (#1155)
+
+DEMO = "ph-0de00000"
+PASSWORD = "reviewers-only-2026"
+
+
+def make_demo(g: Gateway) -> None:
+    """The Demo Household, made as `signup demo` makes it, its archive written at once."""
+    home = g.host.create_user(DEMO)
+    assert g.host.run_own(DEMO, [PROGRAM, "signup", "household"], json.dumps({"demo": True}))[0] == 0
+    assert any((home / "ParentRecap").glob("*.raw.json"))
+
+
+@pytest.fixture
+def demo(gateway, monkeypatch):
+    """The gateway with the Demo Household, its password set as `admin demo password` sets it."""
+    monkeypatch.setattr(agent_grants, "PASSWORD_ITERATIONS", 1000)  # the test's time, not the server's
+    make_demo(gateway)
+    gateway.grants.set_demo(DEMO, PASSWORD)
+    return gateway
+
+
+def password(g: Gateway, flow: str, given: str) -> Response:
+    return g.post_form("/oauth/authorize", {"flow": flow, "step": "password", "password": given})
+
+
+def test_the_demo_household_signs_in_with_its_password_and_reads_its_made_up_family(demo):
+    g, agent = demo, Agent(demo)
+
+    flow, asked = agent.address("Demo@ParentRecap.com")
+
+    page = asked.body.decode()
+    assert 'type="password"' in page and "Demo Household" in page
+    assert g.mail.sent == []  # no code is mailed to it
+    consent = password(g, flow, PASSWORD)
+    assert consent.status == 200 and "ChatGPT" in consent.body.decode()
+    got = back(agent.consent(flow))
+    assert got["iss"] == ISSUER
+    tokens = agent.exchange(got["code"]).json()
+
+    recent = call(g, tokens["access_token"], "recent_messages")["structuredContent"]
+    assert recent["messages"] and {m["kid"] for m in recent["messages"]} <= {"Emma", "Leo", None}
+    [grant] = g.grants.list()
+    assert (grant.household, grant.address) == (DEMO, DEMO_ADDRESS)
+    assert g.mail.sent == []  # nor the connection mail: nobody reads its address
+    assert PASSWORD not in g.grants.path.read_text()  # only its hash is kept
+
+
+def test_the_password_is_refused_for_every_other_household(demo):
+    g = demo
+    # A family's address, or one of no Household, is never asked for a password: the code page.
+    for address in (PARENT, OTHER, "nobody@example.com"):
+        agent = Agent(g)
+        flow, asked = agent.address(address)
+        assert 'type="password"' not in asked.body.decode()
+        refused = password(g, flow, PASSWORD)
+        assert refused.status == 400 and 'type="password"' not in refused.body.decode()
+        assert agent.consent(flow).status == 400  # nothing was confirmed
+    assert [m["to"] for m in g.mail.sent] == [PARENT, OTHER]
+    assert g.grants.list() == []
+
+
+def test_a_wrong_password_takes_5_tries_and_then_ends_the_sign_in(demo):
+    g, agent = demo, Agent(demo)
+    flow, _ = agent.address(DEMO_ADDRESS)
+
+    for left in (4, 3, 2, 1):
+        assert f"Tries left: {left}" in password(g, flow, "not-the-password").body.decode()
+    ended = back(password(g, flow, "not-the-password"))
+    assert ended["error"] == "access_denied" and ended["iss"] == ISSUER
+    assert password(g, flow, PASSWORD).status == 400  # the right one, too late
+
+
+def test_without_a_password_set_the_demo_address_is_asked_for_a_code_as_any_other(gateway):
+    make_demo(gateway)
+
+    _, asked = Agent(gateway).address(DEMO_ADDRESS)
+
+    assert 'type="password"' not in asked.body.decode()
+
+
+def test_a_new_password_disconnects_the_agents_connected_with_the_old_one(demo):
+    g, agent = demo, Agent(demo)
+    flow, _ = agent.address(DEMO_ADDRESS)
+    password(g, flow, PASSWORD)
+    tokens = agent.exchange(back(agent.consent(flow))["code"]).json()
+    assert g.mcp(tokens["access_token"]).status == 200
+
+    g.grants.set_demo(DEMO, "a-new-password-for-2027")
+
+    assert g.mcp(tokens["access_token"]).status == 401
+    assert g.grants.demo_password(PASSWORD) is None
+    assert g.grants.demo_password("a-new-password-for-2027") == DEMO

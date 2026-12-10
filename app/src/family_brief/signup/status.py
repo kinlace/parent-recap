@@ -51,6 +51,9 @@ REBOOT_PENDING = "Reboot pending: the server waits for a reboot to apply updates
 # What each cause key a Household's side gives means, as the maintainers read it; any other key is
 # left out.
 CAUSES = {wilma_egress.CAUSE: f"wilma: {wilma_egress.UNREACHABLE}"}
+# How the Demo Household is named, without a mark, so it isn't read as a Household's line (`admin
+# check`, ops/gateway/admin) and isn't counted.
+DEMO_LINE = "— {user} (Demo Household)  made-up data, not checked or counted"
 
 
 # ---------------------------------------------------------------- the Household's side
@@ -191,7 +194,12 @@ def report(store: Store, host: HouseholdHost,
 
 
 def _households(store: Store, host: HouseholdHost) -> int:
-    households = store.households()
+    listed = store.households()
+    households = [h for h in listed if not h.demo]
+    # The Demo Household reads no Source and runs no evening run: named, but neither checked nor
+    # counted, so it never marks the nightly check or holds up a deploy (#1155).
+    for demo in (h for h in listed if h.demo):
+        print(DEMO_LINE.format(user=demo.user), flush=True)
     if not households:
         print("No Hosted Households yet.")
         return 0

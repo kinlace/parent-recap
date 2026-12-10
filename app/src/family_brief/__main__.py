@@ -31,6 +31,11 @@ log = logging.getLogger("family_brief")
 
 def cmd_run(args: argparse.Namespace) -> int:
     cfg = Config.load(args.config)
+    if cfg.demo:  # the Demo Household's job writes its fixture archive instead (#1155)
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        from .demo import hosted
+        return run_lock.run_alone(cfg, "Brief", lambda: hosted.write(cfg, datetime.now(ZoneInfo(cfg.timezone))))
     options = evening.Options(dry_run=args.dry_run or args.preview, preview=args.preview,
                               sources=args.sources.split(",") if args.sources else None,
                               lookback_hours=args.lookback_hours, if_missed=args.if_missed,

@@ -25,6 +25,10 @@ TEXT: dict[str, dict[str, str]] = {
         "code": "Code",
         "next": "Continue",
         "wrong_code": "That code isn't right, or it has expired. Tries left: {left}.",
+        "password_ask": "{address} is Parent Recap's Demo Household, whose family and messages are made up. "
+                        "Type its password.",
+        "password": "Password",
+        "wrong_password": "That password isn't right. Tries left: {left}.",
         "consent_ask": "Let {client} read your family's Parent Recap?",
         "consent_what": "{client} ({where}) will read the Briefs, messages and upcoming events Parent Recap "
                         "collected for your family in the last 30 days, with other families' names left out. "
@@ -67,6 +71,9 @@ TEXT: dict[str, dict[str, str]] = {
         "code": "Koodi",
         "next": "Jatka",
         "wrong_code": "Koodi ei ole oikea tai se on vanhentunut. Yrityksiä jäljellä: {left}.",
+        "password_ask": "{address} on Parent Recapin esittelyperhe, jonka tiedot ovat keksittyjä. Kirjoita sen salasana.",
+        "password": "Salasana",
+        "wrong_password": "Salasana ei ole oikea. Yrityksiä jäljellä: {left}.",
         "consent_ask": "Saako {client} lukea perheesi Parent Recapia?",
         "consent_what": "{client} ({where}) saa lukea koosteet, viestit ja tulevat tapahtumat, jotka Parent Recap "
                         "on kerännyt perheellesi viimeisten 30 päivän ajalta, ilman muiden perheiden nimiä. "
@@ -109,6 +116,9 @@ TEXT: dict[str, dict[str, str]] = {
         "code": "验证码",
         "next": "继续",
         "wrong_code": "验证码不对，或者已经过期。还可以试 {left} 次。",
+        "password_ask": "{address} 是 Parent Recap 的演示家庭，里面都是虚构的数据。请输入它的密码。",
+        "password": "密码",
+        "wrong_password": "密码不对。还可以试 {left} 次。",
         "consent_ask": "允许 {client} 读取你家的 Parent Recap 吗？",
         "consent_what": "{client}（{where}）将能读取 Parent Recap 最近 30 天为你家收集的日报、消息和即将到来的活动，"
                         "其他家庭的名字不会给它。它不能修改或发送任何东西。它读到的内容会按你和它的运营公司之间的条款发给该公司。",

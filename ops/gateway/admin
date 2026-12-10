@@ -34,6 +34,13 @@ be pasted. `remove` revokes a Household's grants before it removes the rest, and
 `household … recipients` revokes, once the Recipients changed, each grant whose confirming address
 is no longer one of them.
 
+`demo` makes the Demo Household (#1155), with made-up data and no Source, by running `signup demo`
+as the sign-up service's user; `demo password` asks its password on the terminal, never on the
+command line, and keeps only its hash in the grants file, where the Agent Connector's sign-in reads
+it. households.json marks it, and every task that waits for or checks the Households' evening runs
+(`deploy`, `rollback`, `check` through `signup status`) leaves it out; `remove` removes its password
+with it.
+
 Python's standard library only, so it runs on the host's own python3.
 """
 from __future__ import annotations
@@ -92,6 +99,9 @@ usage: sudo admin <task> [arguments]
   agents [ph-XXXXXXXX]                       the agents each Household connected through the
                                              Agent Connector: client, connected, last used
   agents revoke ph-XXXXXXXX GRANT|--all      disconnect one of a Household's agents, or all
+  demo                                       make the Demo Household, with made-up data, for
+                                             the Agent Connector's reviewers
+  demo password                              set its password, asked on the terminal
   deploy vX.Y.Z|main|COMMIT [--anyway]       snapshot the server's state, then fetch that commit
                                              of the repo and install it all
   deploys                                    the deploys on disk, and which one runs
@@ -213,7 +223,8 @@ def main(argv: list[str], paths: Paths | None = None,
          smtp: Callable[..., Any] | None = None,
          ask: Callable[[str], str] | None = None,
          answers: Callable[[str, int], bool] | None = None,
-         call: Callable[[list[str], dict], int] | None = None) -> int:
+         call: Callable[[list[str], dict], int] | None = None,
+         secret: Callable[[str], str] | None = None) -> int:
     paths = paths or Paths()
     exec_as = exec_as or _exec
     if not is_root():
@@ -247,6 +258,12 @@ def main(argv: list[str], paths: Paths | None = None,
                 print(f"admin agents: the grants in {paths.agents_state} couldn't be read or "
                       f"changed: {e}", file=sys.stderr)
                 return 1
+        if task == "demo":
+            if args == []:
+                return exec_as(_as_service(paths, [], "signup", "demo"), _clean_env())
+            if args == ["password"]:
+                return _demo_password(paths, secret)
+            raise Usage(DEMO_USAGE)
         if task == "deploy":
             return _deploy(paths, args, edge or Edge())
         if task == "deploys":
@@ -359,7 +376,7 @@ def _household(paths: Paths, args: list[str], exec_as: Callable[[list[str], dict
         raise Usage(HOUSEHOLD_USAGE)
     label = args[0]
     try:
-        households = {user for user, _ in _households(paths)} if LABEL.fullmatch(label) else set()
+        households = {user for user, _ in _households(paths, demo=True)} if LABEL.fullmatch(label) else set()
     except Refused as e:
         print(f"admin household: {e}", file=sys.stderr)
         return 1
@@ -435,11 +452,14 @@ def _agents(paths: Paths, args: list[str]) -> int:
     return 0
 
 
-def _grants(paths: Paths) -> Any:
+def _grants(paths: Paths, create: bool = False) -> Any:
     """The grants file through the shared program's agent_grants.py; None when the service has
-    stored none, without loading the module."""
-    if not paths.agents_state.exists():
+    stored none, without loading the module, unless `create`, for a change that may make it."""
+    if not paths.agents_state.exists() and not create:
         return None
+    if not paths.agents_state.parent.is_dir():
+        sys.exit(f"{paths.agents_state.parent} is missing: the hosted Agent Connector's service isn't "
+                 "installed (gateway-setup.sh)")
     module = sys.modules.get("agent_grants")
     if module is None:
         spec = importlib.util.spec_from_file_location("agent_grants", paths.agent_grants)
@@ -454,11 +474,59 @@ def _grants(paths: Paths) -> Any:
     return module.Grants(paths.agents_state)
 
 
+DEMO_USAGE = "demo | demo password"
+
+
+def _demo_password(paths: Paths, secret: Callable[[str], str] | None) -> int:
+    """Asks the Demo Household's password on the terminal, twice, never on the command line,
+    and keeps only its hash in the grants file (#1155): its agent alone may then sign in with it.
+    A new password disconnects the agents connected with the old one."""
+    demo = _demo_label(paths)
+    if demo is None:
+        print("there is no Demo Household: make it with sudo admin demo", file=sys.stderr)
+        return 1
+    if secret is None:
+        if not sys.stdin.isatty():
+            print("admin demo password asks for the password on a terminal: run it in an SSH session",
+                  file=sys.stderr)
+            return 1
+        import getpass
+        secret = getpass.getpass
+    grants = _grants(paths, create=True)
+    module = sys.modules[type(grants).__module__]  # agent_grants.py, for its constants
+    given = secret(f"The Demo Household {demo}'s new password (at least {module.MIN_PASSWORD} characters): ")
+    if given != secret("Again: "):
+        print("the two passwords differ, so nothing was changed", file=sys.stderr)
+        return 1
+    try:
+        grants.set_demo(demo, given)
+    except ValueError as e:
+        print(f"{e}, so nothing was changed", file=sys.stderr)
+        return 1
+    print(f"{demo}: the Demo Household's password is set; its agents connected with an earlier one "
+          "are disconnected. Its reviewers sign in with its address and this password.")
+    return 0
+
+
+def _demo_label(paths: Paths) -> str | None:
+    """The Demo Household's label, as households.json marks it."""
+    path = paths.store / "households.json"
+    try:
+        listed = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    except (OSError, ValueError) as e:
+        sys.exit(f"couldn't read {path}: {e}")
+    return next((str(h["user"]) for h in listed if isinstance(h, dict) and h.get("demo") is True
+                 and LABEL.fullmatch(str(h.get("user")))), None)
+
+
 def _revoke_household(paths: Paths, label: str) -> bool:
     """Revokes every grant of the Household, saying how many; False when it couldn't."""
     try:
         grants = _grants(paths)
         n = grants.revoke_household(label) if grants else 0
+        # The Demo Household's password goes with it (#1155).
+        if grants and grants.forget_demo(label):
+            print(f"✅ {label}: the Demo Household's password removed", flush=True)
     except (SystemExit, OSError, ValueError) as e:
         print(f"❌ {label}: its agents couldn't be disconnected "
               f"({getattr(e, 'code', None) or e}). Nothing was removed.", file=sys.stderr)
@@ -909,15 +977,17 @@ def _same_code_tested(paths: Paths, commit: str,
     return None, "; ".join(reasons)
 
 
-def _households(paths: Paths) -> list[tuple[str, str]]:
-    """Each Household's label and evening time from the sign-up's households.json."""
+def _households(paths: Paths, demo: bool = False) -> list[tuple[str, str]]:
+    """Each Household's label and evening time from the sign-up's households.json; with `demo`,
+    the Demo Household's too, which is otherwise left out (#1155): it runs no evening run, so
+    neither the deploy check nor its quiet evening waits for it."""
     path = paths.store / "households.json"
     if not path.exists():
         return []
     try:
         listed = json.loads(path.read_text(encoding="utf-8"))
         return [(str(h["user"]), str(h["evening"])) for h in listed
-                if LABEL.fullmatch(str(h["user"]))]
+                if LABEL.fullmatch(str(h["user"])) and (demo or h.get("demo") is not True)]
     except (OSError, ValueError, TypeError, KeyError) as e:
         raise Refused(f"couldn't read {path}: {e}") from e
 

@@ -23,7 +23,7 @@ from typing import Any
 import pytest
 
 from family_brief import agent_grants
-from family_brief.signup.status import REBOOT_PENDING, Status, line
+from family_brief.signup.status import DEMO_LINE, REBOOT_PENDING, Status, line
 
 GATEWAY = Path(__file__).resolve().parents[3] / "ops" / "gateway"
 
@@ -255,7 +255,8 @@ class Server:
                               exec_as=exec_as, fetch=self.bifrost, today="2026-11-04",
                               run=self.run, smtp=self.smtp,
                               ask=self.ask if self.answers is not None else None,
-                              answers=egress_answers, call=call)
+                              answers=egress_answers, call=call,
+                              secret=self.ask if self.answers is not None else None)
         except SystemExit as e:
             if isinstance(e.code, str):
                 print(e.code, file=sys.stderr)
@@ -991,6 +992,19 @@ def test_a_household_marked_is_in_the_mail_with_its_lines_and_no_other(server, h
     assert OK.user not in body and "Households: ..." not in body
 
 
+def test_the_demo_household_s_line_is_never_in_the_mail(server):
+    demo = DEMO_LINE.format(user="ph-0de00000")
+    code, out = status_of(OK)
+    server.status = (code, f"{demo}\n{out}")
+    assert server.admin("check", "--mail") == 0
+    assert server.smtp.sent == []
+
+    code, out = status_of(OK, FAILED)
+    server.status = (code, f"{demo}\n{out}")
+    assert server.admin("check", "--mail") == 0
+    assert "ph-0de00000" not in mail(server)
+
+
 def test_a_service_not_running_is_in_the_mail(server):
     server.status = status_of(OK)
     server.down = {"bifrost", "caddy"}
@@ -1330,6 +1344,98 @@ def test_remove_revokes_the_household_s_agents_before_it_removes_it(server, caps
     assert not can_read(server, token) and can_read(server, other)
     [(argv, _env)] = server.ran
     assert argv[-2:] == ["remove", "ph-0123abcd"]
+
+
+# ── The Demo Household (#1155)
+
+DEMO = "ph-0de00000"
+PASSWORD = "reviewers-only-2026"
+
+
+def demo_household(server: Server) -> None:
+    """The Demo Household as `signup demo` marks it in households.json, beside a family's."""
+    server.household("ph-0123abcd", ["parent@example.com"])
+    listed = json.loads((server.store / "households.json").read_text())
+    listed.append({"user": DEMO, "evening": "00:05", "created": "2026-12-10", "note": "Demo Household",
+                   "demo": True})
+    (server.store / "households.json").write_text(json.dumps(listed))
+    server.paths.agents_state.parent.mkdir(parents=True, exist_ok=True)
+
+
+def test_demo_runs_signup_demo_as_the_service(server):
+    assert server.admin("demo") == 0
+
+    [(argv, env)] = server.ran
+    assert argv == ["sudo", "-u", "parent-recap-signup", "-H", "--", server.paths.program, "signup", "demo"]
+    assert "BIFROST_ADMIN_PASSWORD" not in env
+
+
+def test_demo_password_is_asked_twice_on_the_terminal_and_kept_only_hashed(server, capsys, monkeypatch):
+    monkeypatch.setattr(agent_grants, "PASSWORD_ITERATIONS", 1000)
+    demo_household(server)
+    server.answers = [PASSWORD, PASSWORD]
+
+    assert server.admin("demo", "password") == 0
+
+    assert len(server.asked) == 2 and DEMO in server.asked[0]
+    out = capsys.readouterr().out
+    assert PASSWORD not in out and "@" not in out  # so it can be pasted
+    assert PASSWORD not in server.paths.agents_state.read_text()
+    grants = agent_grants.Grants(server.paths.agents_state)
+    assert grants.demo() == (DEMO, agent_grants.DEMO_ADDRESS)
+    assert grants.demo_password(PASSWORD) == DEMO and grants.demo_password("something-else") is None
+    assert server.ran == []  # nothing run, nothing on a command line
+
+
+@pytest.mark.parametrize("typed, why", [(["reviewers-only-2026", "reviewers-only-2027"], "differ"),
+                                        (["short", "short"], "at least 12")])
+def test_demo_password_that_differs_or_is_short_changes_nothing(server, capsys, typed, why):
+    demo_household(server)
+    server.answers = typed
+
+    assert server.admin("demo", "password") == 1
+
+    assert why in capsys.readouterr().err
+    assert not server.paths.agents_state.exists() or agent_grants.Grants(server.paths.agents_state).demo() is None
+
+
+def test_demo_password_without_a_demo_household_or_a_terminal_is_refused(server, capsys, monkeypatch):
+    server.household("ph-0123abcd", ["parent@example.com"])
+    server.answers = [PASSWORD, PASSWORD]
+    assert server.admin("demo", "password") == 1
+    assert "sudo admin demo" in capsys.readouterr().err
+
+    demo_household_label_only = server.store / "households.json"
+    listed = json.loads(demo_household_label_only.read_text())
+    listed.append({"user": DEMO, "evening": "00:05", "created": "2026-12-10", "demo": True})
+    demo_household_label_only.write_text(json.dumps(listed))
+    server.answers = None  # no terminal
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    assert server.admin("demo", "password") == 1
+    assert "terminal" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("args", [("password", "x"), ("show",), ("ph-0de00000",)])
+def test_demo_takes_nothing_or_password(server, capsys, args):
+    assert server.admin("demo", *args) == 2
+    assert "usage" in capsys.readouterr().err and server.ran == []
+
+
+def test_removing_the_demo_household_removes_its_password(server, capsys, monkeypatch):
+    monkeypatch.setattr(agent_grants, "PASSWORD_ITERATIONS", 1000)
+    demo_household(server)
+    agent_grants.Grants(server.paths.agents_state).set_demo(DEMO, PASSWORD)
+
+    assert server.admin("remove", DEMO) == 0
+
+    assert "Demo Household's password removed" in capsys.readouterr().out
+    assert agent_grants.Grants(server.paths.agents_state).demo() is None
+
+
+def test_household_shows_the_demo_household_too(server):
+    demo_household(server)
+    assert server.admin("household", DEMO) == 0
+    assert server.ran[-1][0][:3] == ["sudo", "-u", DEMO]
 
 
 def test_remove_whose_agents_couldn_t_be_revoked_removes_nothing(server, capsys):

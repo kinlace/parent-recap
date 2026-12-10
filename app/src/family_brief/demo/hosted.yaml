@@ -1,0 +1,258 @@
+# The Demo Household's archive (#1155, ADR 0058): a made-up family whose evenings the hosted
+# Agent Connector reads for ChatGPT's app reviewers, our own end-to-end tests and videos. Every
+# name, school, club and address here is invented, and everything is in English.
+#
+# Each evening is archived as the evening run archives one (actions/archive.py), in the shape the
+# e2e tests write (tests/e2e/test_agent_connector*.py): its messages, the events its Brief listed
+# as new, and its Brief. Days count from the day the Demo Household's job runs, as week.yaml's do:
+# `evening` is a number of days before it (1 yesterday), and `day` a number of days (-1 the day
+# before, 2 the day after tomorrow) or of weekdays with a `w` (2w the second weekday after it).
+# In a text, {en:+2w} is that day as an English message writes it ("Wed 30 Sep") and {iso:+2w}
+# as a date ("2026-09-30"). A time is in the Household's zone.
+#
+# One message, the school psychologist's, has a word that makes it look sensitive
+# (sensitive_words.yaml): its evening's Brief held it back, so the archive keeps only its sender
+# and subject, as a Hosted Household's does (ADR 0057).
+
+kids:
+  - name: Emma Lindqvist
+    everyday_name: Emma
+    grade: 3
+    class_name: 3A
+    school: Maple Hill School
+    activities: [floorball]
+  - name: Leo Lindqvist
+    everyday_name: Leo
+    grade: 1
+    class_name: 1C
+    school: Maple Hill School
+    activities: [football]
+
+evenings:
+  - evening: 7
+    messages:
+      - source: wilma
+        id: demo-reading-log
+        day: -7
+        time: "14:10"
+        sender: Teacher Sarah Hill
+        subject: Reading log
+        chat: Messages
+        kid: Emma Lindqvist
+        metadata: {wilma_kind: message}
+        body: |
+          Dear parents of 3A,
+          please sign your child's reading log every Friday. This week we read twenty minutes a day.
+          Thank you! Sarah Hill
+    brief:
+      digest: Emma's teacher asks you to sign the reading log every Friday.
+      kids:
+        - kid: Emma
+          notices: ["3A reads twenty minutes a day this week; the reading log is signed on Fridays."]
+
+  - evening: 6
+    events:
+      - source: myclub
+        id: demo-myclub-practice-1
+        title: Football practice (U8)
+        day: 1
+        time: "17:30"
+        kid: Leo
+        location: Maple Park field 2
+    brief:
+      digest: Leo's football team put the coming practices in the club calendar.
+      kids:
+        - kid: Leo
+          notices: ["Football practice is on Tuesdays and Thursdays at 17:30 at Maple Park."]
+
+  - evening: 5
+    messages:
+      - source: wilma
+        id: demo-outdoor-day
+        day: -5
+        time: "09:30"
+        sender: Principal David Moore
+        subject: Outdoor day for all classes
+        chat: News
+        metadata: {wilma_kind: news}
+        body: |
+          Dear guardians,
+          on {en:+3w} the whole school has an outdoor day in Maple Park. Please dress your child for
+          the weather and pack a water bottle. School ends at the usual time.
+          David Moore, principal, Maple Hill School
+    brief:
+      digest: The whole school has an outdoor day on {en:+3w}.
+      kids:
+        - kid: null
+          notices: ["Outdoor day for the whole school on {en:+3w}: weather clothes and a water bottle."]
+          action_items:
+            - {what: "Pack a water bottle and outdoor clothes for the outdoor day", by: "{iso:+3w}"}
+
+  - evening: 4
+    messages:
+      - source: wilma
+        id: "exam:demo:leo-spelling"
+        day: -4
+        time: "16:00"
+        subject: "Exam: English – Spelling test"
+        chat: exams
+        kid: Leo Lindqvist
+        metadata: {wilma_kind: exam, exam_date: "{iso:+4w}"}
+        body: |
+          [{iso:+4w}]
+          Subject: English
+          Topic: Spelling, words of chapter 4
+      - source: wilma
+        id: demo-spelling
+        day: -4
+        time: "15:40"
+        sender: Teacher Tom Baker
+        subject: Spelling test next week
+        chat: Messages
+        kid: Leo Lindqvist
+        metadata: {wilma_kind: message}
+        body: |
+          Hello 1C families,
+          we have a short spelling test on {en:+4w}. The words are on page 32 of the workbook.
+          Practising five words a day is plenty.
+          Tom
+    brief:
+      digest: Leo has a spelling test on {en:+4w}; the words are on page 32 of the workbook.
+      kids:
+        - kid: Leo
+          notices: ["Spelling test on {en:+4w}, words on page 32 of the workbook."]
+
+  - evening: 3
+    messages:
+      - source: wilma
+        id: "exam:demo:emma-maths"
+        day: -3
+        time: "16:05"
+        subject: "Exam: Mathematics – Multiplication"
+        chat: exams
+        kid: Emma Lindqvist
+        metadata: {wilma_kind: exam, exam_date: "{iso:+2w}"}
+        body: |
+          [{iso:+2w}]
+          Subject: Mathematics
+          Time: 08:30
+          Topic: Multiplication tables 2–5 and telling the time
+      - source: wilma
+        id: demo-maths
+        day: -3
+        time: "15:20"
+        sender: Teacher Sarah Hill
+        subject: Maths exam
+        chat: Messages
+        kid: Emma Lindqvist
+        metadata: {wilma_kind: message}
+        body: |
+          Dear parents of 3A,
+          the maths exam is on {en:+2w} in the first lesson. It covers the multiplication tables 2–5
+          and telling the time. Pages 48–53 of the book are good practice.
+          Sarah Hill
+    brief:
+      digest: Emma's maths exam is on {en:+2w} at 08:30, on the multiplication tables 2–5 and telling the time.
+      kids:
+        - kid: Emma
+          notices: ["Maths exam on {en:+2w} at 08:30: multiplication tables 2–5 and telling the time."]
+          action_items:
+            - {what: "Practise pages 48–53 of the maths book with Emma", by: "{iso:+1w}"}
+
+  - evening: 2
+    messages:
+      - source: wilma
+        id: demo-class-party
+        day: -2
+        time: "19:15"
+        sender: Class 3A parents' committee
+        subject: Class party
+        chat: News
+        kid: Emma Lindqvist
+        metadata: {wilma_kind: news}
+        body: |
+          Hi 3A families!
+          The class party is on {en:+6} at 17:00 in the school hall. Each family brings something
+          small to eat; the sign-up sheet is on the classroom door.
+          The parents' committee
+    events:
+      - source: myclub
+        id: demo-myclub-practice-2
+        title: Football practice (U8)
+        day: 3
+        time: "17:30"
+        kid: Leo
+        location: Maple Park field 2
+      - source: myclub
+        id: demo-myclub-floorball
+        title: Floorball match vs. Riverside
+        day: 5
+        time: "10:00"
+        kid: Emma
+        location: Maple Hill sports hall
+    brief:
+      digest: The 3A class party is on {en:+6}; Emma's floorball match against Riverside is on {en:+5}.
+      kids:
+        - kid: Emma
+          notices: ["Floorball match against Riverside on {en:+5} at 10:00, Maple Hill sports hall."]
+          action_items:
+            - {what: "Sign up on the classroom door for something to bring to the class party", by: "{iso:+4}"}
+
+  - evening: 1
+    messages:
+      - source: wilma
+        id: demo-field-trip
+        day: -1
+        time: "11:30"
+        sender: Teacher Sarah Hill
+        subject: Field trip to the Science Centre – please reply
+        chat: Messages
+        kid: Emma Lindqvist
+        metadata: {wilma_kind: message}
+        body: |
+          Hello!
+          The whole class goes to the Science Centre on {en:+5w} from 9 to 13. The trip is free.
+          Please reply to this message by {en:+2w}: may Emma come, and does she have food allergies
+          we should know about for the packed lunch?
+          Thank you! Sarah
+      - source: wilma
+        id: demo-swimming
+        day: -1
+        time: "13:45"
+        sender: Teacher Tom Baker
+        subject: Swimming in PE
+        chat: Messages
+        kid: Leo Lindqvist
+        metadata: {wilma_kind: message}
+        body: |
+          Hello!
+          In PE on {en:+3w} we go to the swimming hall. Please pack swimwear, a towel and a swimming
+          cap. If your child can't swim, tell me by {en:+2w}.
+          Tom
+      - source: wilma
+        id: demo-held-back
+        day: -1
+        time: "15:00"
+        sender: School psychologist Anna Berg
+        subject: Meeting about Emma
+        chat: Messages
+        kid: Emma Lindqvist
+        metadata: {wilma_kind: message}
+        held_back: true
+        body: |
+          Hello,
+          I'd like to meet you about Emma's speech therapy plan. Could you come on {en:+4w}?
+          Anna Berg, school psychologist
+    brief:
+      digest: |
+        Emma's class goes to the Science Centre on {en:+5w}; reply to her teacher by {en:+2w}.
+        Leo has swimming in PE on {en:+3w}.
+      kids:
+        - kid: Emma
+          notices: ["Science Centre field trip on {en:+5w}, 9–13, free."]
+          action_items:
+            - {what: "Reply to Emma's teacher about the Science Centre trip and any food allergies", by: "{iso:+2w}"}
+        - kid: Leo
+          notices: ["Swimming in PE on {en:+3w}."]
+          action_items:
+            - {what: "Pack swimwear, a towel and a swimming cap for Leo", by: "{iso:+3w}"}

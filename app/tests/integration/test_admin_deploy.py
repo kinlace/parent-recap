@@ -604,6 +604,37 @@ def test_it_runs_the_check_household_s_evening_run_and_says_it_ended_ok(deploy, 
     assert "https://gateway.example/ outside its routes: 404" in out
 
 
+def demo_household(deploy, label: str = "ph-0de00000") -> None:
+    """The Demo Household as households.json marks it (#1155), its job at 00:05."""
+    store = deploy.server.store / "households.json"
+    listed = json.loads(store.read_text()) if store.exists() else []
+    listed.append({"user": label, "evening": "00:05", "created": "2026-12-10", "demo": True})
+    store.write_text(json.dumps(listed))
+    deploy.fake.users[label] = OWNER
+    deploy.fake.units[label] = {"ActiveState": "activating"}  # even running, it holds nothing up
+
+
+def test_the_demo_household_alone_needs_no_check_household_and_no_evening_run(deploy, capsys):
+    demo_household(deploy)
+
+    assert deploy("deploy", "v1.0.0") == 0
+
+    assert [r for r in deploy.fake.ran if r[0][-1] == "run-now"] == []
+    assert "no Household yet" in capsys.readouterr().out
+
+
+def test_beside_a_family_the_demo_household_is_neither_waited_for_nor_the_check(deploy, capsys):
+    household(deploy)
+    demo_household(deploy)
+    deploy.server.paths.deploy_env.write_text("CHECK_HOUSEHOLD=ph-0de00000\n")
+    assert deploy("deploy", "v1.0.0") == 1
+    assert "CHECK_HOUSEHOLD ph-0de00000 is no Household's" in capsys.readouterr().err
+
+    deploy.server.paths.deploy_env.write_text("CHECK_HOUSEHOLD=ph-30d2afe0\n")
+    assert deploy("deploy", "v1.0.0") == 0
+    assert [r[0][2] for r in deploy.fake.ran if r[0][-1] == "run-now"] == ["ph-30d2afe0"]
+
+
 def test_a_failed_evening_run_fails_the_deploy_and_says_how_to_switch_back(deploy, capsys):
     household(deploy)
     deploy.fake.run_ends = "exit-code"

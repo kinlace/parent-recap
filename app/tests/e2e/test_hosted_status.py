@@ -19,7 +19,7 @@ import yaml
 
 from family_brief.config import Config
 from family_brief.last_run import path as last_run_path
-from family_brief.signup import status
+from family_brief.signup import demo, status
 from family_brief.signup.host import PROGRAM
 from family_brief.signup.invites import Recipient
 from conftest import NOW
@@ -246,6 +246,43 @@ def test_without_a_time_from_health_households_json_s_is_shown(signup, capsys, m
 
 def test_no_households_yet(signup, capsys):
     assert report(signup, capsys) == (0, "No Hosted Households yet.\n")
+
+
+def test_the_demo_household_is_named_but_neither_checked_nor_counted(signup, capsys):
+    name = sign_up(signup)
+    assert demo.make(signup.store, signup.host) == 0
+    [made] = [h for h in signup.store.households() if h.demo]
+    # Its job ran and missed nothing a Household's doctor would mark: it is never asked.
+    signup.host.run_own(made.user, [PROGRAM, "run"])
+
+    code, out = report(signup, capsys)
+
+    assert code == 0, out
+    lines = out.splitlines()
+    assert lines[0] == status.DEMO_LINE.format(user=made.user)
+    assert any(line.startswith(f"✅ {name} ") for line in lines)
+    assert lines[-1] == "1 Households: 0 failed, 0 overdue, 0 unknown"
+    assert [made.user, PROGRAM, "signup", "health"] not in signup.host.commands
+
+
+def test_the_demo_household_is_made_once_marked_in_households_json(signup, capsys):
+    assert demo.make(signup.store, signup.host) == 0
+    first = capsys.readouterr().out.strip()
+    assert demo.make(signup.store, signup.host) == 0
+    assert capsys.readouterr().out.strip() == first
+
+    [made] = signup.store.households()
+    assert (made.user, made.demo, made.note) == (first, True, "Demo Household")
+    listed = json.loads((signup.store.folder / "households.json").read_text())
+    assert listed == [{"user": first, "evening": "00:05", "created": listed[0]["created"],
+                       "note": "Demo Household", "demo": True}]
+    # Made through the same commands a family's is, and no Gateway Key nor first Brief.
+    assert signup.host.commands == [[first, PROGRAM, "signup", "household"]]
+    assert signup.host.keys == {}
+    config = yaml.safe_load((signup.host.users[first].home / ".family" / "config.yaml").read_text())
+    assert config["demo"] is True and config["hosted"] is True
+    assert list(signup.host.users[first].jobs.programs) == ["daily"]  # its job, and no other
+    assert any(signup.host.users[first].home.glob("ParentRecap/*.raw.json"))
 
 
 def test_a_reboot_the_server_waits_for_is_said_last(signup, capsys, tmp_path):

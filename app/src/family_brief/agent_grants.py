@@ -8,6 +8,9 @@ authorization code and the link that disconnects the grant among them (#1153), i
 its SHA-256, with its grant, its kind, when it expires and, for a code, the PKCE challenge and
 redirect URI its exchange checks, so the file holds no value an agent could use.
 
+It also keeps which Household is the Demo Household and its password (#1155), as a salted PBKDF2
+hash only, which `sudo admin demo password` sets and the sign-in checks.
+
 The service reads and writes it; `sudo admin agents` (ops/gateway/admin) lists and revokes grants
 in it as root, and so do `admin remove` and `admin household … recipients`. Each change holds an
 exclusive lock on the file's folder while it reads and writes the file, so a revocation by `admin`
@@ -21,6 +24,7 @@ host's python3.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import os
 import secrets
@@ -45,6 +49,13 @@ CODE, DISCONNECT = "code", "disconnect"
 SINGLE_USE = frozenset({CODE, REFRESH})
 # How long a grant lasts from its code: then its parent types a new one (ADR 0058).
 GRANT_DAYS = 30
+# The Demo Household's one Recipient (#1155), which no Brief or code is ever mailed to: the address
+# its reviewers type on the authorize page, which then asks for its password.
+DEMO_ADDRESS = "demo@parentrecap.com"
+# The Demo Household's password is kept as PBKDF2-HMAC-SHA256 with this many iterations
+# (OWASP's 2023 advice), a random salt of its own, and the count kept with it.
+PASSWORD_ITERATIONS = 600_000
+MIN_PASSWORD = 12
 
 
 @dataclass(frozen=True)
@@ -162,6 +173,56 @@ class Grants:
         found = self._read().get("clients", {}) if self.path.exists() else {}
         return len(found) if isinstance(found, dict) else 0
 
+    # ── The Demo Household's password (#1155)
+
+    def set_demo(self, household: str, password: str) -> None:
+        """Makes `household` the Demo Household, the only one whose agent signs in with a
+        password, which is kept only hashed; its grants made with an earlier password are
+        revoked."""
+        if len(password) < MIN_PASSWORD:
+            raise ValueError(f"the password must be at least {MIN_PASSWORD} characters")
+        salt = secrets.token_bytes(16)
+        digest = _pbkdf2(password, salt, PASSWORD_ITERATIONS)
+        with self._change(create=True) as data:
+            data["demo"] = {"household": household, "address": DEMO_ADDRESS,
+                            "password": f"pbkdf2_sha256${PASSWORD_ITERATIONS}${salt.hex()}${digest.hex()}"}
+            _delete(data, {gid for gid, entry in data["grants"].items()
+                           if isinstance(entry, dict) and entry.get("household") == household})
+
+    def demo(self) -> tuple[str, str] | None:
+        """The Demo Household and the address its agent signs in with, once it has a password."""
+        found = self._read().get("demo") if self.path.exists() else None
+        if not (isinstance(found, dict) and isinstance(found.get("household"), str)
+                and isinstance(found.get("address"), str) and isinstance(found.get("password"), str)):
+            return None
+        return found["household"], found["address"]
+
+    def demo_password(self, password: str) -> str | None:
+        """The Demo Household, when `password` is its password; None for any other."""
+        found = self._read().get("demo") if self.path.exists() else None
+        if not isinstance(found, dict) or not isinstance(found.get("household"), str):
+            return None
+        kind, _, rest = str(found.get("password", "")).partition("$")
+        iterations, _, rest = rest.partition("$")
+        salt, _, digest = rest.partition("$")
+        try:
+            right = kind == "pbkdf2_sha256" and hmac.compare_digest(
+                _pbkdf2(password, bytes.fromhex(salt), int(iterations)), bytes.fromhex(digest))
+        except ValueError:
+            return None
+        return found["household"] if right else None
+
+    def forget_demo(self, household: str) -> bool:
+        """Whether `household` was the Demo Household, whose password is now gone."""
+        if not self.path.exists():
+            return False
+        with self._change() as data:
+            found = data.get("demo")
+            if not (isinstance(found, dict) and found.get("household") == household):
+                return False
+            del data["demo"]
+        return True
+
     # ── Listed and revoked by `admin`
 
     def list(self, household: str | None = None) -> list[Grant]:
@@ -239,7 +300,10 @@ class Grants:
             st = os.stat(self.path)
             owner, mode = (st.st_uid, st.st_gid), st.st_mode & 0o777
         except FileNotFoundError:
-            owner, mode = None, 0o600
+            # A file root makes, as `admin demo password` may before any grant, is the
+            # folder's owner's, the service's, as the service would have made it.
+            st = os.stat(self.path.parent)
+            owner, mode = (st.st_uid, st.st_gid), 0o600
         fd, tmp = tempfile.mkstemp(prefix=".grants-", dir=self.path.parent)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -298,6 +362,12 @@ def _new_id(taken: dict[str, Any]) -> str:
         grant_id = f"g-{secrets.token_hex(4)}"
         if grant_id not in taken:
             return grant_id
+
+
+def _pbkdf2(password: str, salt: bytes, iterations: int) -> bytes:
+    if not 1 <= iterations <= 10_000_000:
+        raise ValueError("not a password's iteration count")
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
 
 
 def _hash(token: str) -> str:
