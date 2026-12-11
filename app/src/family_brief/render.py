@@ -375,13 +375,8 @@ def _daily_brief_html(brief: Brief, calendar_created: list[dict],
         warnings = _LINK.sub(lambda m: f'<a href="{m[0]}" style=\'color:#a33\'>{m[0]}</a>',
                              _h.escape(top_note)).replace("\n", "<br>")
         parts.append(f"<p style='color:#a33'>{warnings}</p>")
-    digest = _shown_digest(brief, t)
-    if digest:
-        parts.append(_digest_html(digest))
-    if school := _school_lines(brief, t):
-        parts.append("<p>" + "<br>".join(_h.escape(line) for line in school) + "</p>")
-    for g in brief.groups:
-        parts.append(f"<h3>{_h.escape(_group_heading(g.group))}</h3>" + _digest_html(g.text))
+    # Held-back Messages come first: the Brief has only their titles, and Wilma already shows
+    # them as read, so further down a parent could miss the messages that matter most (#1177).
     if held_back:
         parts.append(f"<h3>{_h.escape(t.held_back)}</h3><p style='color:#666'>"
                      f"{_h.escape(t.held_back_note.format(assistant=assistant))}</p><ul>")
@@ -390,6 +385,13 @@ def _daily_brief_html(brief: Brief, calendar_created: list[dict],
                      else _h.escape(t.held_back_read_in.format(source=h.source_label(t))))
             parts.append(f"<li>{_h.escape(h.label(t))} · {where}</li>")
         parts.append("</ul>")
+    digest = _shown_digest(brief, t)
+    if digest:
+        parts.append(_digest_html(digest))
+    if school := _school_lines(brief, t):
+        parts.append("<p>" + "<br>".join(_h.escape(line) for line in school) + "</p>")
+    for g in brief.groups:
+        parts.append(f"<h3>{_h.escape(_group_heading(g.group))}</h3>" + _digest_html(g.text))
     all_actions, reminders = _split_action_items(brief, date_str, t)
     if all_actions:
         parts.append(f"<h3>{t.action_items}</h3><ul>")
@@ -454,6 +456,8 @@ def _format_imessage_body(brief: Brief, calendar_created: list[dict], date_str: 
     parts = [f"👨‍👩‍👧‍👦 {PRODUCT_NAME} {_header_date(date_str, t)}"]
     if top_note:
         parts += ["", top_note]
+    if held_back:  # first, as in the HTML Brief (#1177)
+        parts += ["", *held_back]
     digest = _shown_digest(brief, t)
     if digest:
         parts += ["", digest]
@@ -461,8 +465,6 @@ def _format_imessage_body(brief: Brief, calendar_created: list[dict], date_str: 
         parts += ["", *school]
     for g in brief.groups:
         parts += ["", _group_heading(g.group), g.text]
-    if held_back:
-        parts += ["", *held_back]
     actions, reminders = _split_action_items(brief, date_str, t)
     if actions:
         parts += ["", t.action_items]
