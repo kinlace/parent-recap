@@ -457,6 +457,51 @@ def test_an_unregistered_redirect_uri_or_unknown_client_is_refused_without_a_red
     assert Agent(g, client_id="https://liar.example/client.json").start().status == 400
 
 
+CLAUDE_CODE = "https://claude.ai/oauth/claude-code-client-metadata"
+CLAUDE_CODE_DOCUMENT = {"client_id": CLAUDE_CODE, "client_name": "Claude Code",
+                        "redirect_uris": ["http://localhost/callback", "http://127.0.0.1/callback"],
+                        "token_endpoint_auth_method": "none"}
+
+
+def test_claude_code_signs_in_with_its_loopback_redirect_on_any_port(gateway):
+    # Claude Code's document lists its loopback redirects with no port, then listens on a port
+    # of its own each session (#1198, RFC 8252 section 7.3).
+    g = gateway
+    g.documents[CLAUDE_CODE] = json.dumps(CLAUDE_CODE_DOCUMENT).encode()
+    agent = Agent(g, client_id=CLAUDE_CODE, redirect_uri="http://localhost:3118/callback")
+
+    flow, _ = agent.address(PARENT)
+    agent.code(flow, g.mail.codes(PARENT)[-1])
+    r = agent.consent(flow)
+    assert r.status == 303 and r.headers["location"].startswith("http://localhost:3118/callback?")
+    code = parse_qs(urlsplit(r.headers["location"]).query)["code"][0]
+    assert agent.exchange(code).status == 200
+    for taken in ("http://127.0.0.1:50000/callback", "http://127.0.0.1/callback", "http://LOCALHOST:80/callback"):
+        assert Agent(g, client_id=CLAUDE_CODE, redirect_uri=taken).start().status == 200, taken
+
+    for refused in ("http://localhost:3118/other", "http://localhost:3118/callback/", "https://localhost:3118/callback",
+                    "http://localhost:3118/callback?x=1", "http://user@localhost:3118/callback",
+                    "http://localhost:99999/callback", "http://evil.example:3118/callback",
+                    "http://[::1]:3118/callback"):  # not one of its loopback hosts
+        page = Agent(g, client_id=CLAUDE_CODE, redirect_uri=refused).start()
+        assert page.status == 400 and "location" not in page.headers, refused
+    # An HTTPS redirect URI stays exact, port and all.
+    assert Agent(g, redirect_uri="https://chatgpt.com:8443/connector_platform_oauth_redirect").start().status == 400
+
+
+def test_a_loopback_code_is_redeemed_only_with_the_port_it_was_issued_for(gateway):
+    g = gateway
+    g.documents[CLAUDE_CODE] = json.dumps(CLAUDE_CODE_DOCUMENT).encode()
+    agent = Agent(g, client_id=CLAUDE_CODE, redirect_uri="http://127.0.0.1:50000/callback")
+    flow, _ = agent.address(PARENT)
+    agent.code(flow, g.mail.codes(PARENT)[-1])
+    code = parse_qs(urlsplit(agent.consent(flow).headers["location"]).query)["code"][0]
+
+    other_port = agent.exchange(code, redirect_uri="http://127.0.0.1:50001/callback")
+
+    assert other_port.status == 400 and other_port.json()["error"] == "invalid_grant"
+
+
 @pytest.mark.parametrize("address", ["10.0.0.5", "127.0.0.1", "169.254.169.254", "::1"])
 def test_a_client_document_on_a_private_address_is_never_fetched(monkeypatch, address):
     import socket
