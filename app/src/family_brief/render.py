@@ -485,14 +485,16 @@ def _format_imessage_body(brief: Brief, calendar_created: list[dict], date_str: 
 
 def _top_note(incomplete: bool, t: BriefText, assistant: str, translation_note: str = "",
               slept: bool = False, caught_up: bool = False, update: BriefNote | None = None,
-              demo: bool = False) -> str:
+              demo: bool = False, unconfirmed: tuple[str, ...] = ()) -> str:
     """The notes at the top of the Brief: first, that it is a demo made from made-up messages
     (#1029); it catches up an evening the computer was off at; the evening's update installed a
     new version or failed (#916); the computer slept during the run, so it came late; its
-    translation failed; or the model's reply was cut off."""
+    translation failed; the model's reply was cut off; or the gateway doesn't send it to the
+    `unconfirmed` Recipients yet (#1183)."""
     cut_off = t.reply_incomplete.format(assistant=assistant) if incomplete else ""
+    waiting = t.unconfirmed(len(unconfirmed), addresses=", ".join(unconfirmed)) if unconfirmed else ""
     notes = (t.demo if demo else "", t.caught_up if caught_up else "", _update_note(update, t),
-             t.slept if slept else "", translation_note, cut_off)
+             t.slept if slept else "", translation_note, cut_off, waiting)
     return "\n".join(note for note in notes if note)
 
 
@@ -590,6 +592,10 @@ class Night:
     update: BriefNote | None = None
     # The demo's Brief, made from the made-up Household's messages (#1029), which it says first.
     demo: bool = False
+    # The Recipients the gateway doesn't send the Brief to until they confirm their address (ADR
+    # 0033), whom it names to the others (#1183). Nor does this alone make a quiet night's Brief
+    # worth sending.
+    unconfirmed: tuple[str, ...] = ()
 
     @property
     def subject(self) -> str:
@@ -601,7 +607,8 @@ class Night:
                            _coverage_note(self.coverage, self.t, self.hosted),
                            _calendar_note(self.calendar_problem, bool(self.ics_events), self.t, self.assistant),
                            _top_note(self.incomplete, self.t, self.assistant, slept=self.slept,
-                                     caught_up=self.caught_up, update=self.update, demo=self.demo),
+                                     caught_up=self.caught_up, update=self.update, demo=self.demo,
+                                     unconfirmed=self.unconfirmed),
                            self.held_back, self.assistant)
 
 
@@ -694,7 +701,7 @@ def mail(night: Night, v: Version) -> Mail:
     coverage_note = _coverage_note(night.coverage, t, night.hosted)
     calendar_note = _calendar_note(night.calendar_problem, bool(night.ics_events), t, assistant)
     top_note = _top_note(night.incomplete, t, assistant, v.translation_note, night.slept,
-                         night.caught_up, night.update, night.demo)
+                         night.caught_up, night.update, night.demo, night.unconfirmed)
     attachments = [(name, payload, ics_action.MIME_TYPE) for name, payload in
                    ics_action.files(night.ics_events, night.tz, night.stamp, v.translated_event)]
     end = EndNote(t, night.hosted, unread_sender(t, night.write_to))

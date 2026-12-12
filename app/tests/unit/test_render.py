@@ -267,6 +267,36 @@ def test_a_catch_up_that_also_slept_says_both_the_catch_up_first():
     assert t.caught_up in mail.html
 
 
+@pytest.mark.parametrize("language", ["en", "zh", "fi"])
+def test_each_version_names_who_hasnt_confirmed_in_its_own_language(language):
+    # #1183: the gateway doesn't send to a Recipient who hasn't confirmed (ADR 0033).
+    reply, sources = the_normal_night("en")
+    t = TEXT[language]
+    night = brief_of(written(reply, sources), TEXT["en"], unconfirmed=(PARTNER,))
+
+    [mail] = mails(render.brief(night, [render.Version(t, [PARENT], night.brief)], []))
+
+    note = t.unconfirmed(1, addresses=PARTNER)
+    assert PARTNER in note
+    assert mail.text.split("\n")[2] == note
+    assert PARTNER in mail.html
+
+
+def test_two_who_havent_confirmed_are_named_together():
+    reply, sources = the_normal_night("en")
+    t = TEXT["en"]
+    night = brief_of(written(reply, sources), t, unconfirmed=(PARTNER, "grandma@example.fi"))
+
+    [mail] = mails(render.brief(night, [render.Version(t, [PARENT], night.brief)], []))
+
+    assert mail.text.split("\n")[2].startswith(
+        f"✉️ {PARTNER}, grandma@example.fi don't get the Brief yet")
+
+
+def test_a_note_of_who_hasnt_confirmed_alone_is_nothing_to_send():
+    assert render.nothing_to_show(brief_of(Brief(), TEXT["en"], unconfirmed=(PARTNER,)))
+
+
 def test_a_note_that_the_brief_catches_up_alone_is_nothing_to_send():
     assert render.nothing_to_show(brief_of(Brief(), TEXT["en"], caught_up=True))
 

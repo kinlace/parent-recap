@@ -9,14 +9,14 @@ import math
 import re
 import time
 import traceback
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Literal
 from zoneinfo import ZoneInfo
 
 from . import (ai_filter, gateway, held_back, languages, last_run, llm, private_files, render, run_report,
-               school_hours, slept, week_ahead, wilma_egress)
+               school_hours, send_key, slept, week_ahead, wilma_egress)
 from . import sources as source_registry
 from .actions import archive, calendar as calendar_action, email as email_action, imessage
 from .brief import Brief, EarlierBrief, RunNotes
@@ -683,6 +683,26 @@ def _send_nothing_read(cfg: Config, io: IO, read: _Read) -> None:
         _send(cfg, io, "email" if isinstance(item, render.Mail) else "imessage", lambda: item)
 
 
+def _unconfirmed(cfg: Config) -> tuple[str, ...]:
+    """The Brief's Recipients the gateway won't send it to tonight, as they haven't confirmed their
+    address (ADR 0033), for the Brief to name to the others (#1183): asked of the gateway without
+    mailing anyone a link again or asking for a key. None when the Household's Recipients confirm
+    nothing, or when the gateway couldn't say: the Brief goes out without the note."""
+    if not send_key.confirms(cfg):
+        return ()
+    try:
+        status = send_key.ensure(cfg, ask=False)
+    except Exception as e:  # noqa: BLE001 - the Brief goes out without the note
+        log.warning("Couldn't ask the gateway who confirmed: %s", e)
+        return ()
+    if status.result == send_key.FAILED:
+        log.warning("The Brief can't say who hasn't confirmed: %s", status.error)
+    if status.result != send_key.UNCONFIRMED:  # without a key, sending it says what to do
+        return ()
+    to = {r.address.lower() for r in cfg.email.to}
+    return tuple(a for a in status.unconfirmed if a in to)
+
+
 def _deliver(cfg: Config, io: IO, state: State, written: _Written) -> tuple[bool, bool, bool]:
     """Send tonight's Brief to each Recipient: whether an email went out, whether anyone got it,
     and whether everyone did. Delivered once any enabled channel gets it out; with none enabled
@@ -821,6 +841,8 @@ def _run(cfg: Config, options: Options, io: IO, caught_up: bool,
         log.info("DRY-RUN: body (%d chars):\n%s", len(body), body)
         return _Ended(0)
 
+    if cfg.email.enabled:
+        night = written.night = replace(night, unconfirmed=_unconfirmed(cfg))
     email_sent, delivered, everyone = _deliver(cfg, io, state, written)
     report.brief_ended("sent" if delivered else "failed")
     # Only mark .ics events as sent once the email actually went out, so a failed send retries tomorrow.

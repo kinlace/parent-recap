@@ -96,7 +96,10 @@ class BriefText:
     # {version} that waits for the family to start it, {asks}: the release's own sentence on
     # what they will be asked, in this language or English (#918)
     update_waiting: str
-    message_time: str                  # when a message came: {day} {month} {hour} {minute}
+    # At the top of a Brief the gateway sends, naming the {addresses} of the Recipients who haven't
+    # confirmed theirs, so it doesn't reach them yet, and what they do about it (ADR 0033, #1183)
+    unconfirmed: Plural
+    message_time: str                 # when a message came: {day} {month} {hour} {minute}
 
     # ── At the top of the original, sent to a Recipient whose translation failed
     translation_failed: str
@@ -248,6 +251,11 @@ EN = BriefText(
     update_waiting="🔄 Version {version} of Parent Recap is out, and installing it needs you at the "
                    "computer, so it is waiting for you. {asks} To install it, open Parent Recap Settings "
                    "and press Update now.",
+    unconfirmed=Plural(
+        one="✉️ {addresses} doesn't get the Brief yet: they need to press the link in Parent Recap's "
+            "confirmation email, from brief@parentrecap.com, first (look in Junk too).",
+        other="✉️ {addresses} don't get the Brief yet: each needs to press the link in Parent Recap's "
+              "confirmation email, from brief@parentrecap.com, first (look in Junk too)."),
     message_time="{month:02}-{day:02} {hour:02}:{minute:02}",
     translation_failed="⚠️ Tonight's Brief couldn't be translated, so here it is as it was written.",
     held_back="🔒 Held-back messages",
@@ -354,6 +362,11 @@ ZH = BriefText(
                      "打开 Parent Recap Settings，点“立即更新”。",
     update_waiting="🔄 Parent Recap 有新版本 {version} 了。安装它需要你在电脑前操作，所以它在等你来安装。{asks}"
                    "要安装的话，打开 Parent Recap Settings，点“立即更新”。",
+    unconfirmed=Plural(
+        one="✉️ {addresses} 还收不到日报：要先点一下 Parent Recap 确认邮件（发件人 brief@parentrecap.com）里的链接，"
+            "也看看垃圾邮件。",
+        other="✉️ {addresses} 还收不到日报：每人都要先点一下 Parent Recap 确认邮件（发件人 brief@parentrecap.com）"
+              "里的链接，也看看垃圾邮件。"),
     message_time="{month:02}-{day:02} {hour:02}:{minute:02}",
     translation_failed="⚠️ 今晚的日报没能翻译成功，下面是原文。",
     held_back="🔒 未交给 AI 的消息",
@@ -468,6 +481,11 @@ FI = BriefText(
     fix_unreachable="Sinun ei tarvitse tehdä mitään.",
     fix_other="Jos Macissa ei ollut verkkoyhteyttä, tämä korjaantuu itsestään. Jos ongelma toistuu, kirjoita "
               "{assistant}-avustajalle ”tarkista Parent Recap”.",
+    unconfirmed=Plural(
+        one="✉️ {addresses} ei vielä saa koostetta: hänen pitää ensin avata linkki Parent Recapin "
+            "vahvistusviestissä, jonka lähettäjä on brief@parentrecap.com (katso myös roskaposti).",
+        other="✉️ {addresses} eivät vielä saa koostetta: kunkin pitää ensin avata linkki Parent Recapin "
+              "vahvistusviestissä, jonka lähettäjä on brief@parentrecap.com (katso myös roskaposti)."),
     message_time="{day}.{month}. klo {hour}.{minute:02}",
     translation_failed="⚠️ Tämäniltaista koostetta ei saatu käännettyä, joten tässä se on alkuperäisellä kielellä.",
     held_back="🔒 Viestit, joita tekoäly ei nähnyt",

@@ -21,6 +21,7 @@ import time_machine
 from conftest import NOW
 from nights import caught_up_last_night
 from family_brief import gateway as api, install_record, ops
+from family_brief.brief_text import TEXT
 from family_brief.config import Config
 from setup_page import at_finish, call, config_file, source, welcome
 from setup_page import clock, page  # noqa: F401
@@ -384,6 +385,62 @@ def test_the_brief_goes_only_to_the_recipients_who_confirmed(wilma_only, caplog)
     assert wilma_only.relay_keys == [made_key(wilma_only)]
     assert f"not sent to {PARTNER}, who has not confirmed their address yet" in caplog.text
     assert wilma_only.state()["brief_delivered_at"]
+
+
+def test_the_brief_tells_the_confirmed_recipient_who_doesnt_get_it_yet(wilma_only):
+    # #1183: parents don't run doctor after setup, so the Brief itself says it.
+    no_key(wilma_only)
+    wilma_only.cli("setup", "confirm")
+    wilma_only.confirm(PARENT)
+    mailed = list(wilma_only.confirmations)
+
+    assert wilma_only.run() == 0
+
+    [email] = wilma_only.sent
+    note = TEXT["en"].unconfirmed(1, addresses=PARTNER)
+    assert email.text.split("\n")[2] == note  # among the warnings under the heading
+    assert PARTNER in email.html and "Junk" in email.html
+    # Asking who confirmed mails nobody again.
+    assert wilma_only.confirmations == mailed
+    assert [b["resend"] for b in wilma_only.binds][-1] is False
+
+
+def test_once_everyone_confirmed_the_brief_says_nothing_of_it(wilma_only):
+    no_key(wilma_only)
+    wilma_only.cli("setup", "confirm")
+    wilma_only.confirm(PARENT, PARTNER)
+
+    assert wilma_only.run() == 0
+
+    [email] = wilma_only.sent
+    assert email.to == [PARENT, PARTNER]
+    assert "confirmation email" not in email.text and "Junk" not in email.text
+
+
+def test_a_key_made_by_hand_puts_no_confirmation_note_in_the_brief(wilma_only):
+    assert wilma_only.run() == 0
+
+    [email] = wilma_only.sent
+    assert "confirmation email" not in email.text
+
+
+def test_a_gateway_that_cannot_say_who_confirmed_still_sends_the_brief(wilma_only, caplog):
+    no_key(wilma_only)
+    wilma_only.cli("setup", "confirm")
+    wilma_only.confirm(PARENT, PARTNER)
+    real = api._post
+
+    def down(url, path, body, timeout, headers):
+        if path == "/v1/brief/recipients":
+            raise TimeoutError("timed out")
+        return real(url, path, body, timeout, headers)
+
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(api, "_post", down)
+        assert wilma_only.run() == 0
+
+    [email] = wilma_only.sent
+    assert "confirmation email" not in email.text
 
 
 def test_with_nobody_confirmed_the_night_waits_and_the_note_says_to_confirm(wilma_only, caplog):
