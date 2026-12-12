@@ -5,11 +5,14 @@ of which links exist. The one exception is a link with seats (#864), which many 
 once it is full or expired it answers 410 with a page saying sign-up through it is closed and how
 to reach the maintainers, since its code is no secret among those it was given to.
 
-On a link with seats, each family's sign-up is told apart from the others' by a random token of
-its own, which the first post hands out: the second post carries it in a hidden field, and the
-page with the steps in its address (`?s=`). The answers and the steps wait under it; on a one-seat
-link, under the code, as before. A seat is taken when the second post starts the Household, so a
-family never waits through the steps for a seat that is gone, and given back if it isn't made.
+On a link with seats, each family's sign-up is told apart from the others' by a random sign-up id
+of its own (`token` in the code; not the link, which is the code), which the first post hands
+out: the second post carries it in a hidden field, and the page with the steps in its address
+(`?s=`). The answers and the steps wait under it; on a one-seat link, under the code, as before.
+At most MAX_PENDING sign-ups wait between their steps on one link, so a link anyone may have
+can't fill the memory. A seat is taken when the second post starts the Household, so a family
+never waits through the steps for a seat that is gone, and given back if it isn't made; a
+service stopped while making one leaves its seat used.
 
 Signing up takes two posts of the page. The first checks the Wilma sign-in before anything is
 made, so a wrong password is said at once and the link stays good, and answers with MyClub
@@ -97,6 +100,7 @@ SLOTS = tuple(f"21:{minute:02d}" for minute in range(0, 60, 5))
 HOUSEHOLD_SECONDS = 600  # `signup household` signs in to Wilma and installs the evening jobs
 FIRST_BRIEF_SECONDS = 900  # as long as the setup page gives its first Brief
 PENDING_MINUTES = 30  # how long the checked answers wait for the MyClub step
+MAX_PENDING = 50  # sign-ups one link may have between their two steps at once
 RESULT_HOURS = 24  # how long how a sign-up ended waits for its page to see it
 # Hotmail and Outlook.com, by their domains' first part: they may put a new sender in Junk.
 JUNK_PRONE = ("hotmail", "outlook", "live", "msn")
@@ -290,6 +294,9 @@ class Service:
             if not typed.name or "@" in typed.name:
                 return again("invalid-name", HTTPStatus.BAD_REQUEST)
             note = " · ".join(n for n in (invite.note, typed.name) if n)
+            # A link anyone may have can't fill the memory with answers waiting (#864).
+            if sum(k.startswith(code) for k in self._pending) >= MAX_PENDING:
+                return again("failed", HTTPStatus.SERVICE_UNAVAILABLE)
             expires = now + timedelta(minutes=PENDING_MINUTES)
             recipients = [{"address": r.address, "language": r.language}
                           for r in typed.recipients]

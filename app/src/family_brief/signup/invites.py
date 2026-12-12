@@ -24,7 +24,7 @@ import os
 import re
 import secrets
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -161,8 +161,7 @@ class Store:
                 self._seats(invite, invite.used - 1)
 
     def _seats(self, invite: Invite, used: int) -> None:
-        changed = Invite(invite.code, invite.expires, invite.recipients, invite.language,
-                         invite.note, invite.seats, used)
+        changed = replace(invite, used=used)
         self._write(self._invites / f"{invite.code}.json", json.dumps(changed.to_json(), indent=2))
 
     def retire(self, code: str) -> None:
