@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import IO, Any
 from zoneinfo import ZoneInfo
 
-from . import __version__, agent_connector_calls, held_back, render, run, school_hours, sources, week_ahead
+from . import __version__, agent_connector_calls, held_back, render, run, run_lock, school_hours, sources, week_ahead
 from .actions import archive
 from .agent_filter import AgentFilter
 from .brief import Brief, from_archive
@@ -179,7 +179,7 @@ def _refreshable(cfg: Config, source: sources.Source) -> bool:
     return source.hosted_refreshable if cfg.hosted else source.refreshable
 
 
-_HOSTED_EVERY = f"{HOSTED_REFRESH_EVERY.seconds // 60} minutes"
+_HOSTED_EVERY = f"{int(HOSTED_REFRESH_EVERY.total_seconds()) // 60} minutes"
 
 
 def _hosted_refreshed() -> str:
@@ -553,13 +553,17 @@ def refresh(cfg: Config, now: datetime, source: str | None = None) -> dict[str, 
         household = [wanted]
     readable = [s.name for s in household if _refreshable(cfg, s) and s.name not in unread]
     waiting: list[str] = []  # what a Hosted Household's refresh would read, were it not too soon
+    running: list[str] = []  # or were the evening run not reading it right now
     last_refresh = next_refresh = None
     if cfg.hosted and readable:
         last_refresh = _last_refresh(cfg)
-        if last_refresh is not None and now - last_refresh < HOSTED_REFRESH_EVERY:
+        if run_lock.is_busy(cfg):
+            # A second Wilma sign-in could end the evening run's session, and its Brief miss Wilma.
+            running, readable = readable, []
+        elif last_refresh is not None and timedelta(0) <= now - last_refresh < HOSTED_REFRESH_EVERY:
             waiting, readable = readable, []
             next_refresh = last_refresh + HOSTED_REFRESH_EVERY
-        else:
+        else:  # a time ahead of now, as after the clock was set back, doesn't hold refresh off
             _mark_refresh(cfg, now)  # before reading, so a read that fails or is stopped counts
             next_refresh = now + HOSTED_REFRESH_EVERY
     reading = cfg.model_copy(deep=True)  # each lookback reaches back to its last caught-up run
@@ -574,6 +578,9 @@ def refresh(cfg: Config, now: datetime, source: str | None = None) -> dict[str, 
             why = _not_refreshable(cfg, s, state, tz)
         elif s.name in unread:
             why = f"{s.label()} can't be read now: it {unread[s.name].reason}, which the parent does on the setup page."
+        elif s.name in running:
+            why = (f"{s.label()} is being read by the evening run right now; refresh can read it again once that "
+                   "run is done, in a few minutes. What the last evening run read of it is in recent_messages.")
         elif s.name in waiting and last_refresh and next_refresh:
             why = (f"{s.label()} was last read again at {last_refresh.astimezone(tz):%H:%M}, and can be read again "
                    f"from {next_refresh.astimezone(tz):%H:%M}. What the evening run read of it is in recent_messages.")
@@ -593,12 +600,17 @@ def refresh(cfg: Config, now: datetime, source: str | None = None) -> dict[str, 
     shown.sort(key=lambda m: m.timestamp, reverse=True)
     agent = AgentFilter(cfg, [m.to_dict() for m in shown])
     since = state.last_run_at
-    notes = [(f"The messages are those that came since the last evening run ({_iso(since, tz)}); "
-              "recent_messages has the earlier ones. " if since else
-              "Parent Recap's evening run hasn't run yet, so the messages are all those of the last day or so. ")
-             + ("The events are the coming exams Wilma gives now, whether or not a Brief listed them."
-                if cfg.hosted else
-                "The events are the coming ones the calendars give now, whether or not a Brief listed them.")]
+    refreshed = [s.label() for s in household if s.name in coverage and not coverage[s.name]["error"]]
+    if refreshed:
+        notes = [(f"The messages are those that came since the last evening run ({_iso(since, tz)}); "
+                  "recent_messages has the earlier ones. " if since else
+                  "Parent Recap's evening run hasn't run yet, so the messages are all those of the last day or so. ")
+                 + ("The events are the coming exams Wilma gives now, whether or not a Brief listed them."
+                    if cfg.hosted else
+                    "The events are the coming ones the calendars give now, whether or not a Brief listed them.")]
+    else:
+        notes = ["Nothing was read again now; not_refreshed says why. recent_messages and upcoming answer from "
+                 "what the evening runs read."]
     if held:
         notes.append(_HELD_BACK_NOTE)
     if cfg.demo:
@@ -608,7 +620,7 @@ def refresh(cfg: Config, now: datetime, source: str | None = None) -> dict[str, 
     result: dict[str, Any] = {
         "as_of": now.astimezone(tz).isoformat(timespec="seconds"),
         "since": _iso(since, tz),
-        "refreshed": [s.label() for s in household if s.name in coverage and not coverage[s.name]["error"]],
+        "refreshed": refreshed,
         "messages": [_item(agent, m, kids[m.source, m.external_id], tz) for m in shown],
         "events": [_event(cfg, agent, e) for e in sorted(events, key=lambda e: e.start)],
         "held_back": _held_back(held),

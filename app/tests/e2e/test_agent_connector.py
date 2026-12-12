@@ -29,7 +29,8 @@ import time_machine
 from conftest import (GATEWAY_KEY, NOW, SAYS_SOMETHING, Harness, eepos_entry, eepos_student, evaka_child, evaka_event,
                       msg, myclub_event)
 
-from family_brief import linked_device
+from family_brief import linked_device, run_lock
+from family_brief.config import Config
 
 # Three evenings ago, the evening before last is missing, and tonight. NOW is 2026-09-27 21:00.
 THREE_EVENINGS_AGO = [
@@ -837,6 +838,24 @@ def test_a_wilma_message_a_hosted_refresh_saw_still_reaches_the_next_evening_s_b
         assert harness.run() == 0
 
     assert "message:501" in [m["external_id"] for m in harness.model_payload()["messages"]]
+
+
+def test_a_hosted_refresh_while_the_evening_run_reads_reads_nothing_and_doesnt_count(harness, client):
+    """A second Wilma sign-in could end the evening run's session, so refresh leaves Wilma to it."""
+    hosted_after_the_evening_run(harness)
+    wilma = harness.source_fakes["wilma"]
+    cfg = Config.load(harness.home / ".family" / "config.yaml")
+
+    with time_machine.travel(NOW + timedelta(minutes=30), tick=False):
+        with run_lock.exclusive(cfg):
+            during = refresh(client)
+        after = refresh(client)
+
+    assert during["refreshed"] == [] and during["messages"] == []
+    [why] = [s["why"] for s in during["not_refreshed"] if s["source"] == "Wilma"]
+    assert "evening run" in why and "right now" in why
+    assert during["next_refresh_at"] is None
+    assert after["refreshed"] == ["Wilma"] and wilma.ran  # it didn't count toward the 15 minutes
 
 
 def test_a_failing_hosted_wilma_read_answers_from_the_archive_in_one_line_and_still_counts(harness, client):
