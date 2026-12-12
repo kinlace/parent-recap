@@ -56,14 +56,13 @@ Record on chatgpt.com with **Memory off** (Settings → Personalization), so not
 
 The listing is `mcp-registry/server.json`: name `io.github.kinlace/parent-recap`, the remote server only, no package. PulseMCP and Glama read new servers from this registry. Tracked in #1185.
 
-Publish from this folder, signed in to GitHub as a member of the kinlace org:
+Publish with the workflow `.github/workflows/mcp-registry.yml` (#1193): a maintainer's own `mcp-publisher login github` can publish only under their user name, and `io.github.kinlace/` needs GitHub Actions' OIDC. Check the file locally first, then run the workflow:
 
 ```sh
-brew install mcp-publisher
-cd directory/mcp-registry
-mcp-publisher validate
-mcp-publisher login github   # opens GitHub's device flow: type the code it shows at github.com/login/device
-mcp-publisher publish
+cd directory/mcp-registry && mcp-publisher validate
+gh workflow run mcp-registry.yml -R kinlace/parent-recap
 ```
+
+First published on 2026-12-12 as `io.github.kinlace/parent-recap` 1.0.0.
 
 To change the listing, raise `version` in `server.json` and publish again. A published version can't be edited or deleted.
