@@ -691,6 +691,30 @@ def test_every_tool_says_it_only_reads_and_changes_nothing(harness, client):
         assert tool["annotations"]["openWorldHint"] is (tool["name"] == "refresh"), tool["name"]
 
 
+# ── What the agent matches a parent's question to (#1173)
+
+
+def test_the_tools_and_instructions_use_the_words_parents_ask_with(harness, client):
+    answers = client.session({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+
+    tools = {t["name"]: f"{t['title']} {t['description']}" for t in answers[2]["result"]["tools"]}
+    for word in ("bring", "exam", "kokeet", "retki", "permission slip", "vanhempainilta", "harrastus"):
+        assert word in tools["upcoming"], word
+    for word in ("homework", "läksyt", "Wilma-viesti", "tiedote", "lupa", "teacher"):
+        assert word in tools["recent_messages"], word
+    instructions = answers["init"]["result"]["instructions"]
+    for word in ("bring or pack tomorrow", "homework", "permission slips", "läksyt", "koe", "Wilma-viesti",
+                 "läxor", "контрольная", "refresh"):
+        assert word in instructions, word
+    for text in (instructions, *tools.values()):
+        # Facts about the tools: one call from the archive, never a Wilma sign-in.
+        assert "signs in to Wilma" in text or "signing in to Wilma" in text or "never signs in" in text
+        # Never a preference over other tools (app directories forbid it), and never that reading
+        # leaves Wilma as it was: Wilma shows what the evening run read as read (#1177).
+        for claim in ("instead", "rather than", "changes nothing", "marks", "unread", "browser"):
+            assert claim not in text, claim
+
+
 def hosted(harness: Harness) -> None:
     harness.config["hosted"] = True
 
@@ -708,6 +732,9 @@ def test_a_hosted_household_has_no_refresh(harness, client):
         assert tool["annotations"] == {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
     assert tools["recent_messages"]["inputSchema"]["properties"]["days"]["maximum"] == 30
     assert "refresh" not in json.dumps(tools)
+    # Nothing is read again on the server, so the data is the last evening run's (ADR 0058).
+    assert "refresh" not in answers["init"]["result"]["instructions"]
+    assert "as of the last evening run" in answers["init"]["result"]["instructions"]
     assert answers[3]["result"]["isError"] is True
     assert "No tool is called 'refresh'" in answers[3]["result"]["content"][0]["text"]
 
