@@ -6,7 +6,9 @@ the time its Brief comes (its config's, which `signup health` says, #780), when 
 ended and how, how long it took and its peak memory, each of doctor's checks by its key with its
 status, and a mark when the last run failed or is overdue. A Household whose last run or doctor
 named a cause for what it couldn't read, such as the Finnish egress for Wilma not answering (ADR
-0046), is marked too, with that cause on a line of its own. Last, when the server waits for a reboot to apply updates, it says so (#745).
+0046), is marked too, with that cause on a line of its own. Then each open Invite Link, by its note,
+with its seats used of its seats and when it expires (#864), never its code. Last, when the server
+waits for a reboot to apply updates, it says so (#745).
 
 `signup health` is the Household's side: it reads its own last-run.json and state.json, runs
 doctor's checks without the model's test call (which spends the Household's budget), and prints
@@ -32,7 +34,7 @@ from .. import last_run, ops, wilma_egress
 from ..config import Config
 from ..state import State
 from .host import PROGRAM, HostError, HouseholdHost
-from .invites import HouseholdRecord, Store
+from .invites import HouseholdRecord, Invite, Store
 from .server import _last_json
 
 HEALTH_SECONDS = 300  # doctor signs in to Wilma and downloads each MyClub calendar
@@ -184,13 +186,25 @@ def line(s: Status) -> str:
 
 
 def report(store: Store, host: HouseholdHost,
-           reboot_required: Path = REBOOT_REQUIRED) -> int:
-    """Prints each Household's status as it's read, then whether the server waits for a reboot;
-    1 when any Household is marked or unknown."""
+           reboot_required: Path = REBOOT_REQUIRED, now: datetime | None = None) -> int:
+    """Prints each Household's status as it's read, then the open Invite Links, then whether the
+    server waits for a reboot; 1 when any Household is marked or unknown."""
     code = _households(store, host)
+    links = store.invites(now or datetime.now(timezone.utc))
+    if links:
+        # Begins with no mark, so it isn't read as a Household's line (`admin check`).
+        print("\nOpen Invite Links:\n" + "\n".join(invite_line(i) for i in links))
     if reboot_required.exists():
         print(f"\n{REBOOT_PENDING}")
     return code
+
+
+def invite_line(invite: Invite) -> str:
+    """An open Invite Link as the maintainers tell it apart: its note, not its code, which
+    signs a Household up."""
+    seats = "seat" if invite.seats == 1 else "seats"
+    return (f"- {invite.note or '(no note)'}: {invite.used} of {invite.seats} {seats} used, "
+            f"until {invite.expires.astimezone(timezone.utc):%Y-%m-%d %H:%M} UTC")
 
 
 def _households(store: Store, host: HouseholdHost) -> int:

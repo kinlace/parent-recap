@@ -189,9 +189,6 @@ The nights and helpers more than one `test_nightly_*.py` uses are in `e2e/nights
 | `test_uninstall.py`                        | `uninstall` removes what setup made, and nothing else                  |
 | `test_new_source_doctor_uninstall.py`      | A Source added only to the registry in `doctor` and `uninstall`        |
 | `test_setup_page_browser.py`               | Main paths and each step's own, in a real browser (ADR 0024)           |
-| `test_signup.py`                           | Hosted sign-up: page, name, Wilma and a bare town's own one (#1064), the town's Wilma sites (#1072), reviewed and best-effort languages (#1094), MyClub, Brief, mail, 404s, removal |
-| `test_hosted_status.py`                    | `signup status`: each Household's last run and doctor, nothing private; the Demo Household made once, marked, named but not checked or counted (#1155) |
-| `test_hosted_household.py`                 | `signup show`, `recipients`, `myclub`: one Household seen and changed  |
 
 The page's server, its calls and the steps several files walk through are in `e2e/setup_page.py`.
 
@@ -200,6 +197,15 @@ What only the page does gets a browser test: a step it shows or hides, a button 
 text it picks for a result, or a path a family clicks through. These are marked `browser`, run
 headless Chromium through Playwright and skip, saying why, where it isn't installed. They are the
 slowest tests, so add one for a main path, not for each result.
+
+## End-to-end tests: the hosted sign-up
+
+| File                       | What it covers                                                         |
+| -------------------------- | ---------------------------------------------------------------------- |
+| `test_signup.py`           | Hosted sign-up: page, name, Wilma and a bare town's own one (#1064), the town's Wilma sites (#1072), reviewed and best-effort languages (#1094), MyClub, Brief, mail, 404s, removal |
+| `test_signup_seats.py`     | Invite Links with seats (#864): several families on one link, the last seat taken once, a failed sign-up's seat given back, the closed page (410), `--seats`, open links in `signup status` |
+| `test_hosted_status.py`    | `signup status`: each Household's last run and doctor, nothing private; the Demo Household made once, marked, named but not checked or counted (#1155) |
+| `test_hosted_household.py` | `signup show`, `recipients`, `myclub`: one Household seen and changed  |
 
 ## End-to-end tests: the update
 

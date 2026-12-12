@@ -1,7 +1,15 @@
 """The sign-up service's HTTP side (ADR 0031): `GET /join/<code>` shows the page under a valid
 Invite Link, `POST /join/<code>` signs the Household up, and anything else, a code that isn't
 good any more included, gets the gateway's web server's usual 404, so the service says nothing
-of which links exist.
+of which links exist. The one exception is a link with seats (#864), which many families share:
+once it is full or expired it answers 410 with a page saying sign-up through it is closed and how
+to reach the maintainers, since its code is no secret among those it was given to.
+
+On a link with seats, each family's sign-up is told apart from the others' by a random token of
+its own, which the first post hands out: the second post carries it in a hidden field, and the
+page with the steps in its address (`?s=`). The answers and the steps wait under it; on a one-seat
+link, under the code, as before. A seat is taken when the second post starts the Household, so a
+family never waits through the steps for a seat that is gone, and given back if it isn't made.
 
 Signing up takes two posts of the page. The first checks the Wilma sign-in before anything is
 made, so a wrong password is said at once and the link stays good, and answers with MyClub
@@ -27,7 +35,8 @@ and eVaka sign-ins, the links and the key on its stdin, and its first Brief, mad
 fails takes back the user with its files and jobs and the key, and the link stays good. Once made,
 the Household is listed in the store, under its Invite Link's note joined with what the family
 asked to be called on the first post (#814), its link retired, and the maintainers mailed through
-the household host; a mail that can't go is logged and the Household stays made. The page says its
+the household host; a mail that can't go is logged and the Household stays made. A link with
+seats isn't retired: the seat its Household took stays used. The page says its
 first Brief was sent.
 
 The Household is made in the background: the second post is answered at once with a redirect to
@@ -49,6 +58,7 @@ import hashlib
 import json
 import logging
 import re
+import secrets
 import socketserver
 import tempfile
 import threading
@@ -65,7 +75,7 @@ from ..config import Config, Kid
 from ..setup_server.first_brief import BRIEF_LOOKBACK_HOURS
 from . import page
 from .host import PROGRAM, HostError, HouseholdHost, user_name
-from .invites import LANGUAGES, RECIPIENT_LANGUAGES, HouseholdRecord, Recipient, Store
+from .invites import LANGUAGES, RECIPIENT_LANGUAGES, HouseholdRecord, Invite, Recipient, Store
 
 # MyClub's, Eepos's and eVaka's code is in their folders (ADR 0051); the sign-up's MyClub, Eepos
 # and eVaka steps reach it through their records until the page is split by Source.
@@ -90,6 +100,7 @@ PENDING_MINUTES = 30  # how long the checked answers wait for the MyClub step
 RESULT_HOURS = 24  # how long how a sign-up ended waits for its page to see it
 # Hotmail and Outlook.com, by their domains' first part: they may put a new sender in Junk.
 JUNK_PRONE = ("hotmail", "outlook", "live", "msn")
+TOKEN = re.compile(r"[A-Za-z0-9_-]{22}")  # a sign-up's on a link with seats: token_urlsafe(16)'s
 EMAIL = re.compile(r"[^@\s<>,;\"']+@[^@\s<>,;\"']+\.[^@\s<>,;\"']+")
 HEADERS = {
     # The page's only style is its inline <style>, by its hash; no script at all.
@@ -123,14 +134,26 @@ class Service:
 
     # ---------------------------------------------------------------- the page
 
-    def show(self, code: str, language: str | None) -> tuple[HTTPStatus, str | None]:
-        if (shown := self._shown(code)) is not None:
+    def show(self, code: str, language: str | None,
+             token: str = "") -> tuple[HTTPStatus, str | None]:
+        """The link's page, or for the sign-up `token` stands for on a link with seats, its
+        steps."""
+        if (shown := self._shown(_key(code, token))) is not None:
             return shown
         invite = self.store.valid(code, self.now())
         if invite is None:
-            return HTTPStatus.NOT_FOUND, None
+            return self._closed(code, language)
         language = language if language in LANGUAGES else invite.language
         return HTTPStatus.OK, self._form(language, page.Typed(recipients=invite.recipients))
+
+    def _closed(self, code: str, language: str | None) -> tuple[HTTPStatus, str | None]:
+        """A link that doesn't sign up any more: the closed page for one with seats (#864), and
+        for any other code, the bare 404 that says nothing of which exist."""
+        invite = self.store.find(code)
+        if invite is None or invite.seats == 1:
+            return HTTPStatus.NOT_FOUND, None
+        return HTTPStatus.GONE, page.closed(language if language in LANGUAGES
+                                            else invite.language)
 
     def _form(self, language: str, typed: page.Typed, error: str | None = None) -> str:
         """The first step's form, offering each town once, then each of its entries, which a
@@ -214,22 +237,30 @@ class Service:
             return progress.page
 
     def sign_up(self, code: str, fields: dict[str, str]) -> tuple[HTTPStatus, str | None]:
+        """The page's post: a page, or a redirect to the steps (SEE_OTHER) with what the link's
+        own address takes after it, `?s=` and the sign-up's token on a link with seats."""
+        token = fields.get("s", "") if TOKEN.fullmatch(fields.get("s", "")) else ""
+        key = _key(code, token)
         with self._lock:
             with self._progress_lock:
-                if code in self._progress:  # posted again: back to the steps
-                    return HTTPStatus.SEE_OTHER, ""
+                if key in self._progress:  # posted again: back to the steps
+                    return HTTPStatus.SEE_OTHER, _after(token)
             now = self.now()
             invite = self.store.valid(code, now)
             if invite is None:
-                return HTTPStatus.NOT_FOUND, None
+                self._pending.pop(key, None)
+                return self._closed(code, fields.get("lang"))
             self._pending = {c: p for c, p in self._pending.items() if p.expires > now}
             language = fields.get("lang") if fields.get("lang") in LANGUAGES else invite.language
             if fields.get("step") == "myclub":
-                if code in self._pending:
-                    return self._make(code, fields)
+                if key in self._pending:
+                    return self._make(code, key, invite, fields)
                 return HTTPStatus.OK, self._form(language, page.Typed(
                     recipients=invite.recipients), "expired")
-            self._pending.pop(code, None)  # signing in again starts over
+            self._pending.pop(key, None)  # signing in again starts over
+            # Each family's own on a link with seats, which many share (#864).
+            token = secrets.token_urlsafe(16) if invite.seats > 1 else ""
+            key = _key(code, token)
             typed = page.Typed(fields.get("town", "").strip(), fields.get("username", "").strip(),
                                _recipients(fields, language), _kids(fields), _name(fields),
                                fields.get("wilma", ""))
@@ -263,11 +294,11 @@ class Service:
             recipients = [{"address": r.address, "language": r.language}
                           for r in typed.recipients]
             if picked is None:
-                self._pending[code] = _Pending(language, expires, {
+                self._pending[key] = _Pending(language, expires, {
                     "language": language, "recipients": recipients,
                     "kids": [{"name": name} for name in typed.kids],
-                }, note)
-                return HTTPStatus.OK, page.myclub(language, typed.kids, wilma=False)
+                }, note, token)
+                return HTTPStatus.OK, page.myclub(language, typed.kids, wilma=False, token=token)
             tenant, town = picked
             checked, students = setup_wilma.check(tenant, typed.username, password)
             if checked["result"] in ("wrong-password", "no-kids"):
@@ -277,7 +308,7 @@ class Service:
                             checked.get("reason") or checked["result"])
                 return again("sign-in-failed")
 
-            self._pending[code] = _Pending(language, expires, {
+            self._pending[key] = _Pending(language, expires, {
                 "language": language, "city": town, "recipients": recipients,
                 "kids": [{"name": k["name"],
                           **({"school": k["school"]} if k.get("school") else {}),
@@ -286,19 +317,22 @@ class Service:
                 "wilma": {"tenant": {"url": tenant["url"], "name": tenant["name"]},
                           "username": typed.username, "password": password,
                           "students": students},
-            }, note)
-            return HTTPStatus.OK, page.myclub(language, self._pending[code].kids())
+            }, note, token)
+            return HTTPStatus.OK, page.myclub(language, self._pending[key].kids(), token=token)
 
-    def _make(self, code: str, fields: dict[str, str]) -> tuple[HTTPStatus, str]:
-        """The MyClub step: checks each link given, then has the Household made from the answers
-        the first step checked, and sends the page to its steps."""
-        pending = self._pending[code]
+    def _make(self, code: str, key: str, invite: Invite,
+              fields: dict[str, str]) -> tuple[HTTPStatus, str | None]:
+        """The MyClub step: checks each link given, then, on a link with seats once it has
+        taken one, has the Household made from the answers the first step checked, and sends
+        the page to its steps."""
+        pending = self._pending[key]
         language, kids, wilma = pending.language, pending.kids(), pending.wilma()
         typed = (fields.get("eepos_school", "").strip(), fields.get("eepos_username", "").strip())
         typed_evaka = (fields.get("evaka_city", "").strip(), fields.get("evaka_username", "").strip())
 
         def again(error: str, kid: str | None = None) -> tuple[HTTPStatus, str]:
-            return HTTPStatus.OK, page.myclub(language, kids, error, kid, wilma, typed, typed_evaka)
+            return HTTPStatus.OK, page.myclub(language, kids, error, kid, wilma, typed, typed_evaka,
+                                              pending.token)
         # Each Kid's links, one per club (#810); an empty field leaves it out, and a Kid without
         # one has MyClub off. One link for two Kids would write every event twice, under both
         # names (#209).
@@ -318,7 +352,11 @@ class Service:
         if not wilma and not links and signin is None and daycare is None:  # nothing to read
             log.info("A sign-up without Wilma gave no MyClub link, Eepos or eVaka sign-in")
             return again("need-myclub")
-        del self._pending[code]
+        del self._pending[key]
+        seated = invite.seats > 1
+        if seated and not self.store.take_seat(code, self.now()):  # its last seat just went
+            log.info("A sign-up wasn't taken: the link is closed")
+            return self._closed(code, language)
         if signin is not None:
             pending.answers["eepos"], pending.unmatched = signin
         if daycare is not None:
@@ -326,23 +364,27 @@ class Service:
         progress = _Progress(language, page.steps(wilma, bool(links), signin is not None,
                                                   daycare is not None))
         with self._progress_lock:
-            self._progress[code] = progress
-        threading.Thread(target=self._make_in_turn, args=(code, pending, links, progress),
+            self._progress[key] = progress
+        threading.Thread(target=self._make_in_turn,
+                         args=(code, pending, links, progress, seated),
                          name="household-maker", daemon=True).start()
-        return HTTPStatus.SEE_OTHER, ""
+        return HTTPStatus.SEE_OTHER, _after(pending.token)
 
     def _make_in_turn(self, code: str, pending: _Pending, links: dict[str, list[str]],
-                      progress: _Progress) -> None:
+                      progress: _Progress, seated: bool = False) -> None:
         """Makes the Household once those posted before it are made; the page stops asking
-        however that ends."""
+        however that ends. A `seated` one that isn't made gives its link's seat back, whatever
+        stopped it."""
         with self._turns:
             self._queue.append(progress)
             self._turns.wait_for(lambda: self._queue[0] is progress)
         progress.started = True
         try:
-            self._make_household(code, pending, links, progress)
+            self._make_household(code, pending, links, progress, seated)
         finally:
             if progress.page is None:  # stopped by what no step expects
+                if seated and not progress.made:
+                    self.store.give_back_seat(code)
                 progress.end(self.now(), HTTPStatus.INTERNAL_SERVER_ERROR,
                              page.failed(pending.language, steps=progress.names))
             with self._turns:
@@ -350,9 +392,10 @@ class Service:
                 self._turns.notify_all()
 
     def _make_household(self, code: str, pending: _Pending, links: dict[str, list[str]],
-                        progress: _Progress) -> None:
+                        progress: _Progress, seated: bool = False) -> None:
         """Makes the Household, marking each step on `progress` as it ends, or takes back what
-        was made."""
+        was made. A one-seat link is retired by it; a `seated` one keeps the seat it took, or
+        gets it back when it isn't made."""
         language, kids = pending.language, pending.kids()
         name = user_name()
         evening = _evening(self.store.households())
@@ -363,12 +406,16 @@ class Service:
             log.error("Household %s wasn't created, and what was made is taken back: %s",
                       name, failure.raised(e, "Signing up"))
             self._take_back(name)
+            if seated:  # before the page says so, so the seat is there when it does
+                self.store.give_back_seat(code)
             progress.end(self.now(), HTTPStatus.INTERNAL_SERVER_ERROR,
                          page.failed(language, progress.steps, progress.names))
             return
         self.store.add_household(HouseholdRecord(name, evening, self.now().isoformat(),
                                                  pending.note))
-        self.store.retire(code)
+        progress.made = True
+        if not seated:
+            self.store.retire(code)
         log.info("Household %s created from an Invite Link, %s, with MyClub for %d of %d Kids%s; "
                  "its first Brief was sent, and the next come at %s", name,
                  "with Wilma" if pending.wilma() else "without Wilma", len(links), len(kids),
@@ -420,6 +467,7 @@ class _Pending:
     expires: datetime
     answers: dict[str, Any]
     note: str = ""  # the Invite Link's with the family's name, for the Household's record
+    token: str = ""  # which sign-up it is on a link with seats (#864); none on a one-seat link
     unmatched: list[str] = field(default_factory=list)  # Eepos students who are none of the Kids
     evaka_unmatched: list[str] = field(default_factory=list)  # eVaka children who are none of them
 
@@ -440,9 +488,21 @@ class _Progress:
     steps: int = 0  # of `names`
     page: tuple[HTTPStatus, str] | None = None
     ended: datetime | None = None
+    made: bool = False  # once the Household is listed in the store
 
     def end(self, now: datetime, status: HTTPStatus, html: str) -> None:
         self.ended, self.page = now, (status, html)
+
+
+def _key(code: str, token: str) -> str:
+    """What a sign-up's answers and steps wait under: the code, with its token on a link with
+    seats (#864); a token that isn't one of ours is left out."""
+    return f"{code}?{token}" if TOKEN.fullmatch(token) else code
+
+
+def _after(token: str) -> str:
+    """What the link's own address takes after it for the sign-up `token` stands for."""
+    return f"?s={token}" if token else ""
 
 
 def _recipients(fields: dict[str, str], language: str) -> list[Recipient]:
@@ -608,15 +668,16 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(HTTPStatus.OK, b"ok", "text/plain; charset=utf-8")
         if code and "/" not in code:
             if method == "GET":
-                language = parse_qs(query).get("lang", [None])[0]
-                status, html = service.show(code, language)
+                asked = parse_qs(query)
+                status, html = service.show(code, asked.get("lang", [None])[0],
+                                            asked.get("s", [""])[0])
             elif (body is not None
                   and self.headers.get_content_type() == "application/x-www-form-urlencoded"):
                 status, html = service.sign_up(code, _fields(body))
         if html is None:
             return self._send(HTTPStatus.NOT_FOUND, NOT_FOUND, "text/plain; charset=utf-8")
         if status == HTTPStatus.SEE_OTHER:  # to the link's own address, where the steps show
-            return self._send(status, b"", "text/plain; charset=utf-8", PREFIX + code)
+            return self._send(status, b"", "text/plain; charset=utf-8", PREFIX + code + html)
         self._send(status, html.encode(), "text/html; charset=utf-8")
 
     def _read_body(self) -> bytes | None:

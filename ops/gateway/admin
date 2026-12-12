@@ -71,8 +71,10 @@ from zoneinfo import ZoneInfo
 USAGE = """\
 usage: sudo admin <task> [arguments]
 
-  invite --recipient ADDRESS[:LANGUAGE] ...  mint an Invite Link and print it (invite --help)
-  households                                 every Hosted Household's last run and checks
+  invite --recipient ADDRESS[:LANGUAGE] ...  mint an Invite Link and print it (invite --help);
+         --seats N                           for N Households, each its own, with no Recipients
+  households                                every Hosted Household's last run and checks, and
+                                             the open Invite Links' seats used
   keys [--addresses]                         every Gateway Key: who holds it, what it can do, on
                                              or off, made, last used, spend, how many addresses
                                              it has; --addresses prints them

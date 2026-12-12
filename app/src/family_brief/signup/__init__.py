@@ -47,6 +47,9 @@ def register(sub) -> None:
     invite.add_argument("--language", choices=LANGUAGES, default="fi",
                         help="The page's language until the family picks another")
     invite.add_argument("--days", type=int, default=DAYS, help="How many days the link works")
+    invite.add_argument("--seats", type=int, default=1, help="How many Households the link signs "
+                        "up, each its own (default: 1); a link with more than one carries no "
+                        "--recipient")
     invite.add_argument("--url", default=None, help="The address the link starts with "
                         "(default: https://$GATEWAY_HOST)")
     invite.add_argument("--note", default="", help="The maintainers' own note, such as whose "
@@ -111,11 +114,16 @@ def cmd_invite(args: argparse.Namespace) -> int:
     if args.days < 1:
         print("❌ --days is at least 1.", file=sys.stderr)
         return 2
-    invite = store().mint(recipients, args.language, datetime.now(timezone.utc), args.days,
-                          args.note)
+    try:
+        invite = store().mint(recipients, args.language, datetime.now(timezone.utc), args.days,
+                              args.note, args.seats)
+    except ValueError as e:
+        print(f"❌ {e} Nothing was minted.", file=sys.stderr)
+        return 2
     from .server import PREFIX
     print(f"{base.rstrip('/')}{PREFIX}{invite.code}")
-    print(f"It works once, until {invite.expires:%Y-%m-%d %H:%M} UTC.", file=sys.stderr)
+    works = "once" if invite.seats == 1 else f"for {invite.seats} Households"
+    print(f"It works {works}, until {invite.expires:%Y-%m-%d %H:%M} UTC.", file=sys.stderr)
     return 0
 
 
