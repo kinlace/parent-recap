@@ -8,6 +8,7 @@ each Household's user was left with, on the store and on what the maintainers' c
 """
 from __future__ import annotations
 
+import json
 import re
 import threading
 import time
@@ -198,8 +199,22 @@ def test_a_household_that_isn_t_made_gives_its_seat_back(signup, harness, step):
     assert signup.store.find(code).used == 1
 
 
+def test_a_link_with_seats_holds_only_so_many_sign_ups_between_their_steps(signup, monkeypatch):
+    from family_brief.signup import server
+    monkeypatch.setattr(server, "MAX_PENDING", 2)
+    code = seated(signup, 5)
+    first = first_step(signup, code, "Family A", "a@example.com")
+    first_step(signup, code, "Family B", "b@example.com")
+
+    r = sign_in(signup, code, name="Family C", r0="c@example.com")
+
+    assert r.status == 503 and said("en", "failed") in text(r)
+    # Those waiting still sign up, and make room.
+    assert finish(signup, code, first).status == 200
+    first_step(signup, code, "Family C", "c@example.com")
+
+
 def test_a_one_seat_link_s_file_is_as_before_and_one_with_seats_keeps_its_count(tmp_path):
-    import json
     store = Store(tmp_path)
     one = store.mint([Recipient("parent@example.com", "fi")], "fi", NOON)
     many = store.mint([], "en", NOON, note="public", seats=25)
