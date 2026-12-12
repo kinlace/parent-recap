@@ -11,6 +11,7 @@ of its answers means is the email Action's own test's (integration/test_email_ga
 Assertions are on the email the relay was given, doctor's lines, the state and the log."""
 from __future__ import annotations
 
+import html
 import json
 import logging
 from datetime import timedelta
@@ -316,6 +317,47 @@ def test_without_a_gateway_key_the_failure_note_says_to_confirm_and_the_night_wa
     [email] = sent_from_gmail.sent
     assert "Something new tonight" in email.text and email.to == ["parent@example.com"]
     assert "not sent to partner@example.com, who has not confirmed" in caplog.text
+
+
+def test_the_brief_tells_the_confirmed_recipients_who_hasnt_confirmed_yet(sent_from_gmail):
+    caught_up_last_night(sent_from_gmail)
+    no_key(sent_from_gmail)
+    assert sent_from_gmail.run() == 0  # gets the send-only key; nobody has confirmed yet
+    sent_from_gmail.confirm("parent@example.com")
+    mailed = len(sent_from_gmail.confirmations)
+
+    with time_machine.travel(NOW + timedelta(days=1), tick=False):
+        assert sent_from_gmail.run() == 0
+
+    [email] = sent_from_gmail.sent
+    assert email.to == ["parent@example.com"]
+    note = ("partner@example.com doesn't get this Brief yet: that address hasn't confirmed it wants it. "
+            "Open the email Parent Recap sent there from brief@parentrecap.com (look in Junk too) "
+            "and press the link in it.")
+    assert note in email.text and html.escape(note) in email.html
+    assert email.text.index(note) < email.text.index("Something new tonight")
+    assert len(sent_from_gmail.confirmations) == mailed  # asking who confirmed mailed nobody
+
+
+def test_once_everyone_confirmed_the_brief_has_no_note(sent_from_gmail):
+    caught_up_last_night(sent_from_gmail)
+    no_key(sent_from_gmail)
+    assert sent_from_gmail.run() == 0
+    sent_from_gmail.confirm("parent@example.com", "partner@example.com")
+
+    with time_machine.travel(NOW + timedelta(days=1), tick=False):
+        assert sent_from_gmail.run() == 0
+
+    [email] = sent_from_gmail.sent
+    assert email.to == ["parent@example.com", "partner@example.com"]
+    assert "hasn't confirmed" not in email.text
+
+
+def test_a_key_made_by_hand_adds_no_note(sent_from_gmail):
+    assert sent_from_gmail.run() == 0
+
+    [email] = sent_from_gmail.sent
+    assert "hasn't confirmed" not in email.text
 
 
 def test_without_a_gateway_key_doctor_gets_one_and_says_to_confirm(sent_from_gmail, capsys):
