@@ -457,6 +457,39 @@ def test_an_unregistered_redirect_uri_or_unknown_client_is_refused_without_a_red
     assert Agent(g, client_id="https://liar.example/client.json").start().status == 400
 
 
+CLAUDE_CODE = "https://claude.ai/oauth/claude-code-client-metadata"
+
+
+def test_a_loopback_redirect_uri_is_taken_on_any_port_and_either_loopback_host(gateway):
+    """Claude Code's document lists `http://localhost/callback` and listens on a port of its own
+    each session (#1198); the code is redeemed with the URI it was sent to, exactly."""
+    g = gateway
+    g.documents[CLAUDE_CODE] = json.dumps({**CHATGPT_DOCUMENT, "client_id": CLAUDE_CODE, "client_name": "Claude Code",
+                                           "redirect_uris": ["http://localhost/callback"]}).encode()
+
+    for given in ("http://localhost:3118/callback", "http://127.0.0.1:50000/callback", "http://[::1]:8080/callback"):
+        agent = Agent(g, client_id=CLAUDE_CODE, redirect_uri=given)
+        flow, _ = agent.address(PARENT)
+        assert agent.code(flow, g.mail.codes(PARENT)[-1]).status == 200
+        r = agent.consent(flow)
+        assert r.status == 303 and r.headers["location"].startswith(given + "?"), r.headers
+        assert agent.exchange(parse_qs(urlsplit(r.headers["location"]).query)["code"][0]).status == 200
+        g.clock.at += HOUR  # each address gets 3 codes an hour
+    agent = Agent(g, client_id=CLAUDE_CODE, redirect_uri="http://localhost:3118/callback")
+    flow, _ = agent.address(PARENT)
+    agent.code(flow, g.mail.codes(PARENT)[-1])
+    code = parse_qs(urlsplit(agent.consent(flow).headers["location"]).query)["code"][0]
+    assert agent.exchange(code, redirect_uri="http://localhost:3119/callback").status == 400
+
+    for refused in ("http://localhost:3118/other", "http://localhost:3118/callback?x=1",
+                    "http://user@localhost:3118/callback", "http://localhost:3118/callback#f",
+                    "http://example.com:3118/callback", "https://localhost:3118/callback"):
+        page = Agent(g, client_id=CLAUDE_CODE, redirect_uri=refused).start()
+        assert page.status == 400 and "location" not in page.headers, refused
+    # Only a loopback one: ChatGPT's HTTPS redirect URI on another port is refused.
+    assert Agent(g, redirect_uri="https://chatgpt.com:8443/connector_platform_oauth_redirect").start().status == 400
+
+
 @pytest.mark.parametrize("address", ["10.0.0.5", "127.0.0.1", "169.254.169.254", "::1"])
 def test_a_client_document_on_a_private_address_is_never_fetched(monkeypatch, address):
     import socket
@@ -645,6 +678,12 @@ def test_a_client_registers_itself_and_signs_in_with_its_own_redirect_uri(gatewa
     r = agent.consent(flow)
     assert r.status == 303 and r.headers["location"].startswith("https://claude.ai/api/mcp/auth_callback?")
     assert Agent(g, client_id=client["client_id"]).start().status == 400  # not its redirect URI
+    loopback = g.request("POST", "/oauth/register", json.dumps(
+        {"client_name": "Local", "redirect_uris": ["http://127.0.0.1/callback"]}).encode(),
+        {"Content-Type": "application/json"})
+    assert loopback.status == 201
+    local = Agent(g, client_id=loopback.json()["client_id"], redirect_uri="http://localhost:49152/callback")
+    assert local.start().status == 200
 
     for refused in ({"redirect_uris": ["http://evil.example/cb"]}, {"redirect_uris": []},
                     {"redirect_uris": ["https://a.example/cb"], "token_endpoint_auth_method": "client_secret_basic"}):

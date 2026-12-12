@@ -16,8 +16,12 @@ What a client finds, as the MCP authorization spec has it:
 - Clients: a Client ID Metadata Document, a client id that is an HTTPS URL, such as ChatGPT's
   `https://chatgpt.com/oauth/client.json`, fetched (`ClientDocuments`: HTTPS only, at most
   MAX_DOCUMENT bytes in FETCH_SECONDS, no redirect, not from a private address, cached an hour),
-  whose `redirect_uris` are the only ones taken, exactly; or one that registered itself at
-  `/oauth/register` (RFC 7591), kept in the grants file. Public clients only: no secret.
+  whose `redirect_uris` are the only ones taken; or one that registered itself at
+  `/oauth/register` (RFC 7591), kept in the grants file. Public clients only: no secret. A
+  redirect URI must be one registered, exactly, except an HTTP one to this machine's loopback
+  (`localhost`, `127.0.0.1`, `[::1]`), which matches a registered loopback one with the same path
+  and query on any port and any of the three hosts (RFC 8252 section 7.3), as Claude Code's
+  document, `http://localhost/callback`, needs for its port that changes each session (#1198).
 - `/oauth/token`: the code for an access token (an hour) and a refresh token, which is rotated on
   each use and lasts at most until the grant's 30 days end; a refresh token used again revokes the
   grant (agent_grants.py).
@@ -262,6 +266,9 @@ class ClientDocuments:
         return Client(client_id, name, tuple(uris[:MAX_REDIRECT_URIS]), host)
 
 
+LOOPBACK = ("localhost", "127.0.0.1", "::1")
+
+
 def _redirect_ok(uri: str) -> bool:
     """A redirect URI a client may give: HTTPS, or HTTP to this machine's loopback for a client
     on the parent's own computer, without a fragment."""
@@ -271,7 +278,30 @@ def _redirect_ok(uri: str) -> bool:
         return False
     if parts.fragment or not parts.hostname:
         return False
-    return parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in ("localhost", "127.0.0.1", "::1"))
+    return parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in LOOPBACK)
+
+
+def _loopback(uri: str) -> tuple[str, str] | None:
+    """An HTTP loopback redirect URI's path and query, which are all that name it: its port is the
+    one the client happened to listen on, and its host any name for this machine. None for any
+    other URI, or one with user info, a fragment or a port that isn't a number."""
+    try:
+        parts = urlsplit(uri)
+        parts.port
+    except ValueError:
+        return None
+    if parts.scheme != "http" or parts.hostname not in LOOPBACK or parts.username is not None or parts.fragment:
+        return None
+    return parts.path or "/", parts.query
+
+
+def redirect_registered(uri: str, registered: tuple[str, ...]) -> bool:
+    """Whether a client may be sent back to `uri`: one of its registered redirect URIs exactly, or,
+    for an HTTP loopback one, a registered loopback one on any port (#1198)."""
+    if uri in registered:
+        return True
+    asked = _loopback(uri)
+    return asked is not None and any(_loopback(known) == asked for known in registered)
 
 
 # ── Limits kept in memory
@@ -482,7 +512,7 @@ class SignIn:
         client = self.client(client_id) if client_id else None
         if client is None:
             return _page(HTTPStatus.BAD_REQUEST, language, words.para(t["stopped"].format(why="the agent isn't known")))
-        if redirect_uri not in client.redirect_uris:
+        if not redirect_registered(redirect_uri, client.redirect_uris):
             return _page(HTTPStatus.BAD_REQUEST, language,
                          words.para(t["stopped"].format(why="the agent's return address isn't one it registered")))
         state = one("state")
