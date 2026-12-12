@@ -4,6 +4,8 @@ status: accepted
 
 # A Household's own agent reads from the archive, and refreshes only Sources without side effects
 
+Amended for Hosted Households by ADR 0060: the server's refresh reads Wilma, at most every 15 minutes. On a family's own computer this ADR still holds.
+
 The Agent Connector (#1086) lets a parent's own AI agent (Claude Code, Codex, Claude Desktop) answer questions such as "what does the younger one need tomorrow?" from the family's Sources. It answers from what the evening run already collected and archived on the family's computer, not by collecting again for every question: a full collect takes minutes, and signing in again on each question has costs the parent doesn't see.
 
 A parent can ask for fresh data, but a refresh reads only the Sources where reading changes nothing: school Gmail (opened read-only), WhatsApp (the Linked Device's file on the computer), MyClub and Eepos calendars. Wilma and eVaka are answered from the archive only. A refresh never changes the state the evening Brief uses, so a message an agent saw still reaches that evening's Brief.

@@ -4,6 +4,8 @@ status: accepted
 
 # A Hosted Household's agent connects through OAuth with an email code, and reads the archive only
 
+Superseded for `refresh` by ADR 0060: the hosted server serves it for Wilma only, at most every 15 minutes per Household.
+
 A Hosted Household has no computer of its own running Parent Recap, so its parent's agent (ChatGPT first) reaches the Agent Connector on the maintainers' server over the internet, as a remote MCP server at the gateway's hostname (#1086, phase 2). The server answers with phase 1's tools and code (#1090): the remote service only speaks HTTP and OAuth, and for each tool call it runs `parent-recap agent-connector` as the Household's own Linux user through a sudoers rule that allows that one command, so the archive, the AI filter for agents (ADR 0056) and the answers are phase 1's. It serves `list_sources`, `recent_messages`, `upcoming` and `brief`, and no `refresh`: a Hosted Household has no Gmail or WhatsApp, its sign-up has no Konnect, Wilma and eVaka are never refreshed (ADR 0055), and what remains, MyClub and Eepos, changes too little during the day to justify signing in from the server on demand. The parent connects through OAuth 2.1 on our own authorization server: they type an address that is one of the Household's Recipients, and type the 6-digit code mailed to it on the same page. Decided by Xi on 2026-12-09.
 
 ## Considered Options

@@ -1,5 +1,7 @@
 # A hosted version runs invited Households on the maintainers' Linux server, without WhatsApp
 
+Superseded for who can be hosted by ADR 0059: sign-up is open to anyone through one public Invite Link, up to 25 Households. The rest of this ADR still holds.
+
 Several Households the maintainers want to invite have no Claude or ChatGPT subscription and no computer that stays on; they use their phone. Until now the program ran only on a Household's own Mac or Windows PC (ADR 0019), and a hosted version was rejected in ADR 0014 because it moves every Source onto our servers. We now build one: the program gets a Linux build, and the maintainers run it for invited Households on the Oracle Cloud server the gateway already runs on (ADR 0014, ADR 0016), sized for the first 10 to 15 test Households, which costs nothing extra at that size. A Hosted Household reads Wilma, MyClub and, later, Gmail, has its Brief written through the gateway and sent from Parent Recap's own address (ADR 0028), and has no WhatsApp: hosting the Linked Device would mean holding a session that reads all of a parent's chats and sends as them (ADR 0026, ADR 0027), far heavier than holding a Wilma login. A Household that misses WhatsApp moves to running the program on its own computer, which stays the way for Households that want their messages to stay home. Decided at the stand-up of 2026-10-30 (#551).
 
 ## Considered Options
