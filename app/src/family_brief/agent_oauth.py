@@ -279,18 +279,21 @@ def _redirect_ok(uri: str) -> bool:
 
 def _loopback_key(uri: str) -> tuple[str, str, str] | None:
     """An HTTP loopback redirect URI with its port left out, or None for any other: its host,
-    path and query, which must match exactly; one with credentials or a fragment is none."""
+    path and query, which must match exactly; one with credentials, a fragment, or a space or
+    control character, which urlsplit would drop and the redirect would carry, is none."""
+    if any(c <= " " or c == "\x7f" for c in uri):
+        return None
     try:
         parts = urlsplit(uri)
-        parts.port  # noqa: B018 - a port that isn't one makes no URI
+        parts.port  # a port that isn't one, such as 99999, raises
     except ValueError:
         return None
-    if (parts.scheme != "http" or parts.hostname not in LOOPBACK or "@" in parts.netloc or "#" in uri):
+    if parts.scheme != "http" or parts.hostname not in LOOPBACK or "@" in parts.netloc or "#" in uri:
         return None
     return parts.hostname, parts.path, parts.query
 
 
-def registered(uri: str, client: Client) -> bool:
+def _registered_redirect(uri: str, client: Client) -> bool:
     """Whether `uri` is one of `client`'s redirect URIs: exactly, or for HTTP to the loopback,
     with any port, as RFC 8252 section 7.3 has it for an app on the parent's own computer that
     listens where it can (Claude Code lists `http://localhost/callback` and comes back on
@@ -509,7 +512,7 @@ class SignIn:
         client = self.client(client_id) if client_id else None
         if client is None:
             return _page(HTTPStatus.BAD_REQUEST, language, words.para(t["stopped"].format(why="the agent isn't known")))
-        if not registered(redirect_uri, client):
+        if not _registered_redirect(redirect_uri, client):
             return _page(HTTPStatus.BAD_REQUEST, language,
                          words.para(t["stopped"].format(why="the agent's return address isn't one it registered")))
         state = one("state")
