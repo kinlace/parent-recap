@@ -22,9 +22,9 @@ Each call of a tool is counted per day (agent_connector_calls.py), by the tool's
 
 A Hosted Household's agent reaches it through the hosted Agent Connector service (agent_service.py,
 ADR 0058), which runs this command as the Household's user for each request. There it has no
-`refresh`, `list_sources` says nothing can be read again and, as the instructions do, that the
-Sources the hosted version can't have have nothing to connect (#1180), and a range reaches back no further than
-the archive keeps (ADR 0057), saying which dates it has.
+`refresh`, and a range reaches back no further than the archive keeps (ADR 0057), saying which
+dates it has. Its `list_sources` says nothing can be read again and, as its instructions do, that
+there is nothing to connect for a Source the hosted version can't have, such as WhatsApp (#1180).
 """
 from __future__ import annotations
 
@@ -149,18 +149,18 @@ def _missing_days(cfg: Config, first: date, yesterday: date) -> list[str]:
 # ── list_sources
 
 
-def _and(names: list[str]) -> str:
+def _labels_listed(listed: list[sources.Source]) -> str:
+    """The Sources' labels as an English list: "A, B and C"."""
+    names = [s.label() for s in listed]
     return " and ".join(filter(None, (", ".join(names[:-1]), names[-1]))) if names else ""
 
 
-def _hosted_reads() -> str:
-    """What the hosted version reads, and that the Sources it can't have have nothing to connect
-    there: a Hosted Household's agent would otherwise send the parent looking for a setting that
-    doesn't exist (ADR 0029, #1180). From the registry, in the order the Connect list shows them."""
-    missing = sources.not_hosted()
-    reads = sorted((s for s in sources.ALL if s.setup_page and s not in missing), key=lambda s: s.connect_rank)
-    return (f"This hosted version reads {_and([s.label() for s in reads])} only; "
-            f"{_and([s.label() for s in missing])} are read only by Parent Recap on a family's own computer, "
+def _hosted_sources_note() -> str:
+    """What the hosted version reads, and that there is nothing to connect for the Sources it can't
+    have: a Hosted Household's agent would otherwise send the parent looking for a setting that
+    doesn't exist (ADR 0029, #1180)."""
+    return (f"This hosted version reads {_labels_listed(sources.hosted())} only; "
+            f"{_labels_listed(sources.not_hosted())} are read only by Parent Recap on a family's own computer, "
             "so there is nothing to connect here: say so, and don't suggest connecting them.")
 
 
@@ -203,7 +203,7 @@ def list_sources(cfg: Config, now: datetime) -> dict[str, Any]:
     if cfg.hosted:
         result["notes"] = [*result.get("notes", []),
                            "Nothing can be read again now: every Source is only as new as its last_read time, "
-                           "from the last evening run.", _hosted_reads()]
+                           "from the last evening run.", _hosted_sources_note()]
     elif as_of is not None:
         result["notes"] = [
             "A Source with refreshable true can be read again with refresh when the parent asks for fresh news; "
@@ -899,7 +899,7 @@ HOSTED_INSTRUCTIONS = (
     _ASKED_ABOUT + "Each tool answers in one call from the archive of this family's evening runs; none signs "
     "in to Wilma or any other Source, so the answers are as of the last evening run, which each answer's "
     "as_of gives. The tools only read: none sends a message, replies to a teacher or signs anything. "
-    + _hosted_reads())
+    + _hosted_sources_note())
 
 
 def tools(cfg: Config) -> list[dict[str, Any]]:

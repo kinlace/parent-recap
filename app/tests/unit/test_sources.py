@@ -62,6 +62,8 @@ def test_a_hosted_household_can_t_have_whatsapp_or_gmail_wherever_it_s_asked(sys
     # sign-up step yet (a separate decision), so a Hosted Household can't have them
 
     assert sources.not_hosted() == [sources.WHATSAPP, sources.CALENDAR_LINK, sources.GMAIL]
+    # What the hosted Agent Connector says the hosted version reads (#1180).
+    assert sources.hosted() == [sources.WILMA, sources.MYCLUB, sources.EEPOS, sources.EVAKA]
 
 
 def test_a_source_is_found_by_its_name_and_any_other_name_is_its_own_label():
