@@ -532,8 +532,28 @@ def _write(cfg: Config, options: Options, io: IO, state: State, read: _Read, sen
         # The demo's Recipient set nothing up, so its Brief names nobody to write to.
         write_to=None if options.demo else email_action.write_to(cfg),
         hosted=cfg.hosted, slept=asleep, caught_up=caught_up, update=_what_the_update_did(cfg, options),
-        demo=options.demo)
+        demo=options.demo, unconfirmed=_unconfirmed(cfg, options))
     return _Written(night, notes, for_ai, held, model_events, placeholders, asks_model)
+
+
+def _unconfirmed(cfg: Config, options: Options) -> tuple[str, ...]:
+    """The Brief's Recipients who haven't confirmed their address yet, so the gateway sends them
+    nothing (ADR 0033), for the Brief the others get to say (#1183). Only when the gateway sends
+    for a Household whose Recipients confirm, someone has confirmed (else nobody would read it)
+    and a key is stored: asking then mails nobody. Not in the setup page's Brief or the demo's.
+    A gateway that can't be asked leaves the line out, never the Brief."""
+    from . import send_key
+    if options.preview or options.first or options.demo or not send_key.confirms(cfg):
+        return ()
+    try:
+        status = send_key.ensure(cfg, ask=False)
+    except Exception as e:  # noqa: BLE001 - the Brief goes out without the line
+        log.warning("Couldn't ask the gateway who confirmed, for the Brief: %s", e)
+        return ()
+    if status.result != send_key.UNCONFIRMED or not status.anyone:
+        return ()
+    brief_to = {r.address.lower() for r in cfg.email.to}
+    return tuple(a for a in status.unconfirmed if a in brief_to)
 
 
 def _update_folder(cfg: Config, options: Options) -> Path | None:

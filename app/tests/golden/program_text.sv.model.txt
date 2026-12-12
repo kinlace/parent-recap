@@ -77,6 +77,7 @@ You translate the fixed text of a program that emails a Household a daily Brief 
   "slept": "💤 Your computer went to sleep while making this Brief, so it was finished when you opened it.",
   "caught_up": "💤 Your computer was off at the last Brief time, so this Brief was sent when it came back on. It covers everything since then.",
   "demo": "🧪 This is a demo Brief. Parent Recap made it from a made-up family's messages: every name, school and message in it is invented.",
+  "unconfirmed": "✉️ {addresses} doesn't get this Brief yet: that address hasn't confirmed it wants it. Open the email Parent Recap sent there from brief@parentrecap.com (look in Junk too) and press the link in it.",
   "updated": "🔄 Parent Recap updated itself to version {version}. What changed: {link}",
   "updates_itself": "Parent Recap now installs each new release by itself after the evening Brief. To turn this off, open Parent Recap Settings.",
   "update_failed": "🔄 An update of Parent Recap to version {version} didn't work, so it still runs version {running}, as before. Nothing is needed from you.",

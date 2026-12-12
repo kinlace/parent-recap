@@ -88,6 +88,9 @@ class BriefText:
     caught_up: str
     # At the top of a demo Brief, made from the made-up Household's messages (#1029)
     demo: str
+    # At the top of a Brief while a Recipient hasn't confirmed their address, so the gateway
+    # doesn't send it to them (ADR 0033, #1183): {addresses}
+    unconfirmed: str
     # At the top of the first Brief after the evening's update (ADR 0047, #916)
     updated: str                        # {version} it now runs, {link} to what changed in it
     updates_itself: str                 # after the first `updated` line a Household gets
@@ -238,6 +241,9 @@ EN = BriefText(
               "It covers everything since then.",
     demo="🧪 This is a demo Brief. Parent Recap made it from a made-up family's messages: every name, "
          "school and message in it is invented.",
+    unconfirmed="✉️ {addresses} doesn't get this Brief yet: that address hasn't confirmed it wants it. "
+                "Open the email Parent Recap sent there from brief@parentrecap.com (look in Junk too) "
+                "and press the link in it.",
     updated="🔄 Parent Recap updated itself to version {version}. What changed: {link}",
     updates_itself="Parent Recap now installs each new release by itself after the evening Brief. To turn "
                    "this off, open Parent Recap Settings.",
@@ -347,6 +353,8 @@ ZH = BriefText(
     slept="💤 生成这份日报时电脑进入了休眠，所以它是你打开电脑后才完成的。",
     caught_up="💤 上次日报时间电脑没开，所以这份是开机后补发的，包含从那以后的消息。",
     demo="🧪 这是一份演示日报。Parent Recap 用一个虚构家庭的消息写成：里面的人名、学校和消息都是编的。",
+    unconfirmed="✉️ {addresses} 还收不到日报：这个地址还没有确认。请打开 Parent Recap 从 brief@parentrecap.com "
+                "发到那里的邮件（也看看垃圾邮件），点里面的链接。",
     updated="🔄 Parent Recap 已自动更新到 {version} 版。更新内容：{link}",
     updates_itself="Parent Recap 现在会在晚间日报发出后自动安装每个新版本。要关掉的话，打开 Parent Recap Settings。",
     update_failed="🔄 Parent Recap 更新到 {version} 版没有成功，所以它仍然运行原来的 {running} 版。你不需要做任何事。",
@@ -447,6 +455,9 @@ FI = BriefText(
               "taas käynnistyi. Siinä on kaikki sen jälkeen tullut.",
     demo="🧪 Tämä on esittelykooste. Parent Recap teki sen keksityn perheen viesteistä: kaikki sen nimet, "
          "koulut ja viestit ovat keksittyjä.",
+    unconfirmed="✉️ {addresses} ei saa vielä tätä koostetta, koska osoitetta ei ole vahvistettu. Avaa "
+                "Parent Recapin osoitteesta brief@parentrecap.com sinne lähettämä viesti (katso myös "
+                "roskaposti) ja paina sen linkkiä.",
     updated="🔄 Parent Recap päivitti itsensä versioon {version}. Mitä muuttui: {link}",
     updates_itself="Parent Recap asentaa nyt jokaisen uuden version itse iltakoosteen jälkeen. Sen voi kytkeä "
                    "pois Parent Recap Settingsistä.",
