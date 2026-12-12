@@ -1,0 +1,24 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.kinlace/parent-recap",
+  "title": "Parent Recap",
+  "description": "Read-only school and club news for parents in Finland: Wilma, eVaka, Eepos, MyClub, evening Brief.",
+  "version": "1.0.0",
+  "websiteUrl": "https://parentrecap.com/",
+  "repository": {
+    "url": "https://github.com/kinlace/parent-recap",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://parentrecap.com/apple-touch-icon.png",
+      "mimeType": "image/png"
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://gateway.parentrecap.com/mcp"
+    }
+  ]
+}
