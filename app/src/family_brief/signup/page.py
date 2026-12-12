@@ -161,6 +161,9 @@ TEXT = {
         "expired": "That took too long, so nothing was kept. Sign in to Wilma again.",
         "failed": "Something went wrong on our side, and nothing was kept. Try again later, or "
                   "tell whoever sent you this link.",
+        "closed_title": "Sign-up through this link is closed",
+        "closed": "This link no longer signs families up for Parent Recap: its places are taken "
+                  "or it has expired. Write to us at {address} and we'll tell you how to join.",
         "done": "You're signed up",
         "sent": "Your first Brief has just been sent by email. From now on a Brief comes each "
                 "evening at {time} when there's something new.",
@@ -321,6 +324,10 @@ TEXT = {
                    "uudelleen.",
         "failed": "Meidän päässämme meni jotain vikaan, eikä mitään tallennettu. Yritä myöhemmin "
                   "uudelleen tai kerro asiasta linkin lähettäjälle.",
+        "closed_title": "Tämän linkin kautta ei voi enää liittyä",
+        "closed": "Tämän linkin kautta ei voi enää ottaa Parent Recapia käyttöön: sen paikat on "
+                  "käytetty tai se on vanhentunut. Kirjoita meille osoitteeseen {address}, niin "
+                  "kerromme, miten pääset mukaan.",
         "done": "Olet mukana",
         "sent": "Ensimmäinen kooste lähetettiin juuri sähköpostiisi. Tästä eteenpäin kooste tulee "
                 "joka ilta kello {time}, kun on jotain uutta.",
@@ -430,6 +437,8 @@ TEXT = {
         "paste_again": "链接以及 Eepos 和 eVaka 的密码不会再显示，因为它们能打开孩子的日历：请把需要的再填一次。",
         "expired": "等待时间太长，什么都没有保存。请重新登录 Wilma。",
         "failed": "我们这边出了问题，什么都没有保存。请稍后再试，或告诉发给你这个链接的人。",
+        "closed_title": "这个链接已停止开通",
+        "closed": "这个链接已经不能再开通 Parent Recap：名额已满或链接已过期。请写信到 {address}，我们会告诉你怎样加入。",
         "done": "开通成功",
         "sent": "第一份摘要刚刚已经发到你的邮箱。之后每天晚上 {time}，有新消息时就会发一份摘要。",
         "junk": "Hotmail 和 Outlook.com 可能会把第一份摘要放进垃圾邮件。如果在那里找到它，请把它标记为“非垃圾邮件”一次。",
@@ -489,6 +498,7 @@ MAX_KIDS = 6  # the names a family without Wilma may give
 MAX_CLUBS = 4  # the MyClub links one Kid may give, one per club (#810)
 MAX_NAME = 60  # what the family asks to be called (#814)
 REFRESH_SECONDS = 3
+MAINTAINERS = "hello@parentrecap.com"  # where a closed link's page sends a family (#864)
 
 
 def steps(wilma: bool, myclub: bool, eepos: bool, evaka: bool = False) -> tuple[str, ...]:
@@ -575,12 +585,12 @@ def form(language: str, typed: Typed, towns: list[str], error: str | None = None
 
 def myclub(language: str, kids: list[str], error: str | None = None,
            kid: str | None = None, wilma: bool = True, eepos: tuple[str, str] = ("", ""),
-           evaka: tuple[str, str] = ("", "")) -> str:
+           evaka: tuple[str, str] = ("", ""), token: str = "") -> str:
     """The second step, once Wilma, or the family without it, has said who the Kids are: MyClub
     calendar links for each, one per club (#810), an Eepos sign-in (#769) and an eVaka sign-in (#790), each of which may
     be left empty, though not all without Wilma. A link is never shown back, as the passwords
     aren't (ADR 0007); the Eepos school and username typed, `eepos`, and the eVaka city and email,
-    `evaka`, are."""
+    `evaka`, are. On a link with seats, `token` says which family's sign-up it is (#864)."""
     t = TEXT[language]
     school, username = eepos
     city, email = evaka
@@ -588,11 +598,12 @@ def myclub(language: str, kids: list[str], error: str | None = None,
     fields = "".join(_links(i, name, t) for i, name in enumerate(kids))
     alert = (f'<p class="error" role="alert">{escape(t[error].format(kid=kid))}</p>'
              f'<p class="hint">{escape(t["paste_again"])}</p>') if error else ""
+    which = f'\n<input type="hidden" name="s" value="{escape(token)}">' if token else ""
     return _page(language, t["title"], f"""
 {alert}
 <form method="post" autocomplete="off">
 <input type="hidden" name="lang" value="{language}">
-<input type="hidden" name="step" value="myclub">
+<input type="hidden" name="step" value="myclub">{which}
 <h2>{escape(t['myclub' if wilma else 'myclub_needed'])}</h2>
 <p class="hint">{escape(t['myclub_hint' if wilma else 'myclub_needed_hint'])}</p>
 {fields}
@@ -706,6 +717,14 @@ def failed(language: str, ended: int | None = None, steps: tuple[str, ...] = STE
     return _page(language, t["title"],
                  f'{shown}<p class="error" role="alert">{escape(t["failed"])}</p>',
                  languages=False)
+
+
+def closed(language: str) -> str:
+    """A link with seats that is full or expired (#864): sign-up through it is closed, and how to
+    reach the maintainers."""
+    t = TEXT[language]
+    return _page(language, t["closed_title"],
+                 f'<p>{escape(t["closed"].format(address=MAINTAINERS))}</p>', languages=False)
 
 
 def _steps(t: dict[str, str], ended: int, now: str | None, steps: tuple[str, ...]) -> str:
