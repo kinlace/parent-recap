@@ -13,7 +13,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from family_brief.signup import status
-from family_brief.signup.invites import FOREVER, HouseholdRecord, Recipient, Store, setting
+from family_brief.signup.invites import FOREVER, HouseholdRecord, Recipient, Store
 from test_signup import (NOON, REFRESH, Held, SignUp, request, said, sign_in, signup, submit,  # noqa: F401
                          text, wilma_cli)
 from test_signup_seats import NO_REBOOT, ended, finish, first_step, myclub_step
@@ -161,18 +161,6 @@ def test_a_cap_of_zero_pauses_sign_up(signup):
     signup.server.service.cap = 0
     full(submit(signup, signup.invite(Recipient("p@example.com", "fi"))))
     assert signup.host.users == {}
-
-
-@pytest.mark.parametrize("given, expected", [(None, 25), ("", 25), (" 40 ", 40), ("0", 0)])
-def test_the_cap_is_read_from_the_environment(given, expected):
-    environ = {} if given is None else {"HOSTED_CAP": given}
-    assert setting(environ, "HOSTED_CAP", 25) == expected
-
-
-@pytest.mark.parametrize("given", ["-1", "twenty", "2.5"])
-def test_a_cap_that_isn_t_a_count_is_refused(given):
-    with pytest.raises(ValueError, match="HOSTED_CAP"):
-        setting({"HOSTED_CAP": given}, "HOSTED_CAP", 25)
 
 
 def test_the_service_won_t_start_with_a_cap_that_isn_t_a_count(harness, monkeypatch, caplog):

@@ -8,8 +8,8 @@ status, and a mark when the last run failed or is overdue. A Household whose las
 named a cause for what it couldn't read, such as the Finnish egress for Wilma not answering (ADR
 0046), is marked too, with that cause on a line of its own. Then each open Invite Link, by its note,
 with its seats used of its seats and when it expires (#864), never its code; the public one (#1176)
-with how many signed up through it. The summary counts the Households of the sign-up's cap. Last, when the server
-waits for a reboot to apply updates, it says so (#745).
+with how many signed up through it. The summary counts the Households of the sign-up's cap.
+Last, when the server waits for a reboot to apply updates, it says so (#745).
 
 `signup health` is the Household's side: it reads its own last-run.json and state.json, runs
 doctor's checks without the model's test call (which spends the Household's budget), and prints
@@ -206,7 +206,8 @@ def invite_line(invite: Invite) -> str:
     """An open Invite Link as the maintainers tell it apart: its note, not its code, which
     signs a Household up."""
     if invite.public:
-        return f"- {invite.note or '(no note)'}: the public link, {invite.used} signed up, no expiry"
+        return (f"- {invite.note or '(no note)'}: the public link, {invite.used} signed up, "
+                "no expiry")
     seats = "seat" if invite.seats == 1 else "seats"
     return (f"- {invite.note or '(no note)'}: {invite.used} of {invite.seats} {seats} used, "
             f"until {invite.expires.astimezone(timezone.utc):%Y-%m-%d %H:%M} UTC")

@@ -74,7 +74,7 @@ the import path, so a test may import a helper from a test in another layer.
 | `test_sources.py`             | The Source registry's records, and the Sources a Household uses  |
 | `test_source_folders.py`      | Shared code names a Source's folder only where it lists the Sources (ADR 0051), and reaches it elsewhere through its record |
 | `test_schoolsoft_reads_and_redaction.py` | The SchoolSoft capture tool: every request a read, made-up samples redacted, its text |
-| `test_status_lines.py`        | The hosted status: an overdue run, a Household's line, its keys  |
+| `test_status_lines.py`, `test_signup_setting.py` | The hosted status: an overdue run, a Household's line, its keys; the sign-up's `HOSTED_CAP`-style counts and admin's copy of their defaults (#1176) |
 | `test_summarize_normalise.py` | The model's reply put in the schema's shape                      |
 | `test_system_profile.py`      | The systems' profiles; only `system/` checks the system          |
 | `test_week_ahead.py`          | The Week Ahead's items: Sundays only, each thing once, in day order (ADR 0053) |

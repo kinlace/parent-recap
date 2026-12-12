@@ -144,8 +144,7 @@ def _public(args: argparse.Namespace) -> int:
     base = _base(args)
     if base is None:
         return 2
-    invite, minted = store().public(datetime.now(timezone.utc), args.language,
-                                    args.note or "public")
+    invite, minted = store().public(datetime.now(timezone.utc), args.language, args.note)
     from .server import PREFIX
     print(f"{base.rstrip('/')}{PREFIX}{invite.code}")
     print(("Minted the public link" if minted else "The public link is open already")
