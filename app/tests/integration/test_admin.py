@@ -324,12 +324,22 @@ def test_invite_without_the_gateway_s_address_is_refused(server, capsys):
     assert "GATEWAY_HOST" in capsys.readouterr().err and server.ran == []
 
 
-def test_households_runs_signup_status_as_the_service(server):
+def test_invite_public_runs_signup_invite_public_as_the_service(server):
+    assert server.admin("invite", "--public") == 0
+    [(argv, _)] = server.ran
+    assert argv[-4:] == ["invite", "--url", "https://gateway.example", "--public"]
+
+
+def test_households_runs_signup_status_as_the_service_with_the_sign_up_s_cap(server):
     assert server.admin("households") == 0
     [(argv, env)] = server.ran
     assert argv == ["sudo", "-u", "parent-recap-signup", "-H", "--",
-                    "/usr/local/lib/parent-recap/bin/parent-recap", "signup", "status"]
+                    "/usr/local/lib/parent-recap/bin/parent-recap", "signup", "status",
+                    "--cap", "25"]
     assert "BIFROST_ADMIN_PASSWORD" not in env
+    server.paths.signup_env.write_text("GATEWAY_HOST=gateway.example\nHOSTED_CAP=30\n")
+    assert server.admin("households") == 0
+    assert server.ran[-1][0][-2:] == ["--cap", "30"]
 
 
 def test_remove_runs_signup_remove_with_the_admin_login_on_its_stdin_only(server, monkeypatch):
@@ -1211,6 +1221,63 @@ def test_signed_up_whose_mail_email_delivery_refused_fails_and_says_why(server, 
     assert server.admin("signed-up", "ph-0123abcd") == 1
 
     assert "the mail wasn't sent" in capsys.readouterr().err
+
+
+def signed_up_in_turn(server: Server, count: int) -> list[str]:
+    """Households ph-00000001 … listed and mailed of one at a time, as the sign-up does: each
+    mail's subject."""
+    subjects = []
+    for n in range(1, count + 1):
+        label = f"ph-{n:08x}"
+        server.household(label, [f"{n}@example.com"])
+        assert server.admin("signed-up", label) == 0
+        subjects.append(server.smtp.sent[-1][0]["Subject"])
+    return subjects
+
+
+def test_the_sign_up_that_reaches_the_alert_mails_it_once(server):
+    server.paths.signup_env.write_text("GATEWAY_HOST=gateway.example\nHOSTED_ALERT=3\n"
+                                       "HOSTED_CAP=5\n")
+
+    subjects = signed_up_in_turn(server, 5)
+
+    alerts = [s for s in subjects if "hosted Households used" in s]
+    assert alerts == ["Parent Recap: 3 of 5 hosted Households used, a new one ph-00000003"]
+    body = server.smtp.sent[2][0].get_content()
+    assert body.startswith("3 of the 5 Households the server hosts are used now")
+    for option in ("raise the cap", "pause sign-up: HOSTED_CAP=0", "grow the server"):
+        assert option in body
+    assert "ph-00000003" in body and "3@example.com" not in body
+
+
+def test_the_alert_mails_again_once_the_count_drops_below_and_reaches_it_again(server):
+    server.paths.signup_env.write_text("GATEWAY_HOST=gateway.example\nHOSTED_ALERT=2\n")
+    signed_up_in_turn(server, 2)
+    listed = json.loads((server.store / "households.json").read_text())
+    (server.store / "households.json").write_text(json.dumps(listed[1:]))  # one removed
+
+    server.household("ph-0000000a", ["a@example.com"])
+    assert server.admin("signed-up", "ph-0000000a") == 0
+
+    subject = server.smtp.sent[-1][0]["Subject"]
+    assert subject == "Parent Recap: 2 of 25 hosted Households used, a new one ph-0000000a"
+
+
+def test_the_alert_does_not_count_the_demo_household(server):
+    demo_household(server)  # beside ph-0123abcd
+    assert server.admin("signed-up", "ph-0123abcd") == 0
+    assert "hosted Households used" not in server.smtp.sent[-1][0]["Subject"]
+
+    server.paths.signup_env.write_text("GATEWAY_HOST=gateway.example\nHOSTED_ALERT=1\n")
+    assert server.admin("signed-up", "ph-0123abcd") == 0
+    assert server.smtp.sent[-1][0]["Subject"].startswith("Parent Recap: 1 of 25 hosted")
+
+
+def test_without_settings_the_alert_is_at_20_of_25(server):
+    subjects = signed_up_in_turn(server, 21)
+
+    assert [s for s in subjects if "hosted Households used" in s] == [
+        "Parent Recap: 20 of 25 hosted Households used, a new one ph-00000014"]
 
 
 @pytest.mark.parametrize("args", [(), ("ph-0123abcd", "x"), ("ph-0123abcd --mail",),

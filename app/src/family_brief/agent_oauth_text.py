@@ -25,6 +25,7 @@ TEXT: dict[str, dict[str, str]] = {
         "code": "Code",
         "next": "Continue",
         "wrong_code": "That code isn't right, or it has expired. Tries left: {left}.",
+        "not_signed_up": "Not signed up to Parent Recap yet? Sign up at {url}",
         "password_ask": "{address} is Parent Recap's Demo Household, whose family and messages are made up. "
                         "Type its password.",
         "password": "Password",
@@ -71,6 +72,7 @@ TEXT: dict[str, dict[str, str]] = {
         "code": "Koodi",
         "next": "Jatka",
         "wrong_code": "Koodi ei ole oikea tai se on vanhentunut. Yrityksiä jäljellä: {left}.",
+        "not_signed_up": "Eikö perheesi vielä käytä Parent Recapia? Ota se käyttöön osoitteessa {url}",
         "password_ask": "{address} on Parent Recapin esittelyperhe, jonka tiedot ovat keksittyjä. Kirjoita sen salasana.",
         "password": "Salasana",
         "wrong_password": "Salasana ei ole oikea. Yrityksiä jäljellä: {left}.",
@@ -116,6 +118,7 @@ TEXT: dict[str, dict[str, str]] = {
         "code": "验证码",
         "next": "继续",
         "wrong_code": "验证码不对，或者已经过期。还可以试 {left} 次。",
+        "not_signed_up": "还没有开通 Parent Recap？请在这里开通：{url}",
         "password_ask": "{address} 是 Parent Recap 的演示家庭，里面都是虚构的数据。请输入它的密码。",
         "password": "密码",
         "wrong_password": "密码不对。还可以试 {left} 次。",
@@ -193,6 +196,12 @@ def form(fields: dict[str, str], inner: str, action: str = "") -> str:
     hidden = "".join(f'<input type="hidden" name="{escape(k)}" value="{escape(v)}">' for k, v in fields.items())
     target = f' action="{escape(action)}"' if action else ""
     return f'<form method="post"{target}>{hidden}{inner}</form>'
+
+
+def signup_line(language: str, url: str) -> str:
+    """The code page's line for a parent whose family isn't signed up yet: where to sign up."""
+    before, _, after = text(language)["not_signed_up"].partition("{url}")
+    return f'<p>{escape(before)}<a href="{escape(url)}">{escape(url)}</a>{escape(after)}</p>'
 
 
 def para(value: str, error: bool = False) -> str:

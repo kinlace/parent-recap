@@ -572,6 +572,33 @@ def test_known_and_unknown_addresses_get_the_same_page_and_only_a_recipient_of_o
     assert "isn't an email address" in shown(bad)
 
 
+SIGNUP = "https://gateway.example/join/" + "P" * 32
+
+
+def test_the_code_page_points_known_and_unknown_addresses_alike_at_the_public_link(harness,
+                                                                                   gateway):
+    g = gateway
+    g.sign_in.signup_url = SIGNUP
+    link = f'<a href="{SIGNUP}">{SIGNUP}</a>'
+
+    pages = {address: Agent(g).address(address)[1] for address in (PARENT, "stranger@example.com")}
+
+    assert all(link in p.body.decode() and "Not signed up to Parent Recap yet?" in shown(p)
+               for p in pages.values())
+    assert len({normalized(page, address) for address, page in pages.items()}) == 1
+    # And on the page that says a code was wrong.
+    flow, _ = (agent := Agent(g)).address(PARENT)
+    [code] = g.mail.codes(PARENT)[-1:]
+    wrong = agent.code(flow, f"{(int(code) + 1) % 10 ** 6:06d}")
+    assert "isn't right" in shown(wrong) and link in wrong.body.decode()
+
+
+def test_without_a_sign_up_address_the_code_page_has_no_sign_up_line(gateway):
+    _, page = Agent(gateway).address(PARENT)
+    assert page.status == 200 and "/join/" not in page.body.decode()
+    assert "Not signed up" not in shown(page)
+
+
 def test_a_code_works_10_minutes_and_5_tries(gateway):
     g, agent = gateway, Agent(gateway)
     flow, _ = agent.address(PARENT)

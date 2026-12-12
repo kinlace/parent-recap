@@ -455,8 +455,14 @@ def cmd_serve(args: argparse.Namespace) -> int:
         return 78
     grants = Grants(Path(args.grants))
     host = SudoHost()
+    # The public Invite Link, which the code page points a parent not signed up yet at (#1176):
+    # from signup.env, which the unit reads too; without it, or with one not https, no line.
+    signup_url = os.environ.get("SIGNUP_URL", "").strip()
+    if signup_url and not signup_url.startswith("https://"):
+        log.warning("SIGNUP_URL isn't an https:// address, so the sign-in page doesn't show it")
+        signup_url = ""
     sign_in = SignIn(f"https://{host_name}", grants, Directory(households_group, host).find,
-                     RelayMail(args.relay, mail_key), ClientDocuments())
+                     RelayMail(args.relay, mail_key), ClientDocuments(), signup_url=signup_url)
     service = Service(from_grants(grants), host, sign_in.resource, sign_in.metadata_url)
     server = AgentServer(service, args.port, sign_in=sign_in)
     log.info("The hosted Agent Connector is served on %s%s for %s", server.url, MCP, sign_in.resource)

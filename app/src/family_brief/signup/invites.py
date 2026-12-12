@@ -12,6 +12,12 @@ expires or its last seat is used; its file then stays, with the seats used, so t
 the link is closed. A seat is used under a lock when a Household starts being made from the link,
 so two families can't both take the last one, and given back when making it fails.
 
+The public Invite Link (#1176, ADR 0059) is a link with seats that anyone may have: it never
+expires on its own and has no seats of its own, so the cap alone stops it. Only one is open at a
+time. The cap is on the Households hosted, the Demo Household not counted, whatever link they
+came through: HOSTED_CAP in the sign-up service's environment, CAP unless it says otherwise; the
+maintainers are mailed once when the count reaches HOSTED_ALERT (`admin signed-up`).
+
 The Households' list holds only what the service needs to place the next one's evening jobs: each
 Household's user and the time its Brief comes, never the family's addresses or Kids; and its note,
 so the maintainers can tell whose it is: the one they gave its Invite Link, if any, joined with
@@ -24,8 +30,9 @@ import os
 import re
 import secrets
 import threading
+from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -42,6 +49,25 @@ BEST_EFFORT: tuple[Language, ...] = ("ar", "so", "ru", "uk", "et", "tr", "fa", "
 RECIPIENT_LANGUAGES: tuple[Language, ...] = LANGUAGES + BEST_EFFORT
 # Around each check and use of a link's seats: the service is one process (#864).
 _SEATS = threading.Lock()
+# How many Households the server hosts, the Demo Household not counted, before sign-up through any
+# link stops, and the count whose sign-up mails the maintainers (#1176, ADR 0059), unless
+# HOSTED_CAP and HOSTED_ALERT say otherwise. ops/gateway/admin keeps its own copy, as it can't
+# import this.
+CAP, ALERT = 25, 20
+# The public link's expiry: it never expires on its own.
+FOREVER = datetime(9999, 12, 31, tzinfo=timezone.utc)
+PUBLIC_NOTE = "public"
+
+
+def setting(environ: Mapping[str, str], name: str, default: int) -> int:
+    """A count the environment sets, such as HOSTED_CAP; `default` when it's unset or empty.
+    ValueError for anything but a whole number of at least 0."""
+    given = (environ.get(name) or "").strip()
+    if not given:
+        return default
+    if not given.isdigit():
+        raise ValueError(f"{name} is {given!r}, not a whole number of at least 0")
+    return int(given)
 
 
 @dataclass(frozen=True)
@@ -59,17 +85,26 @@ class Invite:
     note: str = ""  # the maintainers' own, which the family never sees
     seats: int = 1  # how many Households it signs up (#864)
     used: int = 0  # of them, by Households made or being made; counted only on a link with seats
+    public: bool = False  # the public link (#1176): no seats of its own, only the cap
+
+    @property
+    def shared(self) -> bool:
+        """Whether many families share it, each signing up its own Household: a link with seats
+        or the public one."""
+        return self.public or self.seats > 1
 
     def to_json(self) -> dict[str, Any]:
         return {"expires": self.expires.isoformat(), "language": self.language,
                 "recipients": [{"address": r.address, "language": r.language}
                                for r in self.recipients],
                 **({"note": self.note} if self.note else {}),
-                **({"seats": self.seats, "used": self.used} if self.seats > 1 else {})}
+                **({"seats": self.seats, "used": self.used} if self.seats > 1 else {}),
+                **({"public": True, "used": self.used} if self.public else {})}
 
     def open(self, now: datetime) -> bool:
-        """Whether it still signs a Household up: not expired, and a seat left."""
-        return now < self.expires and self.used < self.seats
+        """Whether it still signs a Household up: not expired, and a seat left, which the public
+        link always has: the cap stops it."""
+        return now < self.expires and (self.public or self.used < self.seats)
 
 
 @dataclass(frozen=True)
@@ -114,6 +149,20 @@ class Store:
         self._write(self._invites / f"{invite.code}.json", json.dumps(invite.to_json(), indent=2))
         return invite
 
+    def public(self, now: datetime, language: Language = "fi",
+               note: str = PUBLIC_NOTE) -> tuple[Invite, bool]:
+        """The public Invite Link (#1176): the open one, or a new one when none is, and whether
+        it was minted just now. It never expires on its own and carries no Recipients."""
+        with _SEATS:
+            found = next((i for i in self.invites(now) if i.public), None)
+            if found is not None:
+                return found, False
+            invite = Invite(secrets.token_urlsafe(24), FOREVER, [], language,
+                            " ".join(note.split()) or PUBLIC_NOTE, public=True)
+            self._write(self._invites / f"{invite.code}.json",
+                        json.dumps(invite.to_json(), indent=2))
+            return invite, True
+
     def find(self, code: str) -> Invite | None:
         """The Invite Link `code` as its file has it, open or not; None when there's none."""
         if not CODE.fullmatch(code):
@@ -126,7 +175,7 @@ class Store:
             return Invite(code, datetime.fromisoformat(raw["expires"]),
                           [Recipient(r["address"], r["language"]) for r in raw["recipients"]],
                           raw.get("language") or "fi", str(raw.get("note") or ""), seats,
-                          max(used, 0))
+                          max(used, 0), raw.get("public") is True)
         except (OSError, ValueError, KeyError, TypeError):
             return None
 
@@ -167,6 +216,10 @@ class Store:
     def retire(self, code: str) -> None:
         if CODE.fullmatch(code):
             (self._invites / f"{code}.json").unlink(missing_ok=True)
+
+    def hosted(self) -> int:
+        """How many Households are listed, the Demo Household not counted (#1176)."""
+        return sum(not h.demo for h in self.households())
 
     def households(self) -> list[HouseholdRecord]:
         try:

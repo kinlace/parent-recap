@@ -7,7 +7,8 @@ ended and how, how long it took and its peak memory, each of doctor's checks by 
 status, and a mark when the last run failed or is overdue. A Household whose last run or doctor
 named a cause for what it couldn't read, such as the Finnish egress for Wilma not answering (ADR
 0046), is marked too, with that cause on a line of its own. Then each open Invite Link, by its note,
-with its seats used of its seats and when it expires (#864), never its code. Last, when the server
+with its seats used of its seats and when it expires (#864), never its code; the public one (#1176)
+with how many signed up through it. The summary counts the Households of the sign-up's cap. Last, when the server
 waits for a reboot to apply updates, it says so (#745).
 
 `signup health` is the Household's side: it reads its own last-run.json and state.json, runs
@@ -34,7 +35,7 @@ from .. import last_run, ops, wilma_egress
 from ..config import Config
 from ..state import State
 from .host import PROGRAM, HostError, HouseholdHost
-from .invites import HouseholdRecord, Invite, Store
+from .invites import CAP, HouseholdRecord, Invite, Store, setting
 from .server import _last_json
 
 HEALTH_SECONDS = 300  # doctor signs in to Wilma and downloads each MyClub calendar
@@ -186,10 +187,12 @@ def line(s: Status) -> str:
 
 
 def report(store: Store, host: HouseholdHost,
-           reboot_required: Path = REBOOT_REQUIRED, now: datetime | None = None) -> int:
-    """Prints each Household's status as it's read, then the open Invite Links, then whether the
-    server waits for a reboot; 1 when any Household is marked or unknown."""
-    code = _households(store, host)
+           reboot_required: Path = REBOOT_REQUIRED, now: datetime | None = None,
+           cap: int = CAP) -> int:
+    """Prints each Household's status as it's read, then how many of the `cap` there are, then the
+    open Invite Links, then whether the server waits for a reboot; 1 when any Household is marked
+    or unknown."""
+    code = _households(store, host, cap)
     links = store.invites(now or datetime.now(timezone.utc))
     if links:
         # Begins with no mark, so it isn't read as a Household's line (`admin check`).
@@ -202,12 +205,14 @@ def report(store: Store, host: HouseholdHost,
 def invite_line(invite: Invite) -> str:
     """An open Invite Link as the maintainers tell it apart: its note, not its code, which
     signs a Household up."""
+    if invite.public:
+        return f"- {invite.note or '(no note)'}: the public link, {invite.used} signed up, no expiry"
     seats = "seat" if invite.seats == 1 else "seats"
     return (f"- {invite.note or '(no note)'}: {invite.used} of {invite.seats} {seats} used, "
             f"until {invite.expires.astimezone(timezone.utc):%Y-%m-%d %H:%M} UTC")
 
 
-def _households(store: Store, host: HouseholdHost) -> int:
+def _households(store: Store, host: HouseholdHost, cap: int) -> int:
     listed = store.households()
     households = [h for h in listed if not h.demo]
     # The Demo Household reads no Source and runs no evening run: named, but neither checked nor
@@ -226,7 +231,7 @@ def _households(store: Store, host: HouseholdHost) -> int:
     late = sum(s.overdue for s in found if not s.unknown)
     unknown = sum(bool(s.unknown) for s in found)
     caused = sum(bool(s.causes) for s in found if not s.unknown)
-    print(f"\n{len(found)} Households: {failed} failed, {late} overdue, {unknown} unknown"
+    print(f"\n{len(found)} of {cap} Households: {failed} failed, {late} overdue, {unknown} unknown"
           + (f", {caused} with a cause named" if caused else ""))
     return 1 if failed or late or unknown or caused else 0
 
@@ -235,4 +240,5 @@ def cmd_status(args: argparse.Namespace) -> int:
     from . import store
     from .host_linux import LinuxHost
     # Only commands run as the Households: the gateway's admin login isn't needed.
-    return report(store(), LinuxHost("", ""))
+    cap = args.cap if args.cap is not None else setting(os.environ, "HOSTED_CAP", CAP)
+    return report(store(), LinuxHost("", ""), cap=cap)
