@@ -28,7 +28,9 @@ The examples below are trimmed and use made-up data in the style of the Demo Hou
 
 ### `list_sources`
 
-The Sources Parent Recap reads for this family, when each was last read, and whether it can be read again now. On the hosted server `refreshable` is always false.
+The Sources Parent Recap reads for this family, when each was last read, and whether it can be read again now. On the hosted server `refreshable` is always false. Its description asks the agent to call it before telling a parent a Source is missing or needs connecting.
+
+The hosted server reads Wilma, MyClub, Eepos and eVaka only. WhatsApp, calendar links and Gmail are read only by Parent Recap on a family's own computer (ADR 0029), so a note, and the server's instructions, tell the agent there is nothing to connect for them and not to suggest connecting them.
 
 No arguments.
 
@@ -56,7 +58,8 @@ Result fields: `as_of`; `sources`, a list of `source` (id), `name` (label), `las
     }
   ],
   "notes": [
-    "Nothing can be read again now: every Source is only as new as its last_read time, from the last evening run."
+    "Nothing can be read again now: every Source is only as new as its last_read time, from the last evening run.",
+    "This hosted version reads Wilma, MyClub, Eepos and eVaka only; WhatsApp, Calendar links and Gmail are read only by Parent Recap on a family's own computer, so there is nothing to connect here: say so, and don't suggest connecting them."
   ]
 }
 ```

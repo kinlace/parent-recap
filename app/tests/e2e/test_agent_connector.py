@@ -750,6 +750,52 @@ def test_on_a_hosted_household_list_sources_says_nothing_can_be_read_again(harne
     assert "refresh" not in json.dumps(result["notes"])
 
 
+@pytest.mark.parametrize("first_run", [False, True], ids=["after", "before"])
+def test_on_a_hosted_household_list_sources_says_whatsapp_and_gmail_are_not_on_the_hosted_version(
+        harness, client, first_run):
+    """A Hosted Household can't connect WhatsApp or Gmail (ADR 0029), so its agent says so rather
+    than send the parent looking for a setting that doesn't exist (#1180)."""
+    hosted(harness)
+    if not first_run:
+        harness.set_up_sources()
+
+    result = client.sources()
+
+    note = next(n for n in result["notes"] if "WhatsApp" in n)
+    assert "Wilma, MyClub, Eepos and eVaka" in note
+    assert "Gmail" in note and "own computer" in note
+    assert "nothing to connect" in note
+
+
+def test_a_local_household_s_list_sources_and_instructions_say_nothing_of_the_hosted_version(harness, client):
+    harness.set_up_sources()
+
+    answers = client.session({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                              "params": {"name": "list_sources", "arguments": {}}})
+
+    notes = json.dumps(answers[2]["result"]["structuredContent"]["notes"])
+    instructions = answers["init"]["result"]["instructions"]
+    for text in (notes, instructions):
+        assert "nothing to connect" not in text and "hosted" not in text
+
+
+def test_a_hosted_household_s_instructions_say_whatsapp_and_gmail_are_not_on_the_hosted_version(harness, client):
+    hosted(harness)
+
+    answers = client.session({"jsonrpc": "2.0", "id": 2, "method": "ping"})
+
+    instructions = answers["init"]["result"]["instructions"]
+    assert "Wilma, MyClub, Eepos and eVaka" in instructions
+    assert "WhatsApp" in instructions and "Gmail" in instructions and "nothing to connect" in instructions
+
+
+def test_list_sources_is_to_be_called_before_saying_a_source_is_missing(harness, client):
+    answers = client.session({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+
+    tool = next(t for t in answers[2]["result"]["tools"] if t["name"] == "list_sources")
+    assert "before telling a parent a Source is missing" in tool["description"]
+
+
 def test_on_a_hosted_household_a_range_past_the_archives_30_days_says_which_dates_exist(harness, client):
     hosted(harness)
     archive(harness)
