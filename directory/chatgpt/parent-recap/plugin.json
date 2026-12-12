@@ -103,7 +103,7 @@
             "description": "给在芬兰的家长用。孩子学校和俱乐部的消息分散在 Wilma、MyClub 等好几个地方，Parent Recap 每天晚上把它们读一遍，保留最近 30 天。连上 ChatGPT 以后，直接用中文问：最近有什么考试、昨晚的日报说了什么、这周 Wilma 关于某个孩子发了什么、周五前要准备什么。\n\n它只读，不发消息，也不回老师。内容交给 ChatGPT 之前，其他人的名字会换成「老师 A」「同学 B」这样的代称；看起来敏感的消息（健康、特殊支持、霸凌、儿童保护）不会给 ChatGPT，只告诉你有几条、去哪里看。\n\n连接版目前只对受邀使用 Parent Recap 托管服务的家庭开放。"
           },
           "fi": {
-            "subtitle": "Lasten koulu- ja harrastusviestit",
+            "subtitle": "Koulu- ja harrastusviestit",
             "description": "Suomalaisille vanhemmille, joiden koulu- ja harrastusviestit ovat hajallaan Wilmassa, MyClubissa ja muissa palveluissa. Parent Recap lukee ne joka ilta ja säilyttää viimeiset 30 päivää. Yhdistä se ChatGPT:hen ja kysy omin sanoin: mitä kokeita on tulossa, mitä illan kooste kertoi, mitä Wilmaan on tullut yhdestä lapsesta tällä viikolla tai mitä pitää valmistella ennen perjantaita.\n\nSe vain lukee: se ei lähetä viestejä eikä vastaa opettajille. Ennen kuin mitään päätyy ChatGPT:lle, muiden ihmisten nimet korvataan merkinnöillä kuten \"opettaja A\" tai \"luokkakaveri B\". Arkaluonteisilta näyttävät viestit (terveys, tuki, kiusaaminen, lastensuojelu) jätetään pois, ja niistä kerrotaan vain määrä ja mistä ne voi lukea.\n\nYhdistettävä versio on nyt kutsutuille perheille, jotka käyttävät Parent Recapin ylläpidettyä palvelua."
           }
         }
