@@ -53,9 +53,10 @@ def source_name(source: str, t: BriefText) -> str:
     return "Calendar" if source == "calendar" else source_registry.label_of(source, t.code)
 
 
-def _problem(err: str) -> Literal["unreadable", "pairing", "permission", "login", "unreachable",
-                                  "other"]:
-    """What kind of error a Source reported, for what the Brief says about it."""
+def problem(err: str) -> Literal["unreadable", "pairing", "permission", "login", "unreachable",
+                                 "other"]:
+    """What kind of error a Source reported, for what the Brief, or the Agent Connector's refresh,
+    says about it."""
     if err.startswith(UNREADABLE_MESSAGE):
         return "unreadable"
     if wilma_egress.UNREACHABLE in err:  # the hosted server's way to Wilma was down (ADR 0046)
@@ -78,7 +79,7 @@ def _short_reason(err: str, t: BriefText) -> str:
             "pairing": t.needs_pairing,
             "permission": t.permission_denied,
             "login": t.login_failed,
-            "unreachable": t.unreachable}.get(_problem(err)) or err.splitlines()[0][:60]
+            "unreachable": t.unreachable}.get(problem(err)) or err.splitlines()[0][:60]
 
 
 def _coverage_note(coverage: dict[str, dict], t: BriefText, hosted: bool) -> str:
@@ -114,7 +115,7 @@ def nothing_read_text(coverage: dict[str, dict], t: BriefText, assistant: str) -
     for source, c in coverage.items():
         name = source_name(source, t)
         fix = {"login": t.fix_login, "permission": t.fix_permission, "pairing": t.fix_pairing,
-               "unreachable": t.fix_unreachable}.get(_problem(c["error"]), t.fix_other)
+               "unreachable": t.fix_unreachable}.get(problem(c["error"]), t.fix_other)
         lines.append(t.source_problem.format(source=name, reason=_short_reason(c["error"], t).rstrip(".。 "),
                                              fix=fix.format(assistant=assistant, source=name)))
     return "\n".join(lines)

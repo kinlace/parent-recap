@@ -7,28 +7,29 @@ A reference for app directory reviewers (OpenAI's ChatGPT app directory, Meta's 
 Parent Recap reads a family's school and club news (Wilma, school email, WhatsApp class groups, MyClub and others) and sends the parents an evening Brief. The hosted Agent Connector lets a parent ask their own AI agent about that news.
 
 - **Server:** a remote MCP server at `https://gateway.parentrecap.com/mcp`. It takes a POST with one JSON-RPC message and answers with JSON. `GET /mcp` answers 405.
-- **Read-only.** Every tool only reads the family's archive: the Briefs and messages of the last 30 days. It reads no Source, calls no model, sends nothing and writes nothing but a count of calls per tool and day. Each tool says so with the annotations `readOnlyHint: true`, `destructiveHint: false` and `openWorldHint: false`.
+- **Read-only.** Every tool but `refresh` only reads the family's archive: the Briefs and messages of the last 30 days. `refresh` reads Wilma again, at most once every 15 minutes per family (ADR 0060). No tool calls a model or sends anything, and none writes anything but a count of calls per tool and day and, for `refresh`, when it last read. Each tool says so with the annotations `readOnlyHint: true`, `destructiveHint: false` and `openWorldHint: false`; `refresh`, which reaches Wilma itself, has `openWorldHint: true`.
 - **Sign-in:** OAuth 2.1 (authorization code with PKCE S256, Dynamic Client Registration, or ChatGPT's Client ID Metadata Document). A parent types the address their Brief goes to, gets a 6-digit code by email, and approves a consent page. An agent only ever reads the archive of the one family it was connected for.
 - **For reviewers:** the Demo Household, a made-up family with two Kids and no real data. Its sign-in asks for a password instead of an email code. The address and password are in the app's submission, never in this repo.
 
 ## The tools
 
-A Hosted Household's server has four tools. The local version of the Agent Connector, which runs on a family's own computer, has a fifth, `refresh`, that reads the Sources again. The hosted server has no `refresh`: `tools/list` doesn't show it, and calling it fails as an unknown tool.
+A Hosted Household's server has five tools. Its `refresh` reads Wilma only; the local version of the Agent Connector, which runs on a family's own computer, has the same five tools, and its `refresh` reads school email, WhatsApp, MyClub and Eepos instead.
 
-All tools return the result as JSON text in `content` and as `structuredContent`. Every result has `as_of` (when the data was collected, from the last evening run, or null) and `notes` (plain-English hints to the agent).
+All tools return the result as JSON text in `content` and as `structuredContent`. Every result has `as_of` (when the data was collected: by the last evening run, or by `refresh` just now; or null) and `notes` (plain-English hints to the agent).
 
 | Tool              | Use it for                                            | Arguments                                    |
 | ----------------- | ----------------------------------------------------- | -------------------------------------------- |
 | `list_sources`    | What is read, and how fresh it is                     | none                                         |
 | `recent_messages` | Messages of the last days                             | `days` (1 to 30, default 3), `source`, `kid` |
 | `brief`           | The evening Brief, the latest or one date             | `date` (`YYYY-MM-DD`)                        |
+| `refresh`         | Wilma's news since the last evening run, read now     | `source` (only `Wilma`)                      |
 | `upcoming`        | Events, exams, changed school hours and to-dos coming | `days` (1 to 31, default 7), `kid`           |
 
 The examples below are trimmed and use made-up data in the style of the Demo Household's fixture.
 
 ### `list_sources`
 
-The Sources Parent Recap reads for this family, when each was last read, and whether it can be read again now. On the hosted server `refreshable` is always false. Its description asks the agent to call it before telling a parent a Source is missing or needs connecting.
+The Sources Parent Recap reads for this family, when each was last read, and whether it can be read again now. On the hosted server `refreshable` is true for Wilma only, and a note says it can be read again at most every 15 minutes. Its description asks the agent to call it before telling a parent a Source is missing or needs connecting.
 
 The hosted server reads Wilma, MyClub, Eepos and eVaka only. WhatsApp, calendar links and Gmail are read only by Parent Recap on a family's own computer (ADR 0029), so a note, and the server's instructions, tell the agent there is nothing to connect for them and not to suggest connecting them.
 
@@ -48,7 +49,7 @@ Result fields: `as_of`; `sources`, a list of `source` (id), `name` (label), `las
       "source": "wilma",
       "name": "Wilma",
       "last_read": "2026-12-10T00:05:12+02:00",
-      "refreshable": false
+      "refreshable": true
     },
     {
       "source": "myclub",
@@ -58,7 +59,7 @@ Result fields: `as_of`; `sources`, a list of `source` (id), `name` (label), `las
     }
   ],
   "notes": [
-    "Nothing can be read again now: every Source is only as new as its last_read time, from the last evening run.",
+    "Wilma can be read again with refresh when the parent asks for fresh news, at most every 15 minutes; MyClub, Eepos and eVaka are only as new as their last_read time, from the last evening run.",
     "This hosted version reads Wilma, MyClub, Eepos and eVaka only; WhatsApp, Calendar links and Gmail are read only by Parent Recap on a family's own computer, so there is nothing to connect here: say so, and don't suggest connecting them."
   ]
 }
@@ -142,6 +143,54 @@ Result fields: `date`, `as_of`, `text` (the Brief), `held_back` (counted, as abo
 }
 ```
 
+### `refresh`
+
+Reads Wilma again now (ADR 0060) and gives what came since the last evening run: the new messages and notices, newest first, through the same privacy filter, and the coming exams Wilma gives now. MyClub, Eepos and eVaka are read only by the evening run; `not_refreshed` says so for each, with when it was last read. Naming one of them as `source` fails with that sentence.
+
+It reads Wilma at most once every 15 minutes per family. A `refresh` sooner reads nothing, answers with empty `messages` and says in `not_refreshed` when Wilma was last read and when it can be read again. A read that fails (a refused sign-in, Wilma out of reach) says why in one line there, and counts toward the 15 minutes too. A message `refresh` saw is still new to that evening's run, so it still reaches the Brief. In the Demo Household, which reads no Source, `refresh` reads nothing and a note says so.
+
+| Argument | Type   | Default | Limits                                    |
+| -------- | ------ | ------- | ----------------------------------------- |
+| `source` | string | Wilma   | Only `Wilma` is read again on the server. |
+
+Result fields: `as_of` (now), `since` (the last evening run), `refreshed` (the Sources read now), `messages` (as in `recent_messages`), `events`, `held_back`, `not_refreshed` (a list of `source` and `why`), `next_refresh_at` (when Wilma can be read again, or null), `notes`.
+
+```json
+{ "name": "refresh", "arguments": {} }
+```
+
+```json
+{
+  "as_of": "2026-12-10T14:20:03+02:00",
+  "since": "2026-12-10T00:05:12+02:00",
+  "refreshed": ["Wilma"],
+  "messages": [
+    {
+      "ref": "m-0c41e9b7a2d3",
+      "source": "Wilma",
+      "kid": "Emma",
+      "date": "2026-12-10T13:55",
+      "sender": "teacher A",
+      "chat": "Messages",
+      "subject": "Swimming tomorrow",
+      "text": "Remember swimming gear tomorrow."
+    }
+  ],
+  "events": [],
+  "held_back": [],
+  "not_refreshed": [
+    {
+      "source": "MyClub",
+      "why": "MyClub can't be read again now: this hosted version reads only Wilma again on request, and MyClub only in the evening run. What it had is as of the last evening run that read it, 2026-12-10 00:05; recent_messages gives it."
+    }
+  ],
+  "next_refresh_at": "2026-12-10T14:35:03+02:00",
+  "notes": [
+    "The messages are those that came since the last evening run (2026-12-10T00:05:12+02:00); recent_messages has the earlier ones. The events are the coming exams Wilma gives now, whether or not a Brief listed them."
+  ]
+}
+```
+
 ### `upcoming`
 
 What is coming up per Kid from today through the next `days` days, counting today: events, exams, days with changed school hours and to-dos with a due date. It is gathered from the archive alone, as the Sunday Week Ahead gathers it (ADR 0053).
@@ -213,9 +262,9 @@ A tool the agent can correct fails as a normal result with `isError: true` and a
 | Bad `days`                                         | `days must be a whole number from 1 to 31.` For `recent_messages` on a hosted server past 30: `This family's archive keeps the last 30 days only, so days can be at most 30. It has evenings from 2026-11-11 to 2026-12-10.`            |
 | Unknown `kid` or `source`                          | `No Kid is called 'Max'. The Kids are: Emma, Leo.` and `No Source is called 'X'. The Sources are: ...`                                                                                                                                  |
 | Bad or unknown `date`                              | `date must be a day as YYYY-MM-DD, such as 2026-12-09, the latest Brief's.` or `There is no Brief for 2026-10-01: ... The archive has Briefs for 2026-12-09, 2026-12-08, ...`                                                           |
-| Unknown tool (such as `refresh`)                   | `No tool is called 'refresh'.`                                                                                                                                                                                                          |
+| Unknown tool                                       | `No tool is called 'x'.`                                                                                                                                                                                                                |
 | Unexpected failure                                 | `Parent Recap couldn't answer this; try again later.`                                                                                                                                                                                   |
-| Call ran past 30 seconds                           | The call is stopped and the agent told: `Parent Recap didn't answer within 30 seconds; try again, or ask for less, such as fewer days.`                                                                                                 |
+| Call ran past 30 seconds (90 for `refresh`)        | The call is stopped and the agent told: `Parent Recap didn't answer within 30 seconds; try again, or ask for less, such as fewer days.`                                                                                                 |
 | Not signed in, or the grant expired or was revoked | HTTP 401 with `WWW-Authenticate: Bearer resource_metadata="https://gateway.parentrecap.com/.well-known/oauth-protected-resource"`. The agent connects again with a new code.                                                            |
 | Over a limit                                       | HTTP 429 with a `Retry-After` header and a JSON-RPC error (code -32000) with a short reason, such as `This connection has asked 60 times this hour, the most it may; try again later.`                                                  |
 | Malformed JSON-RPC                                 | HTTP 400 with a JSON-RPC error. An unknown method is a JSON-RPC error -32601.                                                                                                                                                           |
@@ -225,7 +274,8 @@ A tool the agent can correct fails as a normal result with `isError: true` and a
 - Per connection: 60 calls an hour and 500 in 24 hours, then 429.
 - One call at a time per Household: another waits up to 5 seconds, then gets 429.
 - At most 4 calls at once on the whole server: a fifth waits up to 5 seconds, then gets 429.
-- 30 seconds a call, then it is stopped.
+- 30 seconds a call, 90 for `refresh`, then it is stopped.
+- `refresh` reads Wilma at most once every 15 minutes per family; one sooner reads nothing.
 - Per IP address an hour: 30 requests to the sign-in pages, 1000 to the token endpoint and 10 client registrations. The addresses are counted in memory under a hash that changes at each start, so none is stored.
 
 An access token lasts an hour. A refresh token is rotated on each use and lasts at most 30 days from the sign-in, so a connection ends after at most 30 days.

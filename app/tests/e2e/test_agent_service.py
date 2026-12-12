@@ -5,7 +5,7 @@ token's Household, through the household host's fake (whose users run the real p
 in-process, as their own sudoers line lets the service's user), and gives back its answer: that
 Household's, never another's. A request without a token that reads a Household gets 401; a
 GET to /mcp 405. One call at a time per Household, at most four at once on the server, each a
-short wait and then 429; a call that runs past 30 seconds is said to the agent.
+short wait and then 429; a call that runs past 30 seconds, or a refresh past 90, is said to the agent.
 
 The token comes from the grants file the sign-in issues tokens into (test_agent_oauth.py does the
 whole sign-in); here the test writes it there itself.
@@ -135,9 +135,11 @@ def test_an_mcp_client_gets_its_households_tools_and_answers_run_as_that_househo
     assert initialized.status == 202 and initialized.body == b""
     tools = {t["name"]: t for t in listed.json()["result"]["tools"]}
     assert listed.json()["id"] == 2
-    assert list(tools) == ["list_sources", "recent_messages", "brief", "upcoming"]  # a Hosted Household's
-    for tool in tools.values():
-        assert tool["annotations"] == {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
+    # A Hosted Household's: its refresh reads Wilma only (ADR 0060).
+    assert list(tools) == ["list_sources", "recent_messages", "brief", "refresh", "upcoming"]
+    for name, tool in tools.items():
+        assert tool["annotations"] == {"readOnlyHint": True, "destructiveHint": False,
+                                       "openWorldHint": name == "refresh"}, name
     assert recent["isError"] is False
     assert [m["subject"] for m in recent["structuredContent"]["messages"]] == ["Retki perjantaina"]
     assert "Uimakoulu" not in json.dumps(recent)
@@ -287,6 +289,7 @@ def test_a_call_that_runs_past_30_seconds_is_said_to_the_agent(harness, tmp_path
         token = hosted.token(VIRTANEN)
         called = hosted.call(token, "upcoming")
         listed = hosted.rpc(token, "tools/list")
+        refreshed = hosted.call(token, "refresh")
         host.fails = True
         not_run = hosted.call(token, "upcoming")
     finally:
@@ -294,6 +297,8 @@ def test_a_call_that_runs_past_30_seconds_is_said_to_the_agent(harness, tmp_path
 
     assert called["isError"] is True and "within 30 seconds" in called["content"][0]["text"]
     assert listed.status == 200 and "within 30 seconds" in listed.json()["error"]["message"]
-    assert host.timeouts == [30, 30, 30]
+    # A refresh signs in to Wilma and reads it, so it has longer (ADR 0060).
+    assert refreshed["isError"] is True and "within 90 seconds" in refreshed["content"][0]["text"]
+    assert host.timeouts == [30, 30, 90, 30]
     # A command that couldn't be run at all isn't said to have run out of time.
     assert not_run["isError"] is True and "couldn't answer" in not_run["content"][0]["text"]

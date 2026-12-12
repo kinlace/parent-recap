@@ -73,7 +73,7 @@ The step on the Mac that every AI call of the evening Brief goes through: Third 
 _Avoid_: anonymizer, redaction, masking (in user-facing text), 脱敏
 
 **Agent Connector** (zh AI 助手连接器, fi tekoälyavustajan liitin):
-The read-only way a parent's own AI agent asks Parent Recap about their Household's Sources and Briefs, as an MCP server on the family's computer, or, for a Hosted Household, on the maintainers' server, which the parent's agent connects to with a code mailed to one of the Household's Recipients (ADR 0058). It answers from the archive, refreshes only Sources without side effects and only on the family's computer (ADR 0055, ADR 0058), and shows the Household's Kids by name and Third Parties as readable placeholders (ADR 0056). It never sends anything on the parent's behalf.
+The read-only way a parent's own AI agent asks Parent Recap about their Household's Sources and Briefs, as an MCP server on the family's computer, or, for a Hosted Household, on the maintainers' server, which the parent's agent connects to with a code mailed to one of the Household's Recipients (ADR 0058). It answers from the archive, and refreshes on the family's computer only Sources without side effects (ADR 0055) and on the server only Wilma, at most every 15 minutes (ADR 0060), and shows the Household's Kids by name and Third Parties as readable placeholders (ADR 0056). It never sends anything on the parent's behalf.
 _Avoid_: API, plugin (for this part), integration
 
 **Gateway Key** (zh 网关密钥, fi gateway-avain):

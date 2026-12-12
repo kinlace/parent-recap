@@ -19,12 +19,14 @@ import io
 import json
 import re
 import sys
+from datetime import timedelta
 from typing import Any
 
 import pytest
 import requests
+import time_machine
 
-from conftest import (GATEWAY_KEY, SAYS_SOMETHING, Harness, eepos_entry, eepos_student, evaka_child, evaka_event,
+from conftest import (GATEWAY_KEY, NOW, SAYS_SOMETHING, Harness, eepos_entry, eepos_student, evaka_child, evaka_event,
                       msg, myclub_event)
 
 from family_brief import linked_device
@@ -719,35 +721,139 @@ def hosted(harness: Harness) -> None:
     harness.config["hosted"] = True
 
 
-def test_a_hosted_household_has_no_refresh(harness, client):
+def test_a_hosted_household_s_refresh_reads_wilma_at_most_every_15_minutes(harness, client):
+    """ADR 0060: the hosted server's refresh reads Wilma again, and nothing else."""
     hosted(harness)
 
-    answers = client.session({"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
-                             {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-                              "params": {"name": "refresh", "arguments": {}}})
+    answers = client.session({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 
     tools = {t["name"]: t for t in answers[2]["result"]["tools"]}
-    assert list(tools) == ["list_sources", "recent_messages", "brief", "upcoming"]
-    for tool in tools.values():
-        assert tool["annotations"] == {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
+    assert list(tools) == ["list_sources", "recent_messages", "brief", "refresh", "upcoming"]
+    for name, tool in tools.items():
+        assert tool["annotations"] == {"readOnlyHint": True, "destructiveHint": False,
+                                       "openWorldHint": name == "refresh"}, name
     assert tools["recent_messages"]["inputSchema"]["properties"]["days"]["maximum"] == 30
-    assert "refresh" not in json.dumps(tools)
-    # Nothing is read again on the server, so the data is the last evening run's (ADR 0058).
-    assert "refresh" not in answers["init"]["result"]["instructions"]
-    assert "as of the last evening run" in answers["init"]["result"]["instructions"]
-    assert answers[3]["result"]["isError"] is True
-    assert "No tool is called 'refresh'" in answers[3]["result"]["content"][0]["text"]
+    description = tools["refresh"]["description"]
+    assert "Wilma" in description and "15 minutes" in description
+    assert "WhatsApp" not in description and "school email" not in description
+    instructions = answers["init"]["result"]["instructions"]
+    assert "refresh" in instructions and "15 minutes" in instructions
+    for text in (instructions, description):
+        for claim in ("instead", "rather than", "changes nothing", "marks", "unread", "browser"):
+            assert claim not in text, claim
 
 
-def test_on_a_hosted_household_list_sources_says_nothing_can_be_read_again(harness, client):
+def test_on_a_hosted_household_list_sources_says_wilma_can_be_read_again_every_15_minutes(harness, client):
     hosted(harness)
     harness.set_up_sources()
 
     result = client.sources()
 
-    assert result["sources"] and all(s["refreshable"] is False for s in result["sources"])
-    assert any("Nothing can be read again now" in note for note in result["notes"])
-    assert "refresh" not in json.dumps(result["notes"])
+    refreshable = {s["source"]: s["refreshable"] for s in result["sources"]}
+    assert refreshable["wilma"] is True
+    assert all(not r for source, r in refreshable.items() if source != "wilma"), refreshable
+    note = next(n for n in result["notes"] if "15 minutes" in n)
+    assert "Wilma" in note and "refresh" in note
+    assert not any("Nothing can be read again now" in n for n in result["notes"])
+
+
+# What came to Wilma after the evening run, by the time the agent asks.
+WILMA_SINCE_TONIGHT = msg("wilma", "message:501", "2026-09-27T21:10:00+03:00", "Huomenna uimaan, ottakaa uimapuku.",
+                          sender="Opettaja Virtanen", subject="Uinti huomenna", kid="Mia",
+                          metadata={"student_number": "7731905"})
+
+
+def hosted_after_the_evening_run(harness: Harness) -> None:
+    """A Hosted Household with every Source, after tonight's evening run, and a Wilma message since."""
+    hosted(harness)
+    with_every_source(harness)
+    after_the_evening_run(harness)
+    harness.sources["wilma"] = [WILMA_SINCE_TONIGHT]
+
+
+def test_a_hosted_refresh_reads_only_wilma_and_gives_what_came_since_the_evening_run(harness, client):
+    hosted_after_the_evening_run(harness)
+    state = harness.state_path.read_bytes()
+
+    with time_machine.travel(NOW + timedelta(minutes=30), tick=False):
+        result = refresh(client)
+
+    fakes = harness.source_fakes
+    assert fakes["wilma"].ran
+    assert fakes["gmail"].searches == [] and fakes["myclub"].gets == [] and fakes["eepos"].requests == []
+    assert fakes["evaka"].requests == []
+    assert harness.state_path.read_bytes() == state  # the evening run's state is as it left it
+    assert result["refreshed"] == ["Wilma"]
+    assert [(m["source"], m["subject"]) for m in result["messages"]] == [("Wilma", "Uinti huomenna")]
+    assert result["events"] == []
+    why = {s["source"]: s["why"] for s in result["not_refreshed"]}
+    assert {"MyClub", "Eepos", "eVaka"} <= set(why)
+    assert "Wilma" not in why
+    assert all("only Wilma" in w and "recent_messages" in w for w in why.values())
+    assert result["next_refresh_at"] == "2026-09-27T21:45:00+03:00"
+
+
+def test_a_hosted_refresh_of_another_source_reads_nothing_and_says_it_is_from_the_archive(harness, client):
+    hosted_after_the_evening_run(harness)
+
+    myclub = client.call("refresh", source="MyClub")
+
+    assert myclub["isError"] is True
+    said = myclub["content"][0]["text"]
+    assert "only Wilma" in said and "2026-09-27 21:00" in said and "recent_messages" in said
+    assert harness.source_fakes["wilma"].ran == [] and harness.source_fakes["myclub"].gets == []
+
+
+def test_a_second_hosted_refresh_within_15_minutes_reads_nothing_and_says_when_the_next_can(harness, client):
+    hosted_after_the_evening_run(harness)
+    wilma = harness.source_fakes["wilma"]
+
+    with time_machine.travel(NOW + timedelta(minutes=30), tick=False):
+        refresh(client)
+    wilma.ran.clear()
+    with time_machine.travel(NOW + timedelta(minutes=44), tick=False):
+        again = refresh(client)
+
+    assert wilma.ran == []
+    assert again["refreshed"] == [] and again["messages"] == []
+    assert again["next_refresh_at"] == "2026-09-27T21:45:00+03:00"
+    [wait] = [s["why"] for s in again["not_refreshed"] if s["source"] == "Wilma"]
+    assert "21:30" in wait and "21:45" in wait and "recent_messages" in wait
+
+    with time_machine.travel(NOW + timedelta(minutes=45), tick=False):
+        later = refresh(client)
+
+    assert wilma.ran
+    assert later["refreshed"] == ["Wilma"]
+    assert later["next_refresh_at"] == "2026-09-27T22:00:00+03:00"
+
+
+def test_a_wilma_message_a_hosted_refresh_saw_still_reaches_the_next_evening_s_brief(harness, client):
+    hosted_after_the_evening_run(harness)
+
+    with time_machine.travel(NOW + timedelta(minutes=30), tick=False):
+        assert [m["subject"] for m in refresh(client)["messages"]] == ["Uinti huomenna"]
+    with time_machine.travel(NOW + timedelta(days=1), tick=False):
+        assert harness.run() == 0
+
+    assert "message:501" in [m["external_id"] for m in harness.model_payload()["messages"]]
+
+
+def test_a_failing_hosted_wilma_read_answers_from_the_archive_in_one_line_and_still_counts(harness, client):
+    hosted_after_the_evening_run(harness)
+    wilma = harness.source_fakes["wilma"]
+    wilma.answers[("messages",)] = (1, {"status": "error", "code": "login_failed", "message": "Wilma login failed"})
+
+    with time_machine.travel(NOW + timedelta(minutes=30), tick=False):
+        failed = refresh(client)
+    wilma.ran.clear()
+    with time_machine.travel(NOW + timedelta(minutes=35), tick=False):
+        again = refresh(client)
+
+    assert failed["refreshed"] == [] and failed["messages"] == []
+    [why] = [s["why"] for s in failed["not_refreshed"] if s["source"] == "Wilma"]
+    assert "\n" not in why and "sign-in" in why and "21:45" in why and "recent_messages" in why
+    assert wilma.ran == [] and again["refreshed"] == []
 
 
 @pytest.mark.parametrize("first_run", [False, True], ids=["after", "before"])

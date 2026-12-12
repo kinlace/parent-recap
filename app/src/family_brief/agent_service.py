@@ -21,8 +21,8 @@ an address gets the Brief of by asking each Household's Agent Connector for its 
 
 Limits, so one agent can't slow the evening runs or the gateway: per connection (its grant) 60
 calls an hour and 500 in 24 hours (then 429 with a short reason); one call at a time per Household
-(another waits a few seconds, then gets 429), 30 seconds a call, and at most 4 calls at once on the
-server (a fifth waits as long, then gets 429).
+(another waits a few seconds, then gets 429), 30 seconds a call (90 for a refresh, which reads
+Wilma, ADR 0060), and at most 4 calls at once on the server (a fifth waits as long, then gets 429).
 
 Python's standard library only. It logs nothing of a request but what went wrong, with the
 Household's label: never a token, a tool's arguments or an answer.
@@ -65,6 +65,8 @@ PROGRAM = "/usr/local/lib/parent-recap/bin/parent-recap"
 AGENT_CONNECTOR = [PROGRAM, "agent-connector"]
 HOUSEHOLD = re.compile(r"ph-[0-9a-f]{8}")  # a Hosted Household's user, as signup/host.py makes it
 CALL_SECONDS = 30
+# A refresh signs in to Wilma and reads it (ADR 0060), which takes longer than reading the archive.
+REFRESH_SECONDS = 90
 WAIT_SECONDS = 5  # how long a call waits for its Household's, or the server's, turn before 429
 AT_ONCE = 4
 CALLS_PER_HOUR, CALLS_PER_DAY = 60, 500  # per connection: its grant, whose access token changes hourly
@@ -143,6 +145,7 @@ class Service:
     resource: str
     metadata_url: str
     call_seconds: int = CALL_SECONDS
+    refresh_seconds: int = REFRESH_SECONDS
     wait_seconds: float = WAIT_SECONDS
     at_once: int = AT_ONCE
     clock: Callable[[], float] = time.monotonic
@@ -228,12 +231,16 @@ class Service:
         rid = request.get("id")
         line = json.dumps({k: request[k] for k in ("jsonrpc", "id", "method", "params") if k in request},
                           ensure_ascii=False) + "\n"
+        params = request.get("params")
+        refreshing = (request.get("method") == "tools/call" and isinstance(params, dict)
+                      and params.get("name") == "refresh")
+        seconds = self.refresh_seconds if refreshing else self.call_seconds
         try:
-            code, out = self.host.run_as(household, AGENT_CONNECTOR, line, self.call_seconds)
+            code, out = self.host.run_as(household, AGENT_CONNECTOR, line, seconds)
         except Exception as e:  # noqa: BLE001 - the agent is told, and the service keeps serving
             log.warning("The Agent Connector as %s didn't answer: %s", household, e)
             if isinstance(e, TimedOut):
-                return _failed(request, f"Parent Recap didn't answer within {self.call_seconds} seconds; "
+                return _failed(request, f"Parent Recap didn't answer within {seconds} seconds; "
                                         "try again, or ask for less, such as fewer days.")
             return _failed(request, "Parent Recap couldn't answer this; try again later.")
         answer = _answer_in(out, rid)

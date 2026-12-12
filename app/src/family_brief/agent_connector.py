@@ -21,10 +21,11 @@ Tools:
 Each call of a tool is counted per day (agent_connector_calls.py), by the tool's name only.
 
 A Hosted Household's agent reaches it through the hosted Agent Connector service (agent_service.py,
-ADR 0058), which runs this command as the Household's user for each request. There it has no
-`refresh`, and a range reaches back no further than the archive keeps (ADR 0057), saying which
-dates it has. Its `list_sources` says nothing can be read again and, as its instructions do, that
-there is nothing to connect for a Source the hosted version can't have, such as WhatsApp (#1180).
+ADR 0058), which runs this command as the Household's user for each request. There `refresh` reads
+Wilma only, at most once every 15 minutes, keeping the time of the last one beside the evening
+run's state (ADR 0060), and a range reaches back no further than the archive keeps (ADR 0057),
+saying which dates it has. Its `list_sources` says so and, as its instructions do, that there is
+nothing to connect for a Source the hosted version can't have, such as WhatsApp (#1180).
 """
 from __future__ import annotations
 
@@ -33,15 +34,17 @@ import hashlib
 import json
 import logging
 import re
+import os
 import sys
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+from pathlib import Path
 from typing import IO, Any
 from zoneinfo import ZoneInfo
 
-from . import __version__, agent_connector_calls, held_back, run, school_hours, sources, week_ahead
+from . import __version__, agent_connector_calls, held_back, render, run, school_hours, sources, week_ahead
 from .actions import archive
 from .agent_filter import AgentFilter
 from .brief import Brief, from_archive
@@ -62,6 +65,10 @@ UPCOMING_DAYS = 7
 # hold what is most likely coming up, rather than all the evenings it reads.
 MISSING_DAYS_BACK = 6
 MAX_DAYS = 31
+# How often a Hosted Household's refresh may read again (ADR 0060), and the file beside state.json,
+# in the Household's own folder, that keeps when it last did: the command runs anew for each request.
+HOSTED_REFRESH_EVERY = timedelta(minutes=15)
+REFRESHED_FILE = "agent-connector-refreshed.json"
 
 
 class ToolError(Exception):
@@ -164,6 +171,27 @@ def _hosted_sources_note() -> str:
             "so there is nothing to connect here: say so, and don't suggest connecting them.")
 
 
+def _refreshable(cfg: Config, source: sources.Source) -> bool:
+    """Whether refresh reads `source` again: on a Hosted Household Wilma only (ADR 0060), elsewhere
+    a Source where reading changes nothing (ADR 0055). The Demo Household reads none (#1155)."""
+    if cfg.demo:
+        return False
+    return source.hosted_refreshable if cfg.hosted else source.refreshable
+
+
+_HOSTED_EVERY = f"{HOSTED_REFRESH_EVERY.seconds // 60} minutes"
+
+
+def _hosted_refreshed() -> str:
+    """The Sources a Hosted Household's refresh reads: "Wilma"."""
+    return _labels_listed([s for s in sources.hosted() if s.hosted_refreshable])
+
+
+def _hosted_not_refreshed() -> str:
+    """The Sources a Hosted Household can have that only its evening run reads: "MyClub, Eepos and eVaka"."""
+    return _labels_listed([s for s in sources.hosted() if not s.hosted_refreshable])
+
+
 def list_sources(cfg: Config, now: datetime) -> dict[str, Any]:
     """The Sources the Household connected, and those it set up that aren't read with why: when the
     evening run last read each, and whether it can be read again on a parent's request (ADR 0055).
@@ -185,8 +213,7 @@ def list_sources(cfg: Config, now: datetime) -> dict[str, Any]:
         item: dict[str, Any] = {
             "source": source.name, "name": source.label(),
             "last_read": _iso(state.caught_up_at(source.name) if as_of else None, tz),
-            # The hosted Agent Connector has no refresh (ADR 0058).
-            "refreshable": source.refreshable and not cfg.hosted,
+            "refreshable": _refreshable(cfg, source),
         }
         if source.name in unread:
             item["not_read_because"] = unread[source.name].reason
@@ -201,9 +228,12 @@ def list_sources(cfg: Config, now: datetime) -> dict[str, Any]:
             f"runs at {first:%H:%M} on {first:%A %Y-%m-%d} ({cfg.timezone}); after it, these Sources "
             "can be asked about."]
     if cfg.hosted:
-        result["notes"] = [*result.get("notes", []),
-                           "Nothing can be read again now: every Source is only as new as its last_read time, "
-                           "from the last evening run.", _hosted_sources_note()]
+        fresh = ("Nothing can be read again in the Demo Household: every Source is only as new as its last_read "
+                 "time, from the last evening run." if cfg.demo else
+                 f"{_hosted_refreshed()} can be read again with refresh when the parent asks for fresh news, at "
+                 f"most every {_HOSTED_EVERY}; {_hosted_not_refreshed()} are only as new as their last_read "
+                 "time, from the last evening run.")
+        result["notes"] = [*result.get("notes", []), fresh, _hosted_sources_note()]
     elif as_of is not None:
         result["notes"] = [
             "A Source with refreshable true can be read again with refresh when the parent asks for fresh news; "
@@ -504,7 +534,11 @@ def refresh(cfg: Config, now: datetime, source: str | None = None) -> dict[str, 
     the Messages that came since the last evening run, through the AI filter for agents with the
     Held-back Messages only counted, the coming events the calendars give now, and each Source not
     read now with why. The evening run's state is read, never saved, so its seen marks stay as the
-    run left them; the archive and the Linked Device's store are only read."""
+    run left them; the archive and the Linked Device's store are only read.
+
+    On a Hosted Household it reads Wilma only, at most once every HOSTED_REFRESH_EVERY (ADR 0060):
+    one sooner reads nothing and says when the last was and the next can be. A read that fails
+    counts too, as it signed in all the same."""
     state = State(cfg.resolved_state_path())  # never saved
     tz = ZoneInfo(cfg.timezone)
     unread = sources.unread(cfg, state)
@@ -514,10 +548,20 @@ def refresh(cfg: Config, now: datetime, source: str | None = None) -> dict[str, 
         if wanted not in household:
             raise ToolError(f"This family's Parent Recap doesn't read {wanted.label()}. It reads: "
                             + ", ".join(s.label() for s in household) + ".")
-        if not wanted.refreshable:
-            raise ToolError(_not_refreshable(wanted, state, tz))
+        if not _refreshable(cfg, wanted):
+            raise ToolError(_not_refreshable(cfg, wanted, state, tz))
         household = [wanted]
-    readable = [s.name for s in household if s.refreshable and s.name not in unread]
+    readable = [s.name for s in household if _refreshable(cfg, s) and s.name not in unread]
+    waiting: list[str] = []  # what a Hosted Household's refresh would read, were it not too soon
+    last_refresh = next_refresh = None
+    if cfg.hosted and readable:
+        last_refresh = _last_refresh(cfg)
+        if last_refresh is not None and now - last_refresh < HOSTED_REFRESH_EVERY:
+            waiting, readable = readable, []
+            next_refresh = last_refresh + HOSTED_REFRESH_EVERY
+        else:
+            _mark_refresh(cfg, now)  # before reading, so a read that fails or is stopped counts
+            next_refresh = now + HOSTED_REFRESH_EVERY
     reading = cfg.model_copy(deep=True)  # each lookback reaches back to its last caught-up run
     run.catch_up_lookback(reading, state)
     coverage: dict[str, dict] = {}
@@ -525,11 +569,18 @@ def refresh(cfg: Config, now: datetime, source: str | None = None) -> dict[str, 
 
     not_refreshed = []
     for s in household:
-        if not s.refreshable:
-            why = _not_refreshable(s, state, tz)
+        error = coverage.get(s.name, {}).get("error")
+        if not _refreshable(cfg, s):
+            why = _not_refreshable(cfg, s, state, tz)
         elif s.name in unread:
             why = f"{s.label()} can't be read now: it {unread[s.name].reason}, which the parent does on the setup page."
-        elif coverage.get(s.name, {}).get("error"):
+        elif s.name in waiting and last_refresh and next_refresh:
+            why = (f"{s.label()} was last read again at {last_refresh.astimezone(tz):%H:%M}, and can be read again "
+                   f"from {next_refresh.astimezone(tz):%H:%M}. What the evening run read of it is in recent_messages.")
+        elif error and cfg.hosted and next_refresh:
+            why = (f"{s.label()} couldn't be read just now: {_failure(s, error)}. It can be read again from "
+                   f"{next_refresh.astimezone(tz):%H:%M}; what the evening run read of it is in recent_messages.")
+        elif error:
             why = (f"{s.label()} couldn't be read just now; try again later. What the evening run read of it "
                    "is in recent_messages.")
         else:
@@ -545,11 +596,16 @@ def refresh(cfg: Config, now: datetime, source: str | None = None) -> dict[str, 
     notes = [(f"The messages are those that came since the last evening run ({_iso(since, tz)}); "
               "recent_messages has the earlier ones. " if since else
               "Parent Recap's evening run hasn't run yet, so the messages are all those of the last day or so. ")
-             + "The events are the coming ones the calendars give now, whether or not a Brief listed them."]
+             + ("The events are the coming exams Wilma gives now, whether or not a Brief listed them."
+                if cfg.hosted else
+                "The events are the coming ones the calendars give now, whether or not a Brief listed them.")]
     if held:
         notes.append(_HELD_BACK_NOTE)
+    if cfg.demo:
+        notes.append("This is the Demo Household, a made-up family whose archive reads no Source, so refresh "
+                     "has nothing new to give; the other tools answer from its archive.")
     notes += _filter_notes(cfg)
-    return {
+    result: dict[str, Any] = {
         "as_of": now.astimezone(tz).isoformat(timespec="seconds"),
         "since": _iso(since, tz),
         "refreshed": [s.label() for s in household if s.name in coverage and not coverage[s.name]["error"]],
@@ -559,16 +615,58 @@ def refresh(cfg: Config, now: datetime, source: str | None = None) -> dict[str, 
         "not_refreshed": not_refreshed,
         "notes": notes,
     }
+    if cfg.hosted:
+        result["next_refresh_at"] = _iso(next_refresh, tz)
+    return result
 
 
-def _not_refreshable(source: sources.Source, state: State, tz: ZoneInfo) -> str:
+def _not_refreshable(cfg: Config, source: sources.Source, state: State, tz: ZoneInfo) -> str:
     """Why `source` isn't read on a parent's request, and how fresh what the agent has of it is."""
     last = state.caught_up_at(source.name) if state.last_run_at else None
     fresh = (f"What it had is as of the last evening run that read it, {last.astimezone(tz):%Y-%m-%d %H:%M}"
              if last else "The evening run hasn't read it yet")
+    if cfg.hosted:
+        return (f"{source.label()} can't be read again now: this hosted version reads only {_hosted_refreshed()} "
+                f"again on request, and {source.label()} only in the evening run. {fresh}; recent_messages gives it.")
     return (f"{source.label()} can't be read again now: only the evening run reads it, as reading it has "
             "effects the family would notice (a sign-in that signs the parent out, or messages marked as "
             f"read that the evening Brief would then miss). {fresh}; recent_messages gives it.")
+
+
+def _failure(source: sources.Source, error: str) -> str:
+    """Why a Hosted Household's refresh couldn't read `source`, in one line and in the kind of words
+    the Brief's coverage line uses."""
+    return {"login": f"{source.label()} turned the sign-in down",
+            "unreachable": f"the hosted server couldn't reach {source.label()}, and the maintainers know",
+            }.get(render.problem(error)) or (error.splitlines() or [""])[0][:100]
+
+
+def _refreshed_path(cfg: Config) -> Path:
+    return cfg.resolved_state_path().parent / REFRESHED_FILE
+
+
+def _last_refresh(cfg: Config) -> datetime | None:
+    """When a Hosted Household's refresh last read, or None when it never did or that is unreadable."""
+    try:
+        at = datetime.fromisoformat(json.loads(_refreshed_path(cfg).read_text(encoding="utf-8"))["at"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return at if at.tzinfo else None
+
+
+def _mark_refresh(cfg: Config, at: datetime) -> None:
+    """Keeps `at` as when a Hosted Household's refresh last read. One that can't be kept reads
+    nothing, or the 15 minutes wouldn't hold."""
+    target = _refreshed_path(cfg)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        partial = target.with_name(f"{REFRESHED_FILE}.{os.getpid()}.partial")
+        partial.write_text(json.dumps({"at": at.isoformat()}), encoding="utf-8")
+        os.replace(partial, target)  # whole, so another request never reads half of it
+    except OSError as e:
+        log.warning("Agent Connector: couldn't keep when refresh last read (%s)", type(e).__name__)
+        raise ToolError("Parent Recap can't read again just now; try again later. What the evening run read "
+                        "is in recent_messages.") from None
 
 
 def _not_archived(cfg: Config, found: list[Message], today: date) -> list[Message]:
@@ -880,9 +978,29 @@ TOOLS: list[dict[str, Any]] = [
     },
 ]
 
+# A Hosted Household's refresh, which reads Wilma only, at most every 15 minutes (ADR 0060).
+_HOSTED_REFRESH: dict[str, Any] = {
+    "title": "Read Wilma again now",
+    "description": (
+        f"Reads {_hosted_refreshed()} again now and gives what came since the last evening run: the new "
+        f"messages and notices, newest first, and coming exams. For questions such as \"did the teacher "
+        f"write anything since tonight's Brief?\". It signs in to {_hosted_refreshed()}, at most once every "
+        f"{_HOSTED_EVERY} for this family: a refresh sooner reads nothing and says when the next can "
+        f"(next_refresh_at). {_hosted_not_refreshed()} are read only by the evening run; not_refreshed says "
+        f"so, and why {_hosted_refreshed()} couldn't be read now. {_PEOPLE} {_HELD_BACK}"),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "source": {"type": "string", "description": f"Only this Source. Here only {_hosted_refreshed()} "
+                       "is read again; leave it out."},
+        },
+        "additionalProperties": False,
+    },
+}
+
 # The server's instructions, which an agent reads once when it connects: the same over stdio and from
-# the hosted service (agent_service.py), which answers initialize itself. A Hosted Household's has no
-# refresh (ADR 0058), so its data is always the last evening run's.
+# the hosted service (agent_service.py), which answers initialize itself. A Hosted Household's
+# refresh reads Wilma only, at most every 15 minutes (ADR 0060); the rest is the last evening run's.
 _ASKED_ABOUT = (
     "Parent Recap answers questions about this family's kids' school, daycare and hobbies: what to bring "
     "or pack tomorrow, homework, exams, trips, days off, permission slips and replies a teacher asked for, "
@@ -896,21 +1014,23 @@ INSTRUCTIONS = (
     "WhatsApp groups, MyClub and Eepos again on request. The tools only read: none sends a message, "
     "replies to a teacher or signs anything. Each answer's as_of says when its data was collected.")
 HOSTED_INSTRUCTIONS = (
-    _ASKED_ABOUT + "Each tool answers in one call from the archive of this family's evening runs; none signs "
-    "in to Wilma or any other Source, so the answers are as of the last evening run, which each answer's "
-    "as_of gives. The tools only read: none sends a message, replies to a teacher or signs anything. "
+    _ASKED_ABOUT + "Each tool but refresh answers in one call from the archive of this family's evening runs, "
+    "so its answers are as of the last evening run, which each answer's as_of gives; none of them signs in "
+    f"to Wilma or any other Source. refresh reads {_hosted_refreshed()} again on request, at most every "
+    f"{_HOSTED_EVERY}. The tools only read: none sends a message, replies to a teacher or signs anything. "
     + _hosted_sources_note())
 
 
 def tools(cfg: Config) -> list[dict[str, Any]]:
-    """The tools this Household's agent gets. A Hosted Household's has no refresh (ADR 0058), and
-    its recent_messages reaches back only as far as its archive keeps (ADR 0057)."""
+    """The tools this Household's agent gets. A Hosted Household's refresh reads Wilma only, at most
+    every 15 minutes (ADR 0060), and its recent_messages reaches back only as far as its archive
+    keeps (ADR 0057)."""
     if not cfg.hosted:
         return TOOLS
     out = []
     for tool in TOOLS:
         if tool["name"] == "refresh":
-            continue
+            tool = {**tool, **_HOSTED_REFRESH}
         if tool["name"] == "recent_messages":
             schema = tool["inputSchema"]
             days = {**schema["properties"]["days"], "maximum": _max_days(cfg)}
