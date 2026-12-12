@@ -2,6 +2,7 @@
 and the parent's browser drive it: discovery from /mcp's 401, ChatGPT's Client ID Metadata
 Document, PKCE, the address and the code the fake mailer got, consent, the token and its refresh,
 and then tool calls that read the Household of the address that got the code, and never another.
+Claude Code's document, whose loopback redirect URIs are taken on any port (#1198), too.
 
 The service runs in-process with the household host's fake, as test_agent_service.py runs it: the
 sign-in learns whose Brief an address gets by running each Household's own Agent Connector. The
@@ -482,6 +483,7 @@ def test_claude_code_signs_in_with_its_loopback_redirect_on_any_port(gateway):
     for refused in ("http://localhost:3118/other", "http://localhost:3118/callback/", "https://localhost:3118/callback",
                     "http://localhost:3118/callback?x=1", "http://user@localhost:3118/callback",
                     "http://localhost:99999/callback", "http://evil.example:3118/callback",
+                    "http://localhost:3118/callback\n", "http://localhost:3118/call\tback", " http://localhost:3118/callback",
                     "http://[::1]:3118/callback"):  # not one of its loopback hosts
         page = Agent(g, client_id=CLAUDE_CODE, redirect_uri=refused).start()
         assert page.status == 400 and "location" not in page.headers, refused
