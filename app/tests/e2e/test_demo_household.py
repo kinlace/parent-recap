@@ -41,8 +41,12 @@ def test_for_any_today_the_four_tools_answer_from_its_archive(harness, client, d
         recent = client.recent()
         upcoming = client.answer("upcoming")
         brief = client.answer("brief")
+        refreshed = client.answer("refresh")
 
     today = noon.date()
+    # refresh reads no Source for it, and says so (ADR 0060).
+    assert refreshed["refreshed"] == [] and refreshed["messages"] == []
+    assert any("Demo Household" in note for note in refreshed["notes"])
     # Its Sources, read just now, and none can be read again: it is hosted.
     assert [(s["name"], s["refreshable"]) for s in sources["sources"]] == [("MyClub", False), ("Wilma", False)]
     assert "no_data_yet" not in sources

@@ -6,7 +6,7 @@ family skip it, the mail it sends of its own news, which of its messages went to
 gives only as a stub and how the Brief lists one held back (ADR 0013), how the calendar treats its
 events, what `doctor` checks of it, why one the Household set up can't be read tonight, whether a
 Hosted Household can have it, what uninstall removes for it, and whether the Agent Connector may
-read it again on a parent's request (ADR 0055).
+read it again on a parent's request (ADR 0055), on a Hosted Household too (ADR 0060).
 
 A Source in a folder of its own, `sources/<group>/<name>` (ADR 0051), keeps its record there, and
 this list is one of the few places shared code may name it (docs/sources.md, "Adding a Source").
@@ -44,6 +44,7 @@ GMAIL = Source("gmail", _same_everywhere("Gmail"),
 # Skippable for a school that doesn't use it.
 WILMA = Source("wilma", _same_everywhere("Wilma"), lambda cfg: cfg.wilma.enabled,
                skippable=True, connect_rank=0, collect=_collector("wilma"), lookback=lambda cfg: cfg.wilma,
+               hosted_refreshable=True,
                sender_domain="inschool.fi", check=_in("ops", "check_wilma"),
                survey=_in("uninstall", "survey_wilma"), notes=_in("uninstall", "wilma_notes"),
                sent_to_everyone=_in("collectors.wilma", "sent_to_everyone"),

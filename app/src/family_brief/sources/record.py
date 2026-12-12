@@ -92,6 +92,9 @@ class Source:
     # whether the Agent Connector may read it again on a parent's request: only a Source where reading
     # changes nothing, neither the family's own sign-in nor the state the evening run uses (ADR 0055)
     refreshable: bool = False
+    # whether a Hosted Household's Agent Connector reads it again on request, at most every 15 minutes:
+    # Wilma only, for the teacher's latest message (ADR 0060); there `refreshable` doesn't apply
+    hosted_refreshable: bool = False
     # how the Agent Connector reads it again, when not as `collect` does: WhatsApp's leaves the
     # Linked Device's store as it is, unpruned
     refresh: Callable[[Config, State, list[str]], Collected] | None = None
