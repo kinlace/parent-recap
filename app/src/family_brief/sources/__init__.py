@@ -100,6 +100,13 @@ def not_hosted() -> list[Source]:
                   key=lambda s: s.connect_rank)
 
 
+def hosted() -> list[Source]:
+    """The Sources a Hosted Household can have, of those the setup page offers, in the order its
+    Connect list shows them: the others of not_hosted()."""
+    missing = not_hosted()
+    return sorted((s for s in ALL if s.setup_page and s not in missing), key=lambda s: s.connect_rank)
+
+
 def in_connect_order() -> list[Source]:
     """The Sources this system can read, in the order the setup page's Connect list shows them,
     with those it has no step for at their place too, as `doctor` checks them."""
