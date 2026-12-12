@@ -640,3 +640,11 @@ def test_an_evening_with_no_re_reminders_has_no_block():
     [mail] = mails(render.brief(night, [render.Version(t, [PARENT], night.brief)], []))
 
     assert "Don't forget" not in mail.text and "Don't forget" not in mail.html
+
+
+def test_the_imessage_says_nothing_of_who_hasnt_confirmed_their_email():
+    # The gateway sends only the emails (#1183).
+    reply, sources = the_normal_night("en")
+    night = brief_of(written(reply, sources), TEXT["en"], unconfirmed=(PARTNER,))
+
+    assert PARTNER not in render.imessage(night, ["+358401234567"]).text

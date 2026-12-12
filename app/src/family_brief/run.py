@@ -686,7 +686,7 @@ def _send_nothing_read(cfg: Config, io: IO, read: _Read) -> None:
 def _unconfirmed(cfg: Config) -> tuple[str, ...]:
     """The Brief's Recipients the gateway won't send it to tonight, as they haven't confirmed their
     address (ADR 0033), for the Brief to name to the others (#1183): asked of the gateway without
-    mailing anyone a link again or asking for a key. None when the Household's Recipients confirm
+    mailing anyone a link again or asking for a key. Nothing when the Household's Recipients confirm
     nothing, or when the gateway couldn't say: the Brief goes out without the note."""
     if not send_key.confirms(cfg):
         return ()

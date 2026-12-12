@@ -99,7 +99,7 @@ class BriefText:
     # At the top of a Brief the gateway sends, naming the {addresses} of the Recipients who haven't
     # confirmed theirs, so it doesn't reach them yet, and what they do about it (ADR 0033, #1183)
     unconfirmed: Plural
-    message_time: str                 # when a message came: {day} {month} {hour} {minute}
+    message_time: str                  # when a message came: {day} {month} {hour} {minute}
 
     # ── At the top of the original, sent to a Recipient whose translation failed
     translation_failed: str

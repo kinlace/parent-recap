@@ -593,8 +593,8 @@ class Night:
     # The demo's Brief, made from the made-up Household's messages (#1029), which it says first.
     demo: bool = False
     # The Recipients the gateway doesn't send the Brief to until they confirm their address (ADR
-    # 0033), whom it names to the others (#1183). Nor does this alone make a quiet night's Brief
-    # worth sending.
+    # 0033), whom its emails name to the others (#1183); the iMessage, which no gateway sends,
+    # doesn't. Nor does this alone make a quiet night's Brief worth sending.
     unconfirmed: tuple[str, ...] = ()
 
     @property
@@ -607,8 +607,7 @@ class Night:
                            _coverage_note(self.coverage, self.t, self.hosted),
                            _calendar_note(self.calendar_problem, bool(self.ics_events), self.t, self.assistant),
                            _top_note(self.incomplete, self.t, self.assistant, slept=self.slept,
-                                     caught_up=self.caught_up, update=self.update, demo=self.demo,
-                                     unconfirmed=self.unconfirmed),
+                                     caught_up=self.caught_up, update=self.update, demo=self.demo),
                            self.held_back, self.assistant)
 
 
