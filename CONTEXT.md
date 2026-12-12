@@ -87,7 +87,7 @@ The unit that receives a Brief: its Kids, its Recipients and their configured So
 _Avoid_: family, user, account
 
 **Hosted Household** (zh 托管家庭, fi ylläpidetty perhe):
-An invited Household whose program the maintainers run for it on their own server, instead of on the Household's computer (ADR 0029). It reads Wilma and MyClub, and Eepos and eVaka when the family gives them at sign-up or the maintainers add them (ADR 0038, ADR 0039), never WhatsApp, and Gmail not yet, since its sign-up has no Gmail step (ADR 0031); its Brief is written through the gateway and sent from Parent Recap's own address, and its footer says it comes from the hosted version; and the maintainers hold its Gateway Key, its Wilma login and its config.
+A Household whose program the maintainers run for it on their own server, instead of on the Household's computer (ADR 0029); it signs up through an Invite Link (ADR 0059). It reads Wilma and MyClub, and Eepos and eVaka when the family gives them at sign-up or the maintainers add them (ADR 0038, ADR 0039), never WhatsApp, and Gmail not yet, since its sign-up has no Gmail step (ADR 0031); its Brief is written through the gateway and sent from Parent Recap's own address, and its footer says it comes from the hosted version; and the maintainers hold its Gateway Key, its Wilma login and its config.
 _Avoid_: cloud user, hosted user, SaaS customer, 云端用户
 
 **Demo Household** (zh 演示家庭, fi esittelyperhe):
@@ -95,7 +95,7 @@ A Hosted Household with made-up Kids and messages and no real Source, kept for s
 _Avoid_: test account, fake family, check Household (that is the deploy check's real one)
 
 **Invite Link** (zh 邀请链接, fi kutsulinkki):
-The one-time link the maintainers send a Household they invite to be hosted. It opens the sign-up page and stands for the Household, so the family pastes no key (ADR 0031).
+The link that opens the hosted sign-up page and stands for the Household, so the family pastes no key (ADR 0031). It has a number of seats, one Household each: the maintainers send a one-seat link to a family they invite, and the public one on parentrecap.com takes sign-ups until 25 Households are hosted (ADR 0059).
 _Avoid_: invite code, sign-up token, registration link
 
 **Recipient** (zh 收件人, fi vastaanottaja):
