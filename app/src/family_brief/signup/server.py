@@ -5,6 +5,12 @@ of which links exist. The one exception is a link with seats (#864), which many 
 once it is full or expired it answers 410 with a page saying sign-up through it is closed and how
 to reach the maintainers, since its code is no secret among those it was given to.
 
+Sign-up through any link, the public one (#1176, ADR 0059) among them, stops once the Households
+hosted, the Demo Household not counted and those being made counted, reach the service's cap
+(HOSTED_CAP): the page, its first post and its second answer with the same closed page (503),
+and nothing is made; a one-seat link stays good for when there is room. The second post checks
+the cap and takes the seat under one lock, so two families can't both take the last place.
+
 On a link with seats, each family's sign-up is told apart from the others' by a random sign-up id
 of its own (`token` in the code; not the link, which is the code), which the first post hands
 out: the second post carries it in a hidden field, and the page with the steps in its address
@@ -78,7 +84,8 @@ from ..config import Config, Kid
 from ..setup_server.first_brief import BRIEF_LOOKBACK_HOURS
 from . import page
 from .host import PROGRAM, HostError, HouseholdHost, user_name
-from .invites import LANGUAGES, RECIPIENT_LANGUAGES, HouseholdRecord, Invite, Recipient, Store
+from .invites import (CAP, LANGUAGES, RECIPIENT_LANGUAGES, HouseholdRecord, Invite, Recipient,
+                      Store)
 
 # MyClub's, Eepos's and eVaka's code is in their folders (ADR 0051); the sign-up's MyClub, Eepos
 # and eVaka steps reach it through their records until the page is split by Source.
@@ -123,9 +130,14 @@ class Service:
     store: Store
     host: HouseholdHost
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)
+    cap: int = CAP  # Households hosted before sign-up stops (HOSTED_CAP, #1176)
 
     def __post_init__(self) -> None:
         self._lock = threading.Lock()
+        # Around the cap's check with a place's taking, and a Household's listing with its place's
+        # end: the Households being made count toward the cap until they're listed or given up.
+        self._places = threading.Lock()
+        self._making = 0
         self._towns: dict[str, tuple[dict[str, Any], str]] | None = None
         # Each link's checked answers, the Wilma password among them, until its MyClub step.
         self._pending: dict[str, _Pending] = {}
@@ -148,13 +160,24 @@ class Service:
         if invite is None:
             return self._closed(code, language)
         language = language if language in LANGUAGES else invite.language
+        if self._full():
+            return self._at_cap(language)
         return HTTPStatus.OK, self._form(language, page.Typed(recipients=invite.recipients))
+
+    def _full(self) -> bool:
+        """Whether the Households hosted and being made have reached the cap (#1176)."""
+        return self.store.hosted() + self._making >= self.cap
+
+    def _at_cap(self, language: str) -> tuple[HTTPStatus, str]:
+        """The closed page, for any link, when the cap is reached: for now, nothing is made."""
+        log.info("A sign-up wasn't taken: the cap of %d Households is reached", self.cap)
+        return HTTPStatus.SERVICE_UNAVAILABLE, page.closed(language, full=True)
 
     def _closed(self, code: str, language: str | None) -> tuple[HTTPStatus, str | None]:
         """A link that doesn't sign up any more: the closed page for one with seats (#864), and
         for any other code, the bare 404 that says nothing of which exist."""
         invite = self.store.find(code)
-        if invite is None or invite.seats == 1:
+        if invite is None or not invite.shared:
             return HTTPStatus.NOT_FOUND, None
         return HTTPStatus.GONE, page.closed(language if language in LANGUAGES
                                             else invite.language)
@@ -256,6 +279,9 @@ class Service:
                 return self._closed(code, fields.get("lang"))
             self._pending = {c: p for c, p in self._pending.items() if p.expires > now}
             language = fields.get("lang") if fields.get("lang") in LANGUAGES else invite.language
+            if self._full():  # said before the family types more; the second post checks again
+                self._pending.pop(key, None)
+                return self._at_cap(language)
             if fields.get("step") == "myclub":
                 if key in self._pending:
                     return self._make(code, key, invite, fields)
@@ -263,7 +289,7 @@ class Service:
                     recipients=invite.recipients), "expired")
             self._pending.pop(key, None)  # signing in again starts over
             # Each family's own on a link with seats, which many share (#864).
-            token = secrets.token_urlsafe(16) if invite.seats > 1 else ""
+            token = secrets.token_urlsafe(16) if invite.shared else ""
             key = _key(code, token)
             typed = page.Typed(fields.get("town", "").strip(), fields.get("username", "").strip(),
                                _recipients(fields, language), _kids(fields), _name(fields),
@@ -360,16 +386,20 @@ class Service:
             log.info("A sign-up without Wilma gave no MyClub link, Eepos or eVaka sign-in")
             return again("need-myclub")
         del self._pending[key]
-        seated = invite.seats > 1
-        if seated and not self.store.take_seat(code, self.now()):  # its last seat just went
-            log.info("A sign-up wasn't taken: the link is closed")
-            return self._closed(code, language)
+        seated = invite.shared
+        with self._places:
+            if self._full():  # the last place just went
+                return self._at_cap(language)
+            if seated and not self.store.take_seat(code, self.now()):  # its last seat just went
+                log.info("A sign-up wasn't taken: the link is closed")
+                return self._closed(code, language)
+            self._making += 1
         if signin is not None:
             pending.answers["eepos"], pending.unmatched = signin
         if daycare is not None:
             pending.answers["evaka"], pending.evaka_unmatched = daycare
         progress = _Progress(language, page.steps(wilma, bool(links), signin is not None,
-                                                  daycare is not None))
+                                                  daycare is not None), placed=True)
         with self._progress_lock:
             self._progress[key] = progress
         threading.Thread(target=self._make_in_turn,
@@ -392,6 +422,7 @@ class Service:
             if progress.page is None:  # stopped by what no step expects
                 if seated and not progress.made:
                     self.store.give_back_seat(code)
+                self._unplace(progress)
                 progress.end(self.now(), HTTPStatus.INTERNAL_SERVER_ERROR,
                              page.failed(pending.language, steps=progress.names))
             with self._turns:
@@ -415,12 +446,15 @@ class Service:
             self._take_back(name)
             if seated:  # before the page says so, so the seat is there when it does
                 self.store.give_back_seat(code)
+            self._unplace(progress)
             progress.end(self.now(), HTTPStatus.INTERNAL_SERVER_ERROR,
                          page.failed(language, progress.steps, progress.names))
             return
-        self.store.add_household(HouseholdRecord(name, evening, self.now().isoformat(),
-                                                 pending.note))
-        progress.made = True
+        with self._places:  # listed and no longer being made at once, so counted once
+            self.store.add_household(HouseholdRecord(name, evening, self.now().isoformat(),
+                                                     pending.note))
+            progress.made = True
+            self._unplace(progress, locked=True)
         if not seated:
             self.store.retire(code)
         log.info("Household %s created from an Invite Link, %s, with MyClub for %d of %d Kids%s; "
@@ -457,6 +491,14 @@ class Service:
         if code != 0:
             raise HostError(f"the first Brief wasn't sent: run ended with {code}")
         progress.steps += 1
+
+    def _unplace(self, progress: _Progress, locked: bool = False) -> None:
+        """Ends the place `progress` held toward the cap while being made, once."""
+        if not locked:
+            with self._places:
+                return self._unplace(progress, locked=True)
+        if progress.placed:
+            progress.placed, self._making = False, self._making - 1
 
     def _take_back(self, name: str) -> None:
         for undo in (self.host.revoke_key, self.host.remove_user):
@@ -496,6 +538,7 @@ class _Progress:
     page: tuple[HTTPStatus, str] | None = None
     ended: datetime | None = None
     made: bool = False  # once the Household is listed in the store
+    placed: bool = False  # while it counts toward the cap as being made (#1176)
 
     def end(self, now: datetime, status: HTTPStatus, html: str) -> None:
         self.ended, self.page = now, (status, html)

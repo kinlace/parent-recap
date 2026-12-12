@@ -12,6 +12,9 @@ Group=parent-recap-agents
 # the relay, which gateway-setup.sh made; GATEWAY_HOST, its issuer's host, comes from the drop-in
 # gateway-setup.sh writes. Without either it exits 78.
 EnvironmentFile=/etc/parent-recap-agents/mail.env
+# SIGNUP_URL, the public Invite Link its code page points a parent not signed up yet at (#1176),
+# set beside the sign-up's cap; without it, no such line.
+EnvironmentFile=-/etc/parent-recap-signup/signup.env
 ExecStart=/usr/local/lib/parent-recap/bin/parent-recap agents serve
 WorkingDirectory=/var/lib/parent-recap-agents
 UMask=0077

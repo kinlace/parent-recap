@@ -388,8 +388,11 @@ class SignIn:
                  mailer: Mailer, documents: ClientDocuments | None = None,
                  now: Callable[[], datetime] = lambda: datetime.now(UTC),
                  spawn: Callable[[Callable[[], None]], None] | None = None,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+                 clock: Callable[[], float] = time.monotonic, signup_url: str = "") -> None:
         self.issuer = issuer.rstrip("/")
+        # The public Invite Link (#1176), which the code page points a parent not signed up yet
+        # at; none without it.
+        self.signup_url = signup_url
         self.resource = self.issuer + "/mcp"
         self.grants, self.find, self.mailer = grants, find, mailer
         self.documents = documents or ClientDocuments()
@@ -571,8 +574,11 @@ class SignIn:
 
     def _code_page(self, flow_id: str, flow: Flow, error: str = "") -> Reply:
         t = words.text(flow.language)
+        # The same for every address, known or not (ADR 0058), so it says nothing of who gets a
+        # Brief.
         inner = (words.para(t["code_ask"].format(address=flow.address))
                  + (words.para(error, error=True) if error else "")
+                 + (words.signup_line(flow.language, self.signup_url) if self.signup_url else "")
                  + f'<label>{escape(t["code"])}<input name="code" inputmode="numeric" autocomplete="one-time-code" '
                  f'pattern="[0-9]{{6}}" maxlength="6" required></label><button type="submit">{escape(t["next"])}</button>')
         return _page(HTTPStatus.OK, flow.language, words.form({"flow": flow_id, "step": "code"}, inner, AUTHORIZE))

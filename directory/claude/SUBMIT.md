@@ -63,7 +63,7 @@ Before anything reaches Claude, other people's names become placeholders such as
 
 Parent Recap is for parents and guardians, not children. A parent connects it with a code mailed to an address that receives the family's Brief, and can disconnect it at any time.
 
-The connected version is for families invited to Parent Recap's hosted service.
+The connected version is for families signed up to Parent Recap's hosted service, which any family in Finland can join at parentrecap.com while there's room.
 ```
 
 **Categories** (1 to 5): pick the nearest the portal offers to **Education** and **Productivity**. If there is a family or lifestyle category, add it.
@@ -109,7 +109,7 @@ parent-recap
 **What users need before they can connect:**
 
 ```
-A Parent Recap hosted household. Sign-up is by invitation for now: a family sets it up at parentrecap.com with their own Wilma, eVaka, Eepos or MyClub login, and from then on Parent Recap reads those each evening. To connect Claude, the parent signs in with a 6-digit code mailed to an address that receives the family's Brief, then approves the consent page. No Claude plan beyond what connectors already need.
+A Parent Recap hosted household. Any family in Finland can sign up while there's room: a family sets it up at parentrecap.com with their own Wilma, eVaka, Eepos or MyClub login, and from then on Parent Recap reads those each evening. To connect Claude, the parent signs in with a 6-digit code mailed to an address that receives the family's Brief, then approves the consent page. No Claude plan beyond what connectors already need.
 ```
 
 **Reads or writes data:** **Reads data only.**
@@ -197,11 +197,11 @@ Mapped to Anthropic's connector review criteria (RC), the submission requirement
 | 22 | Not an unsupported use case (money, generative media, ads, adult) | RC, DP 4 | ✅ |
 | 23 | Privacy of users and third parties | DP 1D | ✅ Other people's names become placeholders; sensitive messages are held back. See the risks below about children's data |
 | 24 | Submitter on a paid plan (Owner on Team or Enterprise) | Publish docs | ⚠️ Confirm Xi's plan and role before starting |
-| 25 | Listing usable by anyone who finds it | Listing quality | ⚠️ Sign-up is invite-only until #1176. Said in the description and prerequisites |
+| 25 | Listing usable by anyone who finds it | Listing quality | ✅ Sign-up is open through the public Invite Link (#1176), up to 25 Households; once full, the sign-up page says so with the contact address |
 
 ## Known risks
 
-- **Invite-only sign-up.** Until #1176 opens sign-up through a public Invite Link, a parent who finds Parent Recap in the directory can't connect it without an invitation. The description and the "what users need" answer say so. A reviewer could still treat a listing most users can't use as not ready; if so, resubmit after #1176.
+- **Sign-up has a cap.** Sign-up is open through one public Invite Link (#1176, ADR 0059) until 25 Households are hosted; then the sign-up page says sign-up is closed for now. A parent who finds Parent Recap in the directory then can't connect it until there is room again.
 - **Wilma marks messages as read.** Wilma shows a message the evening run read as read, for the parent and for the teacher (#1177). The connector itself only reads Parent Recap's archive, but never write in any listing, reply or email that Parent Recap "marks nothing read" or "changes nothing in Wilma". The Muse answer in `directory/SUBMIT.md` still says "never marks anything read" and should not be reused.
 - **Children's school data.** The connector returns children's school and club information to their own parents and guardians: the children appear by first name, as they would if the parent pasted a school message into Claude. Other people's names are replaced and sensitive messages are held back. Anthropic's directory policy has no section on minors' data, so a reviewer may ask; the answer is that the user is the parent, the data is the parent's own, and children never use it. Keep the Demo Household and all examples free of real families.
 - **Claude Code sign-in** fails until #1198 is fixed. The listing also appears in Claude Code, so fix it before or soon after the listing goes live.

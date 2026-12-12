@@ -42,7 +42,7 @@ irm https://raw.githubusercontent.com/kinlace/parent-recap/stable/install.ps1 | 
 
 A setup page opens in your browser and walks you through the rest in Finnish, English or Chinese. Keep the Terminal or PowerShell window open until setup is done.
 
-The computer needs to be on or asleep around 9 pm, with you logged in. No computer like that? The maintainers host Parent Recap for a few invited families, reading Wilma and MyClub only.
+The computer needs to be on or asleep around 9 pm, with you logged in. No computer like that? The maintainers host Parent Recap for families in Finland, reading Wilma and MyClub only: anyone in Finland can sign up through the public Invite Link, while there's room.
 
 On a Mac and on a Windows PC, Parent Recap updates itself: after the evening Brief it reads `release.json` on the `stable` branch and installs a new release, a day after it first saw that release at the earliest. A release that changes nothing your family uses, such as a fix for a school system you haven't connected, isn't installed. To turn updating off, turn off the switch on the last step of Parent Recap Settings, or type `parent-recap update off` in Terminal or PowerShell; `parent-recap update on` turns it on again. If a new version turns out bad, `parent-recap switch-back` runs the version before again. [Updating](docs/install.md#updating) says how it works, and [SECURITY.md](SECURITY.md#how-parent-recap-updates-itself) what it downloads and how each download is checked.
 

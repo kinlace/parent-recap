@@ -36,7 +36,7 @@ Record on chatgpt.com with **Memory off** (Settings → Personalization), so not
 - **Work email / support:** hello@parentrecap.com, https://parentrecap.com/contact/
 - **Privacy policy:** https://parentrecap.com/privacy/
 - **Terms:** https://parentrecap.com/terms/
-- **Description:** the `longDescription` in `plugin.json`, with "ChatGPT" changed to "Muse", and its last sentence replaced by "The connected version is open to invited families now, and we plan to open it to every family in Finland."
+- **Description:** the `longDescription` in `plugin.json`, with "ChatGPT" changed to "Muse", and its last sentence replaced by "The connected version is open to any family in Finland, while there's room."
 - **Children (reviewer note):** Parent Recap is for parents, not children. A parent connects it to read their own children's school and club messages; other people's names, phone numbers, emails and links become placeholders and sensitive messages are kept out and only counted. The parent's own children appear by first name, as they would if the parent pasted a school message in themselves.
 
 ### Technical specs

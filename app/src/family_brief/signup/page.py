@@ -161,6 +161,9 @@ TEXT = {
         "expired": "That took too long, so nothing was kept. Sign in to Wilma again.",
         "failed": "Something went wrong on our side, and nothing was kept. Try again later, or "
                   "tell whoever sent you this link.",
+        "full_title": "Sign-up is closed for now",
+        "full": "Parent Recap has as many families as it can take for now, so nothing was signed "
+                "up. Write to us at {address} and we'll tell you when there's room.",
         "closed_title": "Sign-up through this link is closed",
         "closed": "This link no longer signs families up for Parent Recap: its places are taken "
                   "or it has expired. Write to us at {address} and we'll tell you how to join.",
@@ -324,6 +327,10 @@ TEXT = {
                    "uudelleen.",
         "failed": "Meidän päässämme meni jotain vikaan, eikä mitään tallennettu. Yritä myöhemmin "
                   "uudelleen tai kerro asiasta linkin lähettäjälle.",
+        "full_title": "Liittyminen on nyt suljettu",
+        "full": "Parent Recapissa on nyt niin monta perhettä kuin se voi ottaa, joten mitään ei "
+                "otettu käyttöön. Kirjoita meille osoitteeseen {address}, niin kerromme, kun "
+                "tilaa on.",
         "closed_title": "Tämän linkin kautta ei voi enää liittyä",
         "closed": "Tämän linkin kautta ei voi enää ottaa Parent Recapia käyttöön: sen paikat on "
                   "käytetty tai se on vanhentunut. Kirjoita meille osoitteeseen {address}, niin "
@@ -437,6 +444,8 @@ TEXT = {
         "paste_again": "链接以及 Eepos 和 eVaka 的密码不会再显示，因为它们能打开孩子的日历：请把需要的再填一次。",
         "expired": "等待时间太长，什么都没有保存。请重新登录 Wilma。",
         "failed": "我们这边出了问题，什么都没有保存。请稍后再试，或告诉发给你这个链接的人。",
+        "full_title": "暂时停止开通",
+        "full": "Parent Recap 目前已经满额，这次什么都没有开通。请写信到 {address}，有名额时我们会告诉你。",
         "closed_title": "这个链接已停止开通",
         "closed": "这个链接已经不能再开通 Parent Recap：名额已满或链接已过期。请写信到 {address}，我们会告诉你怎样加入。",
         "done": "开通成功",
@@ -719,12 +728,14 @@ def failed(language: str, ended: int | None = None, steps: tuple[str, ...] = STE
                  languages=False)
 
 
-def closed(language: str) -> str:
+def closed(language: str, full: bool = False) -> str:
     """A link with seats that is full or expired (#864): sign-up through it is closed, and how to
-    reach the maintainers."""
+    reach the maintainers; or, when `full`, sign-up through any link is, for now, since the
+    server hosts as many Households as it takes (#1176)."""
     t = TEXT[language]
-    return _page(language, t["closed_title"],
-                 f'<p>{escape(t["closed"].format(address=MAINTAINERS))}</p>', languages=False)
+    title, said = ("full_title", "full") if full else ("closed_title", "closed")
+    return _page(language, t[title],
+                 f'<p>{escape(t[said].format(address=MAINTAINERS))}</p>', languages=False)
 
 
 def _steps(t: dict[str, str], ended: int, now: str | None, steps: tuple[str, ...]) -> str:

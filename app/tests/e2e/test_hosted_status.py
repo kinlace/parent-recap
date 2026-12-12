@@ -63,7 +63,7 @@ def test_each_household_is_listed_with_its_last_run_and_doctor_s_statuses(signup
         for check in ("gateway-sends", "wilma", "calendar", "schedule", "last-run"):
             assert f" {check}" in doctor
         assert " claude" not in doctor and " gateway " not in doctor  # no test call to the model
-    assert lines[-1] == "2 Households: 0 failed, 0 overdue, 0 unknown"
+    assert lines[-1] == "2 of 25 Households: 0 failed, 0 overdue, 0 unknown"
     # Only `signup health`, run as each Household's own user.
     assert signup.host.commands[-2:] == [[first, PROGRAM, "signup", "health"],
                                          [second, PROGRAM, "signup", "health"]]
@@ -94,7 +94,7 @@ def test_a_household_whose_last_run_failed_is_marked(signup, capsys, monkeypatch
 
     assert code == 1
     assert f"❌ {name} ({FAMILY})  21:00  last run " in out and "UTC, failed (exit 1)" in out
-    assert out.splitlines()[-1] == "1 Households: 1 failed, 0 overdue, 0 unknown"
+    assert out.splitlines()[-1] == "1 of 25 Households: 1 failed, 0 overdue, 0 unknown"
 
 
 def test_a_household_whose_run_is_overdue_is_marked(signup, capsys):
@@ -107,7 +107,7 @@ def test_a_household_whose_run_is_overdue_is_marked(signup, capsys):
     assert code == 1
     assert re.search(re.escape(f"⚠️ {name} ({FAMILY})  21:00  {FIRST_RUN}") + MEASURED
                      + ", overdue", out)
-    assert out.splitlines()[-1] == "1 Households: 0 failed, 1 overdue, 0 unknown"
+    assert out.splitlines()[-1] == "1 of 25 Households: 0 failed, 1 overdue, 0 unknown"
 
 
 def health_of(s, name: str) -> dict:
@@ -166,7 +166,7 @@ def test_a_cause_the_last_run_named_is_said_and_marks_the_household(signup, caps
     assert code == 1
     assert f"⚠️ {name} ({FAMILY})  21:00  {FIRST_RUN}" in out
     assert "\n   cause: wilma: Finnish egress unreachable\n" in out and "Mia" not in out
-    assert out.splitlines()[-1] == ("1 Households: 0 failed, 0 overdue, 0 unknown, "
+    assert out.splitlines()[-1] == ("1 of 25 Households: 0 failed, 0 overdue, 0 unknown, "
                                     "1 with a cause named")
 
 
@@ -183,7 +183,7 @@ def test_a_household_without_the_health_command_is_said_to_be_unknown(
     assert code == 1
     assert out.startswith(
         f"❓ {name} ({FAMILY})  21:00  status unknown: signup health ended with 2")
-    assert out.splitlines()[-1] == "1 Households: 0 failed, 0 overdue, 1 unknown"
+    assert out.splitlines()[-1] == "1 of 25 Households: 0 failed, 0 overdue, 1 unknown"
 
 
 README = Path(__file__).parents[3] / "ops" / "gateway" / "README.md"
@@ -261,7 +261,7 @@ def test_the_demo_household_is_named_but_neither_checked_nor_counted(signup, cap
     lines = out.splitlines()
     assert lines[0] == status.DEMO_LINE.format(user=made.user)
     assert any(line.startswith(f"✅ {name} ") for line in lines)
-    assert lines[-1] == "1 Households: 0 failed, 0 overdue, 0 unknown"
+    assert lines[-1] == "1 of 25 Households: 0 failed, 0 overdue, 0 unknown"
     assert [made.user, PROGRAM, "signup", "health"] not in signup.host.commands
 
 

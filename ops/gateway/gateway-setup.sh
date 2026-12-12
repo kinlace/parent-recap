@@ -237,7 +237,14 @@ if [ -n "${PARENT_RECAP_RELEASE:-}" ]; then
   visudo -cf /etc/sudoers.d/parent-recap-signup.incoming
   mv /etc/sudoers.d/parent-recap-signup.incoming /etc/sudoers.d/parent-recap-signup
   install -d -m 0755 /etc/parent-recap-signup
-  (umask 077 && printf 'GATEWAY_HOST=%s\n' "$GATEWAY_HOST" >/etc/parent-recap-signup/signup.env)
+  # GATEWAY_HOST is this run's; the maintainers' own settings in it (HOSTED_CAP,
+  # HOSTED_ALERT, SIGNUP_URL: README "The public Invite Link and the cap") are kept.
+  signup_env=/etc/parent-recap-signup/signup.env
+  (umask 077 && {
+    printf 'GATEWAY_HOST=%s\n' "$GATEWAY_HOST"
+    grep -s -v '^GATEWAY_HOST=' "$signup_env" || true
+  } >"$signup_env.new")
+  mv "$signup_env.new" "$signup_env"
   install -m 0644 "$here/parent-recap-signup.service" /etc/systemd/system/parent-recap-signup.service
   systemctl daemon-reload
   systemctl enable parent-recap-signup

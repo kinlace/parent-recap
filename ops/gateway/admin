@@ -25,7 +25,9 @@ answer, never its address, and the labels `admin reports` gives the Households w
 Reports both say WhatsApp's Linked Device was without a connection for over a day (#1130).
 `signed-up LABEL` (#814), which the sign-up service runs through sudo once it has made a
 Household, mails them the same way that Household's label, its note in households.json, with the
-name the family gave, and the time its Brief comes: nothing else of it.
+name the family gave, and the time its Brief comes: nothing else of it. When that Household makes
+the count, the Demo Household not counted, reach HOSTED_ALERT in signup.env (#1176, ADR 0059), the
+same mail says so first: how many of HOSTED_CAP are used, and what the maintainers can do.
 
 `agents` lists the hosted Agent Connector's grants (ADR 0058, #1154), the agents a Household
 connected, from the service's grants file, through the shared program's agent_grants.py, and
@@ -73,8 +75,10 @@ usage: sudo admin <task> [arguments]
 
   invite --recipient ADDRESS[:LANGUAGE] ...  mint an Invite Link and print it (invite --help);
          --seats N                           for N Households, each its own, with no Recipients
-  households                                 every Hosted Household's last run and checks, and
-                                             the open Invite Links' seats used
+         --public                            the public one anyone may use: mint it, or print
+                                             it again while it's open
+  households                                 every Hosted Household's last run and checks, how
+                                             many of HOSTED_CAP, and the open Invite Links
   keys [--addresses]                         every Gateway Key: who holds it, what it can do, on
                                              or off, made, last used, spend, how many addresses
                                              it has; --addresses prints them
@@ -125,6 +129,10 @@ CHECKED = ("caddy", "bifrost", "brief-relay", SERVICE)
 # A line of `signup status` that begins a Household's: its mark, then its label.
 HOUSEHOLD_LINE = re.compile(r"(✅|⚠️|❌|❓) ph-[0-9a-f]{8}\b")
 LABEL = re.compile(r"ph-[0-9a-f]{8}")
+# The sign-up's cap and the count whose sign-up mails the maintainers, unless signup.env's
+# HOSTED_CAP and HOSTED_ALERT say otherwise: family_brief/signup/invites.py's CAP and ALERT, which
+# this can't import.
+CAP, ALERT = 25, 20
 ADMIN_LOGIN = ("BIFROST_ADMIN_USERNAME", "BIFROST_ADMIN_PASSWORD")
 # What a Household's config holds its Recipients in, read with the shared program's Python, which
 # has PyYAML, as root: the host's python3 may not. Prints {path: [address, ...] or null}.
@@ -250,7 +258,9 @@ def main(argv: list[str], paths: Paths | None = None,
             if auto.get("paused"):
                 print(f"automatic deploys are paused since {auto.get('paused_at')}: sudo admin "
                       "autodeploy resume", flush=True)
-            return exec_as(_as_service(paths, [], "signup", "status", *args), _clean_env())
+            cap = _count(_env(paths.signup_env), "HOSTED_CAP", CAP)
+            return exec_as(_as_service(paths, [], "signup", "status", "--cap", str(cap), *args),
+                           _clean_env())
         if task == "household":
             return _household(paths, args, exec_as, call or _call)
         if task == "agents":
@@ -1980,19 +1990,45 @@ def _signed_up(paths: Paths, label: str, smtp: Callable[..., Any] | None) -> int
     in households.json, the Invite Link's with the name the family gave, and the time its Brief
     comes, Helsinki's as the sign-up hands the slots out. Nothing else of the Household."""
     try:
-        evening = dict(_households(paths)).get(label)
+        listed = _households(paths)
     except Refused as e:
         sys.exit(f"{e}, so nobody was mailed")
+    evening = dict(listed).get(label)
     if evening is None:
         sys.exit(f"{label} isn't in {paths.store / 'households.json'}, so nobody was mailed")
     note = _notes(paths.store / "households.json").get(label, "")
-    host = _env(paths.signup_env).get("GATEWAY_HOST")
+    env = _env(paths.signup_env)
+    host = env.get("GATEWAY_HOST")
     text = (f"A Household signed up{f' on {host}' if host else ''}:\n\n"
             f"{f'{label} ({note})' if note else label}\n"
             f"Its Brief comes each evening at {evening}, Helsinki time.\n\n"
             "SSH in and run sudo admin households for its status.\n")
-    _mail(paths, f"Parent Recap: a new Household, {label}", text, smtp)
+    subject = f"Parent Recap: a new Household, {label}"
+    # The sign-ups go one at a time and each is listed before this runs, so only the one that
+    # makes the count reach the alert sees it there: a count that drops below and comes back
+    # mails again (#1176).
+    hosted = len(listed)
+    cap = _count(env, "HOSTED_CAP", CAP)
+    if hosted == _count(env, "HOSTED_ALERT", ALERT):
+        subject = f"Parent Recap: {hosted} of {cap} hosted Households used, a new one {label}"
+        text = (f"{hosted} of the {cap} Households the server hosts are used now, the Demo "
+                f"Household not counted: sign-up through any Invite Link stops at {cap}. "
+                "Decide in time, in /etc/parent-recap-signup/signup.env, then sudo systemctl "
+                "restart parent-recap-signup:\n"
+                "- raise the cap: a higher HOSTED_CAP, if the server has room for more\n"
+                "- pause sign-up: HOSTED_CAP=0\n"
+                "- grow the server first, then raise the cap\n"
+                "ops/gateway/README.md \"The public Invite Link and the cap\" says more.\n\n"
+                + text)
+    _mail(paths, subject, text, smtp)
     return 0
+
+
+def _count(env: dict[str, str], name: str, default: int) -> int:
+    """A count signup.env sets, such as HOSTED_CAP; `default` when it's unset or isn't one, as
+    the sign-up service, which refuses to start on one that isn't, won't be running then."""
+    given = env.get(name, "").strip()
+    return int(given) if given.isdigit() else default
 
 
 def _problems(paths: Paths, run: Callable[[list[str], dict], tuple[int, str]]) -> list[str]:

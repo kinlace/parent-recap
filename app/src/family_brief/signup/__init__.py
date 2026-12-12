@@ -12,7 +12,8 @@ demo`, demo.py).
 The service runs as its own user, on the server's shared copy of the program (ADR 0035), whose
 wilma CLI checks a family's sign-in; every Household runs the same copy as its own user. It reads
 Bifrost's admin login, which mints the Gateway Keys, from its environment
-(ops/gateway/signup.env.example). The store, the Invite Links and the list
+(ops/gateway/signup.env.example), and from there too the cap on the Households it hosts,
+HOSTED_CAP (#1176, ADR 0059). The store, the Invite Links and the list
 of Households, is in `~/signup`, owner-only, unless SIGNUP_STORE says otherwise.
 """
 from __future__ import annotations
@@ -25,7 +26,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .. import setup_wilma
-from .invites import DAYS, LANGUAGES, RECIPIENT_LANGUAGES, Recipient, Store
+from .invites import CAP, DAYS, LANGUAGES, RECIPIENT_LANGUAGES, Recipient, Store, setting
 
 log = logging.getLogger("family_brief.signup")
 PORT = 8082  # beside Bifrost's 8080 and the Brief relay's 8081
@@ -50,6 +51,9 @@ def register(sub) -> None:
     invite.add_argument("--seats", type=int, default=1, help="How many Households the link signs "
                         "up, each its own (default: 1); a link with more than one carries no "
                         "--recipient")
+    invite.add_argument("--public", action="store_true", help="The public Invite Link anyone may "
+                        "have (#1176): the open one, or a new one when none is. It never expires "
+                        "on its own and signs up Households until HOSTED_CAP are hosted")
     invite.add_argument("--url", default=None, help="The address the link starts with "
                         "(default: https://$GATEWAY_HOST)")
     invite.add_argument("--note", default="", help="The maintainers' own note, such as whose "
@@ -60,6 +64,9 @@ def register(sub) -> None:
     from .status import cmd_health, cmd_status
     status = steps.add_parser("status", help="List every Hosted Household with its last run "
                               "and doctor's statuses, and nothing of its messages")
+    status.add_argument("--cap", type=int, default=None, help="The sign-up's cap, which the "
+                        f"summary counts the Households of (default: HOSTED_CAP, else {CAP}); "
+                        "sudo admin households gives the sign-up service's")
     status.set_defaults(func=cmd_status)
 
     health = steps.add_parser("health", help="Print this user's Household's last run and "
@@ -97,6 +104,8 @@ def store() -> Store:
 
 
 def cmd_invite(args: argparse.Namespace) -> int:
+    if args.public:
+        return _public(args)
     recipients = []
     for given in args.recipient:
         address, _, language = given.rpartition(":") if ":" in given else (given, "", "")
@@ -106,10 +115,8 @@ def cmd_invite(args: argparse.Namespace) -> int:
                   f"LANGUAGE one of {', '.join(RECIPIENT_LANGUAGES)}.", file=sys.stderr)
             return 2
         recipients.append(Recipient(address, language))
-    base = args.url or (f"https://{os.environ['GATEWAY_HOST']}"
-                        if os.environ.get("GATEWAY_HOST") else None)
+    base = _base(args)
     if base is None:
-        print("❌ Give the address the link starts with: --url, or GATEWAY_HOST.", file=sys.stderr)
         return 2
     if args.days < 1:
         print("❌ --days is at least 1.", file=sys.stderr)
@@ -125,6 +132,35 @@ def cmd_invite(args: argparse.Namespace) -> int:
     works = "once" if invite.seats == 1 else f"for {invite.seats} Households"
     print(f"It works {works}, until {invite.expires:%Y-%m-%d %H:%M} UTC.", file=sys.stderr)
     return 0
+
+
+def _public(args: argparse.Namespace) -> int:
+    """`signup invite --public`: the public link, the same one each time while it's open."""
+    if args.recipient or args.seats != 1 or args.days != DAYS:
+        print("❌ The public link takes no --recipient, --seats or --days: it carries no Recipients "
+              "and never expires on its own, and HOSTED_CAP is its only stop. Nothing was minted.",
+              file=sys.stderr)
+        return 2
+    base = _base(args)
+    if base is None:
+        return 2
+    invite, minted = store().public(datetime.now(timezone.utc), args.language,
+                                    args.note or "public")
+    from .server import PREFIX
+    print(f"{base.rstrip('/')}{PREFIX}{invite.code}")
+    print(("Minted the public link" if minted else "The public link is open already")
+          + ": it signs up Households until the sign-up service's cap (HOSTED_CAP) are hosted, "
+          f"{invite.used} so far through it.", file=sys.stderr)
+    return 0
+
+
+def _base(args: argparse.Namespace) -> str | None:
+    """The address a link starts with: --url, or https://$GATEWAY_HOST."""
+    host = os.environ.get("GATEWAY_HOST")
+    base = args.url or (f"https://{host}" if host else None)
+    if base is None:
+        print("❌ Give the address the link starts with: --url, or GATEWAY_HOST.", file=sys.stderr)
+    return base
 
 
 def cmd_remove(args: argparse.Namespace) -> int:
@@ -145,7 +181,8 @@ def cmd_serve(args: argparse.Namespace) -> int:
     from .server import Service, SignupServer
     try:
         host = LinuxHost.from_env()
-    except HostError as e:
+        cap = setting(os.environ, "HOSTED_CAP", CAP)
+    except (HostError, ValueError) as e:
         log.error("%s", e)
         return 78
     # The shared copy's wilma CLI, which gateway-setup.sh installed, checks each family's sign-in;
@@ -154,7 +191,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         log.error("The shared program has no wilma CLI, so no sign-in can be checked: run "
                   "gateway-setup.sh with PARENT_RECAP_RELEASE again")
         return 1
-    server = SignupServer(Service(store(), host), args.port)
-    log.info("The sign-up page is served on %s", server.url)
+    server = SignupServer(Service(store(), host, cap=cap), args.port)
+    log.info("The sign-up page is served on %s, for up to %d Households", server.url, cap)
     server.serve_forever()
     return 0
