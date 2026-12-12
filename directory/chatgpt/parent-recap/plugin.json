@@ -96,7 +96,7 @@
         "countries": [
           "FI"
         ],
-        "release_notes": "Adds a Finnish description, so Finnish-speaking parents can find and read about Parent Recap in their own language.",
+        "release_notes": "Adds descriptions in Finnish, Russian, Ukrainian, Estonian, Arabic, Somali, Persian and Kurdish (Sorani), so parents in Finland can read about Parent Recap in their own language.",
         "translations": {
           "zh-CN": {
             "subtitle": "孩子学校的消息",
@@ -105,6 +105,34 @@
           "fi": {
             "subtitle": "Koulu- ja harrastusviestit",
             "description": "Suomalaisille vanhemmille, joiden koulu- ja harrastusviestit ovat hajallaan Wilmassa, MyClubissa ja muissa palveluissa. Parent Recap lukee ne joka ilta ja säilyttää viimeiset 30 päivää. Yhdistä se ChatGPT:hen ja kysy omin sanoin: mitä kokeita on tulossa, mitä illan kooste kertoi, mitä Wilmaan on tullut yhdestä lapsesta tällä viikolla tai mitä pitää valmistella ennen perjantaita.\n\nSe vain lukee: se ei lähetä viestejä eikä vastaa opettajille. Ennen kuin mitään päätyy ChatGPT:lle, muiden ihmisten nimet korvataan merkinnöillä kuten \"opettaja A\" tai \"luokkakaveri B\". Arkaluonteisilta näyttävät viestit (terveys, tuki, kiusaaminen, lastensuojelu) jätetään pois, ja niistä kerrotaan vain määrä ja mistä ne voi lukea.\n\nYhdistettävä versio on nyt kutsutuille perheille, jotka käyttävät Parent Recapin ylläpidettyä palvelua."
+          },
+          "ru": {
+            "subtitle": "Школьные новости детей",
+            "description": "Для родителей в Финляндии, у которых новости из школы и кружков разбросаны по Wilma, MyClub и другим сервисам. Parent Recap каждый вечер читает их и хранит последние 30 дней. Подключите его к ChatGPT и спрашивайте своими словами: какие контрольные впереди, что было в вечерней сводке, что Wilma прислала об одном из детей на этой неделе или что нужно подготовить до пятницы.\n\nОн только читает: не отправляет сообщения и не отвечает учителям. Прежде чем что-либо попадёт в ChatGPT, имена других людей заменяются метками вроде «учитель A» или «одноклассник B», а сообщения, похожие на конфиденциальные (здоровье, специальная поддержка, травля, защита детей), не передаются: сообщается только их количество и где их прочитать.\n\nПодключение доступно семьям, приглашённым в размещённый сервис Parent Recap."
+          },
+          "uk": {
+            "subtitle": "Шкільні новини дітей",
+            "description": "Для батьків у Фінляндії, у яких новини зі школи та гуртків розкидані по Wilma, MyClub та інших сервісах. Parent Recap щовечора читає їх і зберігає останні 30 днів. Підключіть його до ChatGPT і питайте своїми словами: які контрольні попереду, що було у вечірньому зведенні, що Wilma надіслала про одну дитину цього тижня або що треба підготувати до п'ятниці.\n\nВін лише читає: не надсилає повідомлень і не відповідає вчителям. Перш ніж щось потрапить до ChatGPT, імена інших людей замінюються позначками на кшталт «вчитель A» або «однокласник B», а повідомлення, що виглядають чутливими (здоров'я, спеціальна підтримка, булінг, захист дітей), не передаються: повідомляється лише їхня кількість і де їх прочитати.\n\nПідключення доступне родинам, запрошеним до розміщеного сервісу Parent Recap."
+          },
+          "et": {
+            "subtitle": "Laste kooliuudised",
+            "description": "Soomes elavatele lapsevanematele, kelle kooli- ja huviringide teated on laiali Wilmas, MyClubis ja teistes teenustes. Parent Recap loeb need igal õhtul läbi ja hoiab alles viimased 30 päeva. Ühenda see ChatGPT-ga ja küsi oma sõnadega: millised kontrolltööd on tulemas, mida õhtune kokkuvõte ütles, mida Wilma on sel nädalal ühe lapse kohta saatnud või mida tuleb enne reedet ette valmistada.\n\nSee ainult loeb: ei saada sõnumeid ega vasta õpetajatele. Enne kui midagi ChatGPT-ni jõuab, asendatakse teiste inimeste nimed tähistega nagu „õpetaja A“ või „klassikaaslane B“, ja tundlikuna näivad sõnumid (tervis, eritugi, kiusamine, lastekaitse) jäetakse välja: neist öeldakse ainult arv ja kust neid lugeda.\n\nÜhendatav versioon on mõeldud peredele, kes on kutsutud kasutama Parent Recapi majutatud teenust."
+          },
+          "ar": {
+            "subtitle": "أخبار مدرسة أطفالك",
+            "description": "للآباء والأمهات في فنلندا الذين تتوزع أخبار مدرسة أطفالهم ونواديهم بين Wilma وMyClub وخدمات أخرى. يقرأ Parent Recap هذه الأخبار كل مساء ويحتفظ بآخر 30 يومًا. اربطه بـ ChatGPT واسأل بكلماتك: ما الاختبارات القادمة، وماذا جاء في الملخص المسائي، وماذا أرسلت Wilma عن أحد الأطفال هذا الأسبوع، أو ما الذي عليك تحضيره قبل يوم الجمعة.\n\nهو يقرأ فقط: لا يرسل رسائل ولا يرد على المعلمين. قبل أن يصل أي شيء إلى ChatGPT، تُستبدل أسماء الأشخاص الآخرين برموز مثل «المعلم A» أو «زميل الصف B»، أما الرسائل التي تبدو حساسة (الصحة، الدعم الخاص، التنمر، حماية الطفل) فلا تُرسل، ويُذكر فقط عددها وأين تُقرأ.\n\nالنسخة القابلة للربط متاحة حاليًا للعائلات المدعوة إلى خدمة Parent Recap المستضافة."
+          },
+          "so": {
+            "subtitle": "Wararka dugsiga carruurta",
+            "description": "Waalidiinta Finland ku nool ee wararka dugsiga iyo naadiyada carruurtoodu ku kala firdhisan yihiin Wilma, MyClub iyo adeegyo kale. Parent Recap fiid kasta ayuu akhriyaa oo wuxuu hayaa 30-kii maalmood ee u dambeeyay. Ku xir ChatGPT oo weydii ereyadaada: imtixaannada soo socda, waxa soo koobidda fiidku sheegtay, waxa Wilma usbuucan ka soo dirtay mid ka mid ah carruurta, ama waxa aad u baahan tahay inaad diyaariso ka hor Jimcaha.\n\nWuxuu kaliya akhriyaa: ma diro fariimo, kamana jawaabo macallimiinta. Ka hor inta aan wax gaarin ChatGPT, magacyada dadka kale waxaa lagu beddelaa calaamado sida \"macallin A\" ama \"arday fasalka B\". Fariimaha u muuqda kuwo xasaasi ah (caafimaad, taageero gaar ah, cagajuglayn, ilaalinta carruurta) lama gudbiyo: waxaa kaliya la sheegaa tirada iyo halka laga akhriyo.\n\nNooca la xiri karo hadda waxaa loogu talagalay qoysaska lagu casuumay adeegga Parent Recap ee la martigeliyo."
+          },
+          "fa": {
+            "subtitle": "اخبار مدرسه فرزندان",
+            "description": "برای والدینی در فنلاند که اخبار مدرسه و باشگاه فرزندانشان در Wilma، MyClub و سرویس‌های دیگر پراکنده است. Parent Recap هر شب آن‌ها را می‌خواند و ۳۰ روز آخر را نگه می‌دارد. آن را به ChatGPT وصل کنید و به زبان خودتان بپرسید: چه امتحان‌هایی در پیش است، خلاصهٔ شبانه چه گفت، Wilma این هفته دربارهٔ یکی از بچه‌ها چه فرستاده، یا تا جمعه چه چیزی باید آماده کنید.\n\nفقط می‌خواند: پیامی نمی‌فرستد و به معلم‌ها پاسخ نمی‌دهد. پیش از آنکه چیزی به ChatGPT برسد، نام افراد دیگر با برچسب‌هایی مثل «معلم A» یا «همکلاسی B» جایگزین می‌شود. پیام‌هایی که حساس به نظر می‌رسند (سلامت، حمایت ویژه، قلدری، حمایت از کودک) فرستاده نمی‌شوند و فقط تعدادشان و جای خواندنشان گفته می‌شود.\n\nنسخهٔ قابل اتصال فعلاً برای خانواده‌هایی است که به سرویس میزبانی‌شدهٔ Parent Recap دعوت شده‌اند."
+          },
+          "ckb": {
+            "subtitle": "هەواڵی قوتابخانەی منداڵان",
+            "description": "بۆ دایک و باوکانی نیشتەجێی فینلاند کە هەواڵی قوتابخانە و یانەکانی منداڵەکانیان لە Wilma و MyClub و خزمەتگوزارییەکانی تردا بڵاوە. Parent Recap هەموو ئێوارەیەک دەیانخوێنێتەوە و ٣٠ ڕۆژی کۆتایی هەڵدەگرێت. بە ChatGPT ـەوە گرێی بدە و بە وشەی خۆت بپرسە: چ تاقیکردنەوەیەک لە ڕێدایە، کورتەی ئێوارە چی گوت، Wilma ئەم هەفتەیە دەربارەی یەکێک لە منداڵەکان چی ناردووە، یان پێش هەینی دەبێت چی ئامادە بکەیت.\n\nتەنها دەخوێنێتەوە: نامە نانێرێت و وەڵامی مامۆستایان ناداتەوە. پێش ئەوەی هیچ شتێک بگاتە ChatGPT، ناوی کەسانی تر بە نیشانەی وەک «مامۆستا A» یان «هاوپۆل B» دەگۆڕدرێت. ئەو نامانەی هەستیار دیارن (تەندروستی، پشتگیری تایبەت، چەوساندنەوە، پاراستنی منداڵ) نانێردرێن: تەنها ژمارەیان و شوێنی خوێندنەوەیان دەوترێت.\n\nوەشانی پەیوەستکراو ئێستا بۆ ئەو خێزانانەیە کە بانگهێشت کراون بۆ خزمەتگوزاریی میوانداریکراوی Parent Recap."
           }
         }
       }
