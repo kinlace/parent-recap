@@ -17,4 +17,4 @@ The hosted Agent Connector is listed in ChatGPT's app directory, so parents now 
 - An Invite Link can now have seats (#864): the public one has as many as the cap leaves, single-use links work as before, and both count toward the 25. A full or closed public link shows a plain page saying so; a bad single-use code still gets the 404 that doesn't say which codes exist.
 - The maintainers become the processor of children's school messages for families they never met. SECURITY.md, the hosted privacy notice (#1126) and the directory listings stop saying "invited families only".
 - Anyone can type any address as a Recipient, so a stranger could have the daily Brief mailed to someone who never asked for it. Every sign-up already mails the maintainers, the Brief's footer says how to stop it, and the cap bounds it; a Recipient confirmation step comes if it is abused.
-- The Demo Household and the deploy check Household are not counted toward 20 or 25.
+- The Demo Household is not counted toward 20 or 25; the deploy check Household is, as the one real Household the maintainers keep.
