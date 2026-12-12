@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from . import __version__
-from .agent_connector import RECIPIENTS_METHOD
+from .agent_connector import HOSTED_INSTRUCTIONS, RECIPIENTS_METHOD
 from .agent_grants import Grant, Grants
 from .agent_oauth import SCOPE, ClientDocuments, RelayMail, SignIn, Window, refused
 
@@ -74,8 +74,6 @@ MAX_BODY = 64 * 1024
 PROTOCOL_VERSION = "2025-06-18"  # agent_connector.py's, when the client asks for none
 # The methods answered by running the Agent Connector as the Household; the others need no archive.
 FORWARDED = frozenset({"tools/list", "tools/call"})
-INSTRUCTIONS = ("Parent Recap's Agent Connector: read-only answers about this family's kids' school and "
-                "club life from what Parent Recap collected. It never sends anything.")
 HEADERS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 
 
@@ -273,7 +271,7 @@ def _initialized(params: Any) -> dict[str, Any]:
     return {"protocolVersion": asked if isinstance(asked, str) else PROTOCOL_VERSION,
             "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": {"name": "parent-recap", "title": "Parent Recap", "version": __version__},
-            "instructions": INSTRUCTIONS}
+            "instructions": HOSTED_INSTRUCTIONS}
 
 
 def _result(rid: Any, result: dict[str, Any]) -> dict[str, Any]:

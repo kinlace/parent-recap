@@ -745,30 +745,42 @@ _SOURCE_LABELS = ", ".join(s.label() for s in sources.ALL)
 # agent such as ChatGPT runs it without asking the parent each time (#1152).
 _READS_ONLY: dict[str, bool] = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
 
+# How parents ask, from #1173: the words of a description are what an agent matches a question to.
+# Each says what the tool answers and how (from the archive, in one call), never that an agent should
+# prefer it: app directories don't allow that. Nothing here says reading changes nothing in Wilma,
+# since Wilma shows a message the evening run read as read (#1177).
+_ONE_CALL = ("It answers in one call from what the evening runs archived, without signing in to Wilma "
+             "or any other Source.")
+_PEOPLE = ("The kids appear by their names; other people as placeholders such as \"classmate A\" or "
+           "\"teacher B\".")
+_HELD_BACK = "Sensitive messages are only counted, with where to read them."
+_AS_OF = "as_of says when the data was collected."
+
 TOOLS: list[dict[str, Any]] = [
     {
         "name": "list_sources",
-        "title": "What Parent Recap reads, and how fresh it is",
+        "title": "Which school services Parent Recap reads, and how up to date",
         "description": (
-            "The places Parent Recap reads this family's school and hobby news from (its Sources, such as "
-            "Wilma, school email, WhatsApp class groups, MyClub, Eepos, eVaka), when each was last read, and "
-            "whether it can be read again now. Use it to see what you can answer about and how fresh it is "
-            "before answering questions about the kids' school, daycare or clubs. as_of says when the data "
-            "was collected."),
+            "The places Parent Recap reads this family's school, daycare and hobby news from (its Sources, "
+            "such as Wilma, school email, WhatsApp class groups, MyClub, Eepos, eVaka), when each was last "
+            "read, and whether it can be read again now. For questions such as \"is there anything new from "
+            "school?\" or \"how up to date is this?\", and to see what the other tools can answer about. "
+            f"{_ONE_CALL} {_AS_OF}"),
         "inputSchema": {"type": "object", "properties": {}},
         "annotations": _READS_ONLY,
     },
     {
         "name": "recent_messages",
-        "title": "Recent school and club messages",
+        "title": "Recent messages from Wilma, the school, daycare and clubs",
         "description": (
-            "What the kids' school, daycare, clubs and class groups said in the last few days: the messages "
-            "Parent Recap collected for this family (Wilma, school email, WhatsApp class groups, MyClub and "
-            "others), newest first. Use it for questions such as \"what did the class group say about "
-            "Friday?\" or \"did the teacher write anything this week?\". Each message has its Source, Kid, "
-            "date, sender and a stable ref. The kids appear by their names; other people as placeholders such "
-            "as \"classmate A\" or \"teacher B\". Sensitive messages are only counted, with where to read "
-            "them. as_of says when the data was collected."),
+            "What the kids' school, daycare, clubs and class groups wrote in the last few days, newest "
+            "first: Wilma messages and notices (Wilma-viesti, tiedote), school email, WhatsApp class groups, "
+            "MyClub and others, as Parent Recap collected them for this family. For questions such as \"did "
+            "the teacher write anything about the younger one this week?\", \"is there homework "
+            "(läksyt)?\", \"did the school ask us to sign a permission slip (lupa) or reply to "
+            "something?\", \"what did the tiedote say about the trip (retki)?\" or \"what did the class "
+            "group say about Friday?\". Each message has its Source, Kid, date, sender, subject, text and a "
+            f"stable ref. {_ONE_CALL} {_PEOPLE} {_HELD_BACK} {_AS_OF}"),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -784,14 +796,15 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "brief",
-        "title": "The evening Brief",
+        "title": "The evening Brief: the day's school news and to-dos",
         "description": (
-            "The evening Brief Parent Recap sent this family: a summary of the kids' school, daycare and club "
-            "messages, what each kid has to do and by when, and the class groups' news, as text. The latest by "
-            "default, or the one of a date. Use it for \"what did tonight's Brief say?\" or to re-read an earlier "
-            "evening's. The kids appear by their names; other people as placeholders such as \"classmate A\" or "
-            "\"teacher B\". Sensitive messages the Brief left out are only counted, with where to read them. "
-            "An unknown date's answer lists the dates there are Briefs for."),
+            "The evening Brief Parent Recap sent this family, as text: a summary of the kids' school, "
+            "daycare and hobby messages, what each kid has to do and by when (bring or pack something, "
+            "sign a permission slip, pay, reply to a teacher), coming exams and events, and the class "
+            "groups' news. The latest by default, or the one of a date. For questions such as \"what did "
+            "tonight's Brief say?\", \"what does school want from us this week?\" or to re-read an earlier "
+            f"evening's. {_ONE_CALL} {_PEOPLE} Sensitive messages the Brief left out are only counted, with "
+            "where to read them. An unknown date's answer lists the dates there are Briefs for."),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -808,11 +821,10 @@ TOOLS: list[dict[str, Any]] = [
         "description": (
             "Reads school email, the WhatsApp class groups, MyClub and Eepos again now and gives what came "
             "since the last evening run: the new messages, newest first, and the coming events of the "
-            "calendars. Use it when the parent asks for the latest news, such as \"did the class group say "
-            "anything since tonight's Brief?\". It takes a while, so use recent_messages for anything older. "
-            "Wilma and eVaka are never read again here, only by the evening run; not_refreshed says so, and "
-            "why any other Source couldn't be read now. The kids appear by their names; other people as "
-            "placeholders such as \"classmate A\". Sensitive messages are only counted, with where to read them."),
+            "calendars. For questions such as \"did the class group say anything since tonight's Brief?\". "
+            "It takes a while, so recent_messages answers anything older. It never signs in to Wilma or "
+            "eVaka: they are read only by the evening run; not_refreshed says so, and why any other Source "
+            f"couldn't be read now. {_PEOPLE} {_HELD_BACK}"),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -826,16 +838,17 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "upcoming",
-        "title": "What's coming up for the kids",
+        "title": "Coming up for the kids: exams, trips, things to bring, days off",
         "description": (
             "What is coming up for each kid from today through the next days (7 by default, today "
-            "included): school and club events, exams, days with changed school hours, and to-dos with "
-            "their due date, as Parent Recap already knows them from the kids' school, daycare and clubs. "
-            "Use it for questions such as \"what's coming up this week?\", \"when is the next exam?\" or "
-            "\"does the younger one finish early on Monday?\". Items are grouped by kid and dated, each with "
-            "its kind (event, exam, school_hours or due), Source and a stable ref; an item with kid null is "
-            "for the whole family. Other people appear as placeholders such as \"teacher B\". as_of says "
-            "when the data was collected."),
+            "included): exams (koe, kokeet), trips (retki), days off and days with changed school hours, "
+            "school and club events such as a parents' evening (vanhempainilta) or hobby practice "
+            "(harrastus), and to-dos with their due date, such as what to bring or pack, a permission slip "
+            "to sign or a reply a teacher asked for. For questions such as \"what does the younger one need "
+            "to bring tomorrow?\", \"when is the next exam?\", \"what's coming up this week?\" or \"does "
+            "school finish early on Monday?\". Items are grouped by kid and dated, each with its kind "
+            "(event, exam, school_hours or due), Source and a stable ref; an item with kid null is for the "
+            f"whole family. {_ONE_CALL} Other people appear as placeholders such as \"teacher B\". {_AS_OF}"),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -849,6 +862,26 @@ TOOLS: list[dict[str, Any]] = [
         "annotations": _READS_ONLY,
     },
 ]
+
+# The server's instructions, which an agent reads once when it connects: the same over stdio and from
+# the hosted service (agent_service.py), which answers initialize itself. A Hosted Household's has no
+# refresh (ADR 0058), so its data is always the last evening run's.
+_ASKED_ABOUT = (
+    "Parent Recap answers questions about this family's kids' school, daycare and hobbies: what to bring "
+    "or pack tomorrow, homework, exams, trips, days off, permission slips and replies a teacher asked for, "
+    "sports and hobby practice, and what Wilma, the school email, the class groups and the clubs said. "
+    "Parents often ask in Finnish (koe, kokeet, läksyt, Wilma-viesti, tiedote, retki, vanhempainilta, "
+    "lupa, harrastus), and some in Swedish (prov, läxor, utflykt, föräldramöte) or Russian (контрольная, "
+    "домашнее задание, экскурсия, родительское собрание). ")
+INSTRUCTIONS = (
+    _ASKED_ABOUT + "Each tool answers in one call from the archive Parent Recap keeps on this family's "
+    "computer from its evening runs; none signs in to Wilma or eVaka. refresh reads the school email, "
+    "WhatsApp groups, MyClub and Eepos again on request. The tools only read: none sends a message, "
+    "replies to a teacher or signs anything. Each answer's as_of says when its data was collected.")
+HOSTED_INSTRUCTIONS = (
+    _ASKED_ABOUT + "Each tool answers in one call from the archive of this family's evening runs; none signs "
+    "in to Wilma or any other Source, so the answers are as of the last evening run, which each answer's "
+    "as_of gives. The tools only read: none sends a message, replies to a teacher or signs anything.")
 
 
 def tools(cfg: Config) -> list[dict[str, Any]]:
@@ -902,8 +935,7 @@ def handle(cfg: Config, request: Any, now: Callable[[], datetime]) -> dict[str, 
             "protocolVersion": asked if isinstance(asked, str) else PROTOCOL_VERSION,
             "capabilities": {"tools": {"listChanged": False}},
             "serverInfo": {"name": NAME, "title": "Parent Recap", "version": __version__},
-            "instructions": ("Parent Recap's Agent Connector: read-only answers about this family's kids' "
-                             "school and club life from what Parent Recap collected. It never sends anything."),
+            "instructions": HOSTED_INSTRUCTIONS if cfg.hosted else INSTRUCTIONS,
         })
     if method == "ping":
         return _result(rid, {})

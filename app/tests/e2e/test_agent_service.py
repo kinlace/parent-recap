@@ -23,6 +23,7 @@ import pytest
 import yaml
 
 from conftest import NOW, msg
+from family_brief.agent_connector import HOSTED_INSTRUCTIONS
 from family_brief.agent_grants import ACCESS, Grants
 from family_brief.agent_service import AgentServer, HostError, Service, TimedOut, from_grants
 from family_brief.signup.host import PROGRAM
@@ -129,6 +130,8 @@ def test_an_mcp_client_gets_its_households_tools_and_answers_run_as_that_househo
     assert init.status == 200 and init.headers["content-type"] == "application/json"
     assert init.json()["result"]["protocolVersion"] == "2025-06-18"
     assert init.json()["result"]["serverInfo"]["name"] == "parent-recap"
+    # The service answers initialize itself, with a Hosted Household's instructions (#1173).
+    assert init.json()["result"]["instructions"] == HOSTED_INSTRUCTIONS
     assert initialized.status == 202 and initialized.body == b""
     tools = {t["name"]: t for t in listed.json()["result"]["tools"]}
     assert listed.json()["id"] == 2
