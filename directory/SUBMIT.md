@@ -1,6 +1,6 @@
 # Submitting the hosted Agent Connector to app directories
 
-How Parent Recap's hosted Agent Connector (`https://gateway.parentrecap.com/mcp`) is submitted to OpenAI's ChatGPT directory and Meta's Muse connector directory. Tracked in #1156. Tool reference for reviewers: [docs/agent-connector-tools.md](../docs/agent-connector-tools.md).
+How Parent Recap's hosted Agent Connector (`https://gateway.parentrecap.com/mcp`) is submitted to OpenAI's ChatGPT directory, Meta's Muse connector directory and the official MCP Registry. Tracked in #1156. Tool reference for reviewers: [docs/agent-connector-tools.md](../docs/agent-connector-tools.md).
 
 The Demo Household's password never goes in this repo. It goes only into each directory's private review form.
 
@@ -51,3 +51,19 @@ Record on chatgpt.com with **Memory off** (Settings → Personalization), so not
 ### Value beyond the browser (guideline 1.2)
 
 > Muse can log in to Wilma in its browser. In our test it took about seven minutes for two questions, sign-in hand-over included, opened messages and so marked one as read on the parent's behalf, and each later check needs a live session the parent may have to sign in to again. Parent Recap answers in one call from an archive it builds each evening across Wilma, MyClub and the family's other sources, never marks anything read, and needs no stored school login in Muse. Before anything reaches Muse, other people's names are replaced by placeholders and sensitive messages (health, special support, bullying, child welfare) are held back and only counted. The outcome is the information itself: what is coming up for each child, with nothing changed in the school's systems.
+
+## Official MCP Registry (registry.modelcontextprotocol.io)
+
+The listing is `mcp-registry/server.json`: name `io.github.kinlace/parent-recap`, the remote server only, no package. PulseMCP and Glama read new servers from this registry. Tracked in #1185.
+
+Publish from this folder, signed in to GitHub as a member of the kinlace org:
+
+```sh
+brew install mcp-publisher
+cd directory/mcp-registry
+mcp-publisher validate
+mcp-publisher login github   # opens GitHub's device flow: type the code it shows at github.com/login/device
+mcp-publisher publish
+```
+
+To change the listing, raise `version` in `server.json` and publish again. A published version can't be edited or deleted.
