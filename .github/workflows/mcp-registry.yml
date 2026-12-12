@@ -1,0 +1,31 @@
+# Publishes the hosted Agent Connector's entry (directory/mcp-registry/server.json) to the official
+# MCP Registry under io.github.kinlace/. Only a workflow in the organization's repository can prove
+# that namespace (GitHub OIDC); a maintainer's own login can't. Run it by hand after changing
+# server.json: gh workflow run mcp-registry.yml -R kinlace/parent-recap
+name: MCP Registry
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write  # the registry's GitHub OIDC login
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install mcp-publisher 1.8.26, checked against its checksum
+        run: |
+          curl -fsSL -o mcp-publisher.tar.gz \
+            https://github.com/modelcontextprotocol/registry/releases/download/v1.8.26/mcp-publisher_linux_amd64.tar.gz
+          echo "0236fbded8db89b856ac1497158895350e29343e57d6106647ee30cd570af2e6  mcp-publisher.tar.gz" | sha256sum -c -
+          tar xzf mcp-publisher.tar.gz mcp-publisher
+      - name: Publish
+        working-directory: directory/mcp-registry
+        run: |
+          ../../mcp-publisher login github-oidc
+          ../../mcp-publisher publish
