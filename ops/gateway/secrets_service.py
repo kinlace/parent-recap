@@ -13,10 +13,10 @@ One request per connection, one JSON line each way:
   {"op": "encrypt", "plaintext": B64} -> {"ok": true, "token": "pr1:ph-XXXXXXXX:CIPHERTEXT"}
   {"op": "decrypt", "token": TOKEN}   -> {"ok": true, "plaintext": B64}
 
-The token names its Household. Vault is given the label as the associated data of both calls, but
-this service doesn't rely on Vault refusing a ciphertext asked for under another label (OCI's docs
-don't say it does, docs/spikes/1134): decrypt refuses a token whose label isn't the caller's
-before asking Vault anything. A caller that isn't a Household's user is refused every op but ping.
+The token names its Household. Vault is given the label as the associated data of both calls and
+refuses a ciphertext asked for under another label (400 InvalidParameter, tested on the key
+2026-12-13). This service checks first anyway: decrypt refuses a token whose label isn't the
+caller's before asking Vault anything. A caller that isn't a Household's user is refused every op but ping.
 
 It never logs a plaintext or a ciphertext, nor anything of a request but who asked and what for,
 and no exception's message, which the OCI SDK fills with the request's details.
