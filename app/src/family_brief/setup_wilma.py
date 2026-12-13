@@ -22,6 +22,10 @@ command line, into a log or back to the page. Setup's sign-ins from 0.11 to 0.15
 secrets in Parent Recap's own store and the rest in ~/.family/wilma-signins.json; `prepare` moves
 each back into the CLI's config, and so to the keychain, without the family signing in again.
 
+On a Hosted Household none of this applies: its sign-in is in its config and its password in the
+encrypted secrets store, and each CLI command gets them in its environment (`wilma_hosted`, ADR 0061,
+#1231), with no profile in the CLI's config.
+
 The Terminal sign-in window runs the CLI's own screens instead, with a guide in the family's
 language: `setup wilma` opens it, and the page offers it when its own sign-in fails for any reason
 but a wrong password.

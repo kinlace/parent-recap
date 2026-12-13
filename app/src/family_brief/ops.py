@@ -20,9 +20,9 @@ from zoneinfo import ZoneInfo
 
 from . import (agent_connector_calls, agent_registration, baileys_install, google_packages,
                languages, last_run, own_node, private_files, run_report, secret_dialog, sources,
-               wilma_egress)
+               wilma_egress, wilma_hosted)
 from .config import Config
-from .system import entries, jobs, profile, wake, windows_only
+from .system import entries, jobs, profile, secrets, wake, windows_only
 
 log = logging.getLogger(__name__)
 
@@ -352,7 +352,7 @@ def check_wilma(cfg: Config, add, config: str | None = None) -> None:
     if own_node.wilma() is None:
         add(FAIL, "wilma", NOT_INSTALLED)
         return
-    with signed_in():
+    with signed_in(cfg):
         try:
             data = _run(["kids", "list"])
         except WilmaError as e:
@@ -360,8 +360,29 @@ def check_wilma(cfg: Config, add, config: str | None = None) -> None:
             add(FAIL, "wilma", WILMA_UNREACHABLE if wilma_egress.UNREACHABLE in str(e)
                 else _wilma_not_read(e))
             return
+        if cfg.wilma.signins and secrets.hosted():
+            _check_wilma_hosted(cfg, data, add)
+            return
         _check_wilma_signins(cfg, data, add)
         check_wilma_passwords(add)
+
+
+def _check_wilma_hosted(cfg: Config, data, add) -> None:
+    """A Hosted Household's Wilma (ADR 0061, #1231): the students `kids list` gave, which signed in
+    with each sign-in's password from the secrets service, the sign-in that didn't answer while
+    another did, and where the passwords are. The `kids list` of `check_wilma` has given `data`
+    with each sign-in's password in the environment."""
+    _check_wilma_students(cfg, data, add)
+    problems = [p for p in (data.get("problems") if isinstance(data, dict) else None) or []
+                if isinstance(p, dict)]
+    for p in problems:
+        add(FAIL, "wilma", f"the sign-in at {p.get('wilma')} doesn't work, so the Brief misses its "
+            f"Kids' messages: {p.get('message')}")
+    failed = {p.get("wilma") for p in problems}
+    for s in cfg.wilma.signins:
+        if s.tenant_name not in failed:
+            add(OK, "wilma", f"the Wilma password of the sign-in at {s.tenant_name} is encrypted "
+                "by the server's decrypt service, and given to the wilma CLI for each call")
 
 
 # Why the wilma CLI (2.5.0 and later) couldn't read a sign-in's password from the keychain, by its
@@ -397,7 +418,12 @@ def _wilma_not_read(e) -> str:
     """What doctor says when `wilma kids list` failed with the WilmaError `e`: what to do for a
     code it knows, else the reason the CLI gave with --json (its code and message, #3), else that
     it may not be signed in."""
-    known = {**WILMA_SECRET_FAILURES, "login_blocked": WILMA_LOGIN_BLOCKED}
+    known = {**WILMA_SECRET_FAILURES, "login_blocked": WILMA_LOGIN_BLOCKED,
+             # A Hosted Household's password, from the secrets service (ADR 0061, #1231).
+             wilma_hosted.SECRET_UNREADABLE: f"{e}. For the maintainers: journalctl -u "
+                                             "parent-recap-secrets, then sudo admin check",
+             wilma_hosted.SECRET_MISSING: f"{e}, so Wilma can't be read (sign up for Wilma again: "
+                                          "tell the Parent Recap maintainers)"}
     if e.code in known:
         return known[e.code]
     if e.code:
@@ -405,7 +431,7 @@ def _wilma_not_read(e) -> str:
     return f"wilma kids list failed: not signed in yet, or the password changed ({SIGN_IN_AGAIN})"
 
 
-def _check_wilma_signins(cfg: Config, data, add) -> None:
+def _check_wilma_students(cfg: Config, data, add) -> None:
     from .collectors.wilma import listed_students
     names = [str(s.get("name") or "?") for s in listed_students(data)]
     configured = {k.name for k in cfg.kids}
@@ -416,6 +442,10 @@ def _check_wilma_signins(cfg: Config, data, add) -> None:
             "so their messages may go to the wrong Kid")
     else:
         add(OK, "wilma", detail)
+
+
+def _check_wilma_signins(cfg: Config, data, add) -> None:
+    _check_wilma_students(cfg, data, add)
     # From 2.0 the CLI signs in with every saved profile, so a stale one fails every evening. The
     # evening run doesn't put that in the Brief when the profile is for none of the Kids.
     from . import setup_wilma

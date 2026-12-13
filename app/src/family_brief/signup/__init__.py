@@ -25,6 +25,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import yaml
+
 from .. import setup_wilma
 from .invites import CAP, DAYS, LANGUAGES, RECIPIENT_LANGUAGES, Recipient, Store, setting
 
@@ -98,9 +100,12 @@ def register(sub) -> None:
 
 
 def cmd_encrypt_secrets(args: argparse.Namespace) -> int:
-    """ADR 0061, #1230: the one-off migration of one Household, run as its own user because the
-    decrypt service encrypts only for its caller's Household. Prints counts, never a secret or a
-    secret's name."""
+    """ADR 0061, #1230 and #1231: the one-off migration of one Household, run as its own user
+    because the decrypt service encrypts only for its caller's Household. It encrypts the plain
+    secrets, then moves the Wilma sign-in from the wilma CLI's config, with its password, into the
+    config and the encrypted secrets, and scrubs the CLI's sessions of the password's hash. Prints
+    counts, never a secret, a secret's name or a hash."""
+    from .. import wilma_hosted
     from ..system import secrets
     try:
         done, already = secrets.encrypt_plain()
@@ -108,7 +113,18 @@ def cmd_encrypt_secrets(args: argparse.Namespace) -> int:
         print(f"❌ {e}. The secrets not yet encrypted are still plain files; run it again once "
               "the service answers.", file=sys.stderr)
         return 1
-    print(f"encrypted {done}, already encrypted {already}")
+    print(f"encrypted {done}, already encrypted {already}", end="")
+    config = Path(os.path.expanduser(getattr(args, "config", None) or "~/.family/config.yaml"))
+    try:
+        moved, moved_before = wilma_hosted.migrate(config) if config.is_file() else (0, 0)
+    except secrets.SecretsError as e:
+        print(f"\n❌ The Wilma sign-in wasn't moved: {e}. It is still in the wilma CLI's config; "
+              "run it again once the service answers.", file=sys.stderr)
+        return 1
+    except (OSError, ValueError, yaml.YAMLError) as e:  # the config's, never a secret
+        print(f"\n❌ The Wilma sign-in wasn't moved: {str(e)[:300]}", file=sys.stderr)
+        return 1
+    print(f"; Wilma sign-ins moved {moved}, already moved {moved_before}")
     return 0
 
 
