@@ -72,7 +72,9 @@ def key() -> str:
     """The stored Gateway Key. Raises NoKey when there is none, or one macOS asks about first."""
     try:
         stored = (secrets.get(ACCOUNT) or "").strip()
-    except secrets.SecretsError:
+    except secrets.SecretsError as e:
+        if e.reason != "needs-prompt":  # the server's decrypt service or Vault (ADR 0061)
+            raise NoKey(f"the Gateway Key couldn't be read from the {secrets.STORE}: {e}") from None
         raise NoKey("the Gateway Key is in the Keychain, but macOS asks for the Keychain password "
                     f"before reading it, which the evening Brief can't answer (store it again with "
                     f"{SETUP})") from None

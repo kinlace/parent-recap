@@ -84,12 +84,32 @@ def register(sub) -> None:
     from .household import cmd_household
     household.set_defaults(func=cmd_household)
 
+    encrypt = steps.add_parser("encrypt-secrets", help="Encrypt this Hosted Household's plain "
+                               "secrets through the server's decrypt service and remove the plain "
+                               "files (sudo admin secrets encrypt runs it as each Household)")
+    encrypt.set_defaults(func=cmd_encrypt_secrets)
+
     demo = steps.add_parser("demo", help="Make the Demo Household, with made-up data and no Source, "
                             "for the hosted Agent Connector's reviewers (sudo admin demo runs it)")
     demo.set_defaults(func=cmd_demo)
 
     from . import edit
     edit.register(steps)
+
+
+def cmd_encrypt_secrets(args: argparse.Namespace) -> int:
+    """ADR 0061, #1230: the one-off migration of one Household, run as its own user because the
+    decrypt service encrypts only for its caller's Household. Prints counts, never a secret or a
+    secret's name."""
+    from ..system import secrets
+    try:
+        done, already = secrets.encrypt_plain()
+    except secrets.SecretsError as e:
+        print(f"❌ {e}. The secrets not yet encrypted are still plain files; run it again once "
+              "the service answers.", file=sys.stderr)
+        return 1
+    print(f"encrypted {done}, already encrypted {already}")
+    return 0
 
 
 def cmd_demo(args: argparse.Namespace) -> int:
