@@ -345,7 +345,8 @@ def today(tz: str) -> date:
     return datetime.now(ZoneInfo(tz)).date()
 
 
-def read(cfg: Config, signin: EeposSignin, first: date) -> tuple[list[CalendarEvent], list[tuple[CalendarEvent, Message]]]:
+def read(cfg: Config, signin: EeposSignin,
+         first: date) -> tuple[list[CalendarEvent], list[tuple[CalendarEvent, Message]]]:
     """The events of the sign-in's school from the day `first` to LOOKAHEAD_DAYS on, and its
     cancelled entries as `cancellations` gives them."""
     password = password_of(signin)
