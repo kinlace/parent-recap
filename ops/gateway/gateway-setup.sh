@@ -29,6 +29,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 BIFROST_VERSION=v2.2.6
 SHA256_arm64=29a0efb60ab7579708ea1e659134c18eacf0ff33bd4e136c12a519854f59589b
 SHA256_amd64=d6aea755654e5c92d1f68f2d1ee27a6e14776e1cb8b888813073e2853407c645
+# The decrypt service's OCI SDK, in a venv of its own (below). Only this version is pinned; its
+# own requirements are pip's to choose.
+OCI_SDK_VERSION=2.190.0
 
 case "$(uname -m)" in
   aarch64) arch=arm64 ;;
@@ -155,6 +158,52 @@ elif [ ! -f "$egress" ]; then
 fi
 chown root:root "$egress"
 chmod 0644 "$egress"
+
+# ── The decrypt service for the Households' secrets (README "The hosted secrets service",
+# ADR 0061, #1229)
+# A root-owned service on a Unix socket, the only process that calls OCI Vault, as the VM's
+# instance principal. The key's OCID and the vault's crypto endpoint are the tenancy's, never the
+# repo's: VAULT_KEY_ID and VAULT_CRYPTO_ENDPOINT set them in /etc/parent-recap-secrets/vault.env;
+# without them the service exits 78 on its first call and the nightly check says so.
+secrets_lib=/usr/local/lib/parent-recap-secrets
+vault=/etc/parent-recap-secrets/vault.env
+# The Households' users are in this group (household-user), so it exists before the first one.
+getent group parent-recap-households >/dev/null || groupadd --system parent-recap-households
+python3 -c 'import ensurepip, venv' 2>/dev/null ||
+  { echo "python3-venv is missing: apt-get install python3-venv (host-setup.sh does)" >&2; exit 1; }
+install -d -m 0755 "$secrets_lib"
+[ -x "$secrets_lib/venv/bin/python" ] || python3 -m venv "$secrets_lib/venv"
+"$secrets_lib/venv/bin/pip" install -q "oci==$OCI_SDK_VERSION"
+install -o root -g root -m 0755 "$here/secrets_service.py" "$secrets_lib/secrets_service.py"
+install -d -m 0700 /etc/parent-recap-secrets
+if [ -n "${VAULT_KEY_ID:-}" ] || [ -n "${VAULT_CRYPTO_ENDPOINT:-}" ]; then
+  [[ "${VAULT_KEY_ID:-}" =~ ^ocid1\.key\.[A-Za-z0-9._-]+$ ]] ||
+    { echo "VAULT_KEY_ID must be the key's OCID (ocid1.key...)" >&2; exit 1; }
+  [[ "${VAULT_CRYPTO_ENDPOINT:-}" =~ ^https://[A-Za-z0-9.-]+$ ]] ||
+    { echo "VAULT_CRYPTO_ENDPOINT must be the vault's https://HOST crypto endpoint" >&2; exit 1; }
+  (umask 077 && printf 'KEY_ID=%s\nCRYPTO_ENDPOINT=%s\n' "$VAULT_KEY_ID" "$VAULT_CRYPTO_ENDPOINT" >"$vault")
+fi
+grep -qs '^KEY_ID=.' "$vault" ||
+  echo "the decrypt service waits for its key: run this again with VAULT_KEY_ID=<key OCID> VAULT_CRYPTO_ENDPOINT=<https://...>"
+install -m 0644 "$here/parent-recap-secrets.socket" /etc/systemd/system/parent-recap-secrets.socket
+install -m 0644 "$here/parent-recap-secrets.service" /etc/systemd/system/parent-recap-secrets.service
+systemctl daemon-reload
+systemctl enable --now parent-recap-secrets.socket
+# A service already running keeps the code and settings it started with.
+systemctl try-restart parent-recap-secrets.service
+# The Households' users can't ask the metadata endpoint for the VM's token: only this service,
+# root's, can. --suppl-groups also catches a process that has the group as a supplementary one,
+# as a Household's commands run through sudo do. Kept across reboots by iptables-persistent, as
+# host-setup.sh keeps its rules.
+metadata_rule=(OUTPUT -d 169.254.169.254 -m owner --gid-owner parent-recap-households --suppl-groups -j REJECT)
+if ! iptables -C "${metadata_rule[@]}" 2>/dev/null; then
+  iptables -I "${metadata_rule[0]}" 1 "${metadata_rule[@]:1}"
+fi
+if command -v netfilter-persistent >/dev/null; then
+  netfilter-persistent save
+else
+  echo "iptables-persistent isn't installed: the rule that closes the metadata endpoint to the Households is lost at a reboot (host-setup.sh installs it)" >&2
+fi
 
 # ── The shared program, the sign-up service (/join/, README "Hosted
 # Households", ADR 0031, ADR 0035) and the hosted Agent Connector (/mcp, ADR 0058)

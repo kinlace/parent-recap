@@ -191,6 +191,9 @@ class Server:
         # The Finnish egress for Wilma (ADR 0046): whether its port answers, and each try.
         self.egress_up = True
         self.egress_tried: list[tuple[str, int]] = []
+        # The decrypt service (ADR 0061): whether its socket answers a ping, and each try.
+        self.secrets_up = True
+        self.pinged: list[Path] = []
         self.bifrost = FakeBifrost([AI, SEND], logs=LOGS)
         self.ran: list[tuple[list[str], dict]] = []
         # What `admin` gave a program it ran on its stdin, when it gave any.
@@ -245,6 +248,10 @@ class Server:
             self.egress_tried.append((host, port))
             return self.egress_up
 
+        def ping(socket_path: Path) -> bool:
+            self.pinged.append(socket_path)
+            return self.secrets_up
+
         def call(argv: list[str], env: dict) -> int:
             self.ran.append((argv, env))
             if self.on_call:
@@ -255,7 +262,7 @@ class Server:
                               exec_as=exec_as, fetch=self.bifrost, today="2026-11-04",
                               run=self.run, smtp=self.smtp,
                               ask=self.ask if self.answers is not None else None,
-                              answers=egress_answers, call=call,
+                              answers=egress_answers, call=call, ping=ping,
                               secret=self.ask if self.answers is not None else None)
         except SystemExit as e:
             if isinstance(e.code, str):
@@ -1067,6 +1074,78 @@ def test_a_service_not_enabled_isn_t_said_to_be_down(server):
     server.down = {"caddy"}
     assert server.admin("check", "--mail") == 0
     assert server.smtp.sent == []
+
+
+SECRETS_UNIT = "parent-recap-secrets.socket"
+
+
+def test_a_decrypt_service_that_answers_is_said_to_and_mails_nothing(server, capsys):
+    server.status = status_of(OK)
+    server.enabled.add(SECRETS_UNIT)
+
+    assert server.admin("check", "--mail") == 0
+
+    assert server.pinged == [server.paths.secrets_socket]
+    assert "✅ the decrypt service answers" in capsys.readouterr().out
+    assert server.smtp.sent == []
+
+
+def test_a_decrypt_service_that_doesn_t_answer_is_in_the_mail(server, capsys):
+    server.status = status_of(OK)
+    server.enabled.add(SECRETS_UNIT)
+    server.secrets_up = False
+
+    assert server.admin("check", "--mail") == 0
+
+    assert "❌ the decrypt service doesn't answer" in capsys.readouterr().out
+    body = mail(server)
+    assert "The decrypt service doesn't answer (ADR 0061)" in body
+    assert "vault.env" in body
+
+
+def test_without_the_decrypt_service_installed_nothing_is_said_of_it(server, capsys):
+    server.status = status_of(OK)
+
+    assert server.admin("check", "--mail") == 0
+
+    assert server.pinged == [] and "decrypt" not in capsys.readouterr().out
+
+
+class FakeConn:
+    """A socket.socket the check's ping connects: it takes the ping and answers `reply`."""
+
+    def __init__(self, reply: bytes | OSError) -> None:
+        self.reply, self.sent = reply, b""
+
+    def __enter__(self) -> "FakeConn":
+        return self
+
+    def __exit__(self, *_exc: Any) -> None:
+        return None
+
+    def settimeout(self, _seconds: float) -> None:
+        pass
+
+    def connect(self, _path: str) -> None:
+        if isinstance(self.reply, OSError):
+            raise self.reply
+
+    def sendall(self, data: bytes) -> None:
+        self.sent += data
+
+    def recv(self, _size: int) -> bytes:
+        return self.reply
+
+
+@pytest.mark.parametrize("reply, answers", [
+    (b'{"ok": true}\n', True), (b'{"ok": false, "error": "refused"}\n', False), (b"", False),
+    (b"[]", False), (OSError("no such socket"), False)])
+def test_ping_says_whether_the_service_answers_ok(monkeypatch, reply, answers):
+    conn = FakeConn(reply)
+    monkeypatch.setattr(admin.socket, "socket", lambda *_a: conn)
+
+    assert admin._ping(Path("/run/parent-recap-secrets.sock")) is answers
+    assert conn.sent in (b"", b'{"op": "ping"}\n')
 
 
 def an_egress(server, address: str = "http://egress.example.ts.net:8888") -> None:
