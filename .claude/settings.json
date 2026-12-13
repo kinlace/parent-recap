@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|MultiEdit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && node -e 'let s=\"\";process.stdin.on(\"data\",d=>s+=d).on(\"end\",()=>{const f=JSON.parse(s).tool_input?.file_path;if(f)process.stdout.write(f)})' | xargs -0 npx --yes prettier@3.9.6 --write --ignore-unknown --log-level warn"
+          }
+        ]
+      }
+    ]
+  }
+}
