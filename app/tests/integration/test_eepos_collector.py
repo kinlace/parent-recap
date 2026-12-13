@@ -76,6 +76,27 @@ def test_lessons_events_and_holidays_become_events_of_the_right_kid(sources, por
     assert got[2].location == "Sali"
 
 
+def test_a_cancelled_lesson_is_a_message_told_once_and_no_event(sources, portal):
+    sources.tonight["eepos"] = [
+        eepos_entry("Virtanen Mia, Piano", "2026-09-28", "15:15:00", "16:00:00", students=(11,)),
+        eepos_entry("Virtanen Leo, Viulu", "2026-09-29", "17:00:00", "17:45:00", students=(12,), canceled=True),
+        eepos_entry("Virtanen Mia, Piano", "2026-09-27", "10:00:00", "10:45:00", students=(11,), canceled=True),
+    ]
+    sources.set_up()
+    cfg = Config.model_validate(sources.config)
+    state = State(sources.home / "state.json")
+
+    got = eepos.collect(cfg, state, [])
+
+    assert [e.title for e in got.events] == ["Virtanen Mia, Piano"]
+    [message] = got.messages  # the one of a day gone by is no news
+    assert message.kid_hint is not None and message.kid_hint.startswith("Leo")
+    assert "Virtanen Leo, Viulu, Tuesday 2026-09-29 at 17:00" in message.body
+
+    # The next night it is not told again.
+    assert eepos.collect(cfg, state, []).messages == []
+
+
 def test_a_wrong_password_says_the_login_failed_and_never_says_the_password(sources, portal):
     sources.secrets[eepos.secret_name("emo", "parent@example.fi")] = "not-it"
 

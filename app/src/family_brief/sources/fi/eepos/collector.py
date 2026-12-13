@@ -12,8 +12,9 @@ The evening run signs in to each with the username in the config and the passwor
 secret store (`system/secrets`), reads the guardian's students, only their ids and names, and the
 calendar of the next LOOKAHEAD_DAYS days: lessons, events such as concerts, and holidays. Each
 becomes a calendar event in the Household's time zone, for the Kid its student is, or for the
-Household when it names none or several. A cancelled lesson isn't an event; telling the family it
-was cancelled is for a later slice (#755).
+Household when it names none or several. A cancelled lesson isn't an event: it is a Message that
+says what was cancelled and when, for the same Kid or the Household, with an id that is the same
+each night, so it is told once (#1214). A moved lesson shows at its new time only.
 
 Nothing else of the students' answer is kept: it also has their addresses, phone numbers, birth
 dates and the start of their henkilötunnus, which the collector never reads past the names.
@@ -32,7 +33,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-from ....collectors.base import CalendarEvent, Collected, retry_once_on_timeout, sign_in_failed
+from ....collectors.base import CalendarEvent, Collected, Message, retry_once_on_timeout, sign_in_failed
 from ....system import secrets
 
 if TYPE_CHECKING:
@@ -238,25 +239,62 @@ def kids_of(signin: EeposSignin, students: list[Student], kids: Iterable[Kid]) -
             for s in students}
 
 
-def events(entries: list[dict[str, Any]], school: str, kids: Mapping[str, str | None],
-           tz: str) -> list[CalendarEvent]:
-    """The calendar's `entries` at `school` as calendar events, their times in `tz`: one for each
-    entry but cancelled ones, an entry that comes twice (a holiday on both Kids' calendars) as
-    one. Each goes to the Kid its students are, or to the Household when they are none, several,
-    or not one of the Kids. Raises Changed for an entry without its day or title."""
+def _grouped(entries: list[dict[str, Any]], school: str, kids: Mapping[str, str | None],
+             cancelled: bool) -> dict[tuple, tuple[dict[str, Any], set[str | None]]]:
+    """The calendar's `entries` that are cancelled, or that aren't, with an entry that comes twice
+    (a holiday on both Kids' calendars) as one, each with the Kids its students are (None for a
+    student that is no Kid, or for an entry without students). Raises Changed for an entry without
+    its day or title."""
     merged: dict[tuple, tuple[dict[str, Any], set[str | None]]] = {}
     for e in entries:
         day, title = e.get("date"), _text(e.get("title"))
         if not isinstance(day, str) or not title:
             raise Changed(f"{address(school)}'s calendar has an entry without its day or title")
-        if e.get("isCanceled"):
+        if bool(e.get("isCanceled")) != cancelled:
             continue
         # Not by its id: the same holiday comes once for each student, maybe under an id of each.
         key = (e.get("sourceRefType"), title, day, e.get("startTime"), e.get("endTime"))
         students = {str(r.get("refId")) for r in e.get("relatedRefs") or []
                     if isinstance(r, dict) and r.get("refType") == "student"}
         merged.setdefault(key, (e, set()))[1].update({kids.get(s) for s in students} or {None})
+    return merged
+
+
+def events(entries: list[dict[str, Any]], school: str, kids: Mapping[str, str | None],
+           tz: str) -> list[CalendarEvent]:
+    """The calendar's `entries` at `school` as calendar events, their times in `tz`: one for each
+    entry but cancelled ones (see `cancellations`), an entry that comes twice (a holiday on both
+    Kids' calendars) as one. Each goes to the Kid its students are, or to the Household when they
+    are none, several, or not one of the Kids. Raises Changed for an entry without its day or
+    title."""
+    merged = _grouped(entries, school, kids, cancelled=False)
     return [_event(school, key, e, whose, ZoneInfo(tz)) for key, (e, whose) in merged.items()]
+
+
+def cancellations(entries: list[dict[str, Any]], school: str, kids: Mapping[str, str | None],
+                  tz: str) -> list[tuple[CalendarEvent, Message]]:
+    """The calendar's cancelled `entries` at `school`, each as the event it would have been, for
+    its time and Kid, and the Message that tells the family it was cancelled. The Message's id is
+    the same each night for the same entry, so it is told once; it names the Kid as `events`
+    does, or none for the Household. Raises Changed as `events` does."""
+    merged = _grouped(entries, school, kids, cancelled=True)
+    zone = ZoneInfo(tz)
+    out = []
+    for key, (e, whose) in merged.items():
+        was = _event(school, key, e, whose, zone)
+        out.append((was, Message(
+            source="eepos", external_id=was.external_id.replace("eepos:", "eepos-cancelled:", 1),
+            timestamp=datetime.now(timezone.utc), sender=address(school), subject=f"Cancelled: {was.title}",
+            body=_cancelled_text(was), chat_name="cancelled lesson", kid_hint=was.kid,
+            metadata={"eepos_school": school, "cancelled": True})))
+    return out
+
+
+def _cancelled_text(was: CalendarEvent) -> str:
+    """What the model reads of a cancelled entry, in English: what, which day, from when, where."""
+    when = f"{was.start:%A} {was.start.date().isoformat()}" + ("" if was.all_day else f" at {was.start:%H:%M}")
+    where = f", in {was.location}" if was.location else ""
+    return f"Cancelled at Eepos: {was.title}, {when}{where}."
 
 
 def _event(school: str, key: tuple, entry: dict[str, Any], whose: set[str | None],
@@ -307,28 +345,32 @@ def today(tz: str) -> date:
     return datetime.now(ZoneInfo(tz)).date()
 
 
-def read(cfg: Config, signin: EeposSignin, first: date) -> list[CalendarEvent]:
-    """The events of the sign-in's school from the day `first` to LOOKAHEAD_DAYS on."""
+def read(cfg: Config, signin: EeposSignin, first: date) -> tuple[list[CalendarEvent], list[tuple[CalendarEvent, Message]]]:
+    """The events of the sign-in's school from the day `first` to LOOKAHEAD_DAYS on, and its
+    cancelled entries as `cancellations` gives them."""
     password = password_of(signin)
     with Portal(signin.school) as portal:
         portal.sign_in(signin.username, password)
         kids = kids_of(signin, portal.students(), cfg.kids)
         entries = portal.calendar(first, first + timedelta(days=LOOKAHEAD_DAYS))
-    return events(entries, signin.school, kids, cfg.timezone)
+    return (events(entries, signin.school, kids, cfg.timezone),
+            cancellations(entries, signin.school, kids, cfg.timezone))
 
 
 def collect(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
-    """The coming events of each Eepos sign-in, to add to the calendar; Eepos has no Messages in
-    this slice. The calendar gives every event again each night, so none is marked seen. A sign-in
+    """The coming events of each Eepos sign-in, to add to the calendar, and a Message for each
+    lesson it cancelled. The calendar gives every event again each night, so none is marked seen;
+    a cancellation is, so it is told once. A sign-in
     that fails while another works is logged by its school, so the Brief says Eepos was partly
     read and where; when none works, Eepos wasn't read, with the first one's reason."""
     now = datetime.now(timezone.utc)
     on = today(cfg.timezone)
     out: list[CalendarEvent] = []
+    messages: list[Message] = []
     failed: list[EeposError] = []
     for signin in cfg.eepos.signins:
         try:
-            got = read(cfg, signin, on)
+            got, cancelled = read(cfg, signin, on)
         except EeposError as e:
             failed.append(e)
             if len(cfg.eepos.signins) > 1:
@@ -338,6 +380,13 @@ def collect(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
         got = [e for e in got if e.start >= now - timedelta(hours=6)]
         log.info("Eepos: %d events at %s (next %dd)", len(got), address(signin.school), LOOKAHEAD_DAYS)
         out += got
+        # What is over by this evening isn't news; one cancelled for a day to come is.
+        new = [m for was, m in cancelled if was.start >= now - timedelta(hours=6)
+               and not state.has_seen_message("eepos", m.external_id)]
+        for m in new:
+            state.mark_message_seen("eepos", m.external_id)
+        log.info("Eepos: %d new cancelled lessons at %s", len(new), address(signin.school))
+        messages += new
     if failed and len(failed) == len(cfg.eepos.signins):
         raise failed[0]
-    return Collected(events=out)
+    return Collected(messages=messages, events=out)
