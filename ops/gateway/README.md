@@ -66,13 +66,13 @@ Our VM is an Oracle Cloud Always Free Ampere A1 in Stockholm (`eu-stockholm-1`).
 
     A server built again from these steps has no Households: their homes, the Invite Links and `households.json` are on the old server and in its backups only. To keep them, make the new VM from a backup instead (see "Backups"). Otherwise invite each family again; its Wilma login and MyClub links come with the new sign-up, and deleting the old VM deletes the old Households with it.
 
-12. **The secrets key** (ADR 0061), once, before the first Hosted Household: a vault, one key, a dynamic group that matches only this VM and a policy that lets it use that one key. The decrypt service (see "The hosted secrets service") then encrypts and decrypts every Household's secrets with it. The commands below are from OCI's CLI reference and `oci <command> --help` (oci-cli 3.96.3, checked 2026-12-13); none has been run against our tenancy yet. `<tenancy OCID>` is the root compartment, and `--endpoint` is the vault's own, since Key Management has one per vault.
+12. **The secrets key** (ADR 0061), once, before the first Hosted Household: a vault, one key, a dynamic group that matches only this VM and a policy that lets it use that one key. The decrypt service (see "The hosted secrets service") then encrypts and decrypts every Household's secrets with it. The commands below are from OCI's CLI reference and `oci <command> --help` (oci-cli 3.96.3, checked 2026-12-13); they were run against our tenancy on 2026-12-13, creating the vault `parent-recap`, the key `household-secrets`, the dynamic group `gateway-vm` and the policy `gateway-vault`. `<tenancy OCID>` is the root compartment, and `--endpoint` is the vault's own, since Key Management has one per vault.
 
     1. [The vault](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/kms/management/vault/create.html), of type `DEFAULT`: the shared one, which is free. Never `VIRTUAL_PRIVATE` (the quota refuses it). Its [`get`](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/kms/management/vault/get.html) gives the two endpoints:
 
        ```sh
        V=$(oci kms management vault create --compartment-id <tenancy OCID> \
-         --display-name gateway-secrets --vault-type DEFAULT \
+         --display-name parent-recap --vault-type DEFAULT \
          --wait-for-state ACTIVE --query data.id --raw-output)
        MGMT=$(oci kms management vault get --vault-id "$V" \
          --query 'data."management-endpoint"' --raw-output)
@@ -85,7 +85,7 @@ Our VM is an Oracle Cloud Always Free Ampere A1 in Stockholm (`eu-stockholm-1`).
 
        ```sh
        K=$(oci kms management key create --endpoint "$MGMT" \
-         --compartment-id <tenancy OCID> --display-name gateway-secrets \
+         --compartment-id <tenancy OCID> --display-name household-secrets \
          --protection-mode SOFTWARE --key-shape '{"algorithm":"AES","length":32}' \
          --wait-for-state ENABLED --query data.id --raw-output)
        ```
@@ -108,7 +108,7 @@ Our VM is an Oracle Cloud Always Free Ampere A1 in Stockholm (`eu-stockholm-1`).
        cat >policy.json <<EOF
        ["Allow dynamic-group gateway-vm to use keys in tenancy where target.key.id = '$K'"]
        EOF
-       oci iam policy create --compartment-id <tenancy OCID> --name gateway-vm-secrets \
+       oci iam policy create --compartment-id <tenancy OCID> --name gateway-vault \
          --description "The gateway VM uses the secrets key" --statements file://policy.json
        ```
 
@@ -591,7 +591,7 @@ Every secret a Hosted Household holds is to be stored encrypted with one key in 
 
 **The service.** `secrets_service.py`, root's, listens on `/run/parent-recap-secrets.sock` (`parent-recap-secrets.socket`, mode 0660 for the group `parent-recap-households`, so only a Household's user, and root, can connect). `gateway-setup.sh` installs it with the OCI SDK and its packages in a venv of its own, from `secrets-requirements.txt` (prebuilt packages only, each with its SHA-256 checksums, installed with `pip --require-hashes`: how to move the pins is at its top), `/usr/local/lib/parent-recap-secrets/venv`, and starts it on the first call. It learns who is calling from the kernel (`SO_PEERCRED`), not from the request: the caller's uid must be that of a user named `ph-XXXXXXXX` in the group `parent-recap-households`, as `household-user` makes each Household's, and that name is the Household's label. Anyone else is refused every request but `ping`.
 
-**What it takes.** One JSON line a connection: `{"op":"encrypt","plaintext":<base64>}` answers `{"ok":true,"token":"pr1:ph-XXXXXXXX:<ciphertext>"}`; `{"op":"decrypt","token":…}` answers `{"ok":true,"plaintext":<base64>}`; `{"op":"ping"}` answers `{"ok":true}` without asking Vault. A token names its Household, and Vault gets that label as the associated data of both Encrypt and Decrypt. Decrypt refuses a token whose label isn't the caller's before Vault is asked: OCI's pages don't say whether Vault itself refuses a ciphertext asked for under other associated data, so the service doesn't rely on it. A plaintext may be up to 16 KB.
+**What it takes.** One JSON line a connection: `{"op":"encrypt","plaintext":<base64>}` answers `{"ok":true,"token":"pr1:ph-XXXXXXXX:<ciphertext>"}`; `{"op":"decrypt","token":…}` answers `{"ok":true,"plaintext":<base64>}`; `{"op":"ping"}` answers `{"ok":true}` without asking Vault. A token names its Household, and Vault gets that label as the associated data of both Encrypt and Decrypt. Decrypt refuses a token whose label isn't the caller's before Vault is asked, and Vault refuses it too: a ciphertext decrypted with other associated data, or none, fails with `400 InvalidParameter` (tested on our key, 2026-12-13). So a token copied from another Household and relabelled still decrypts to nothing. A plaintext may be up to 16 KB.
 
 **Its settings.** `/etc/parent-recap-secrets/vault.env` (root's, mode 0600, names in `vault.env.example`): `KEY_ID` and `CRYPTO_ENDPOINT`, which `gateway-setup.sh` writes from `VAULT_KEY_ID` and `VAULT_CRYPTO_ENDPOINT` (step 12). Without them the service exits 78 and every call fails: the nightly check says so.
 
