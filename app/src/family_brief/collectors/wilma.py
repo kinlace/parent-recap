@@ -6,7 +6,7 @@ import logging
 import subprocess
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 from zoneinfo import ZoneInfo
@@ -541,18 +541,28 @@ def _kid_of(name: Any, kids: list[Kid]) -> str | None:
     return found[0].called() if len(found) == 1 else name
 
 
-# How many days back lesson notes are read: teachers often record a lesson the next day (#697).
+# How many days back lesson notes and homework are read at least: teachers often record a lesson
+# the next day (#697).
 NOTE_DAYS_BACK = 2
 
 
+def _lessons_since(today: date) -> date:
+    """The first day whose lessons' notes and homework the evening reads: NOTE_DAYS_BACK days
+    back, and on a Monday back to Friday, so a Friday lesson the teacher records on Monday still
+    reaches Monday's Brief (#5)."""
+    previous_school_day = next(today - timedelta(days=n) for n in range(1, 8)
+                               if (today - timedelta(days=n)).weekday() < 5)
+    return min(today - timedelta(days=NOTE_DAYS_BACK), previous_school_day)
+
+
 def _collect_notes(state: State, wilmas: _Wilmas | None = None) -> list[Message]:
-    """Each lesson note (merkintä) teachers recorded in the last NOTE_DAYS_BACK days, such as an
-    absence, lateness, missing books or praise, as a Message of its own, once. A note is known by
-    its date, lesson, subject, kind and first words, so one recorded the day after its lesson still
-    reaches the next Brief, and none comes twice."""
+    """Each lesson note (merkintä) teachers recorded since the previous school day, and at least
+    in the last NOTE_DAYS_BACK days, such as an absence, lateness, missing books or praise, as a
+    Message of its own, once. A note is known by its date, lesson, subject, kind and first words,
+    so one recorded the day after its lesson still reaches the next Brief, and none comes twice."""
     from datetime import date as _date, datetime as _dt
     today = _dt.now().astimezone().date()
-    since = today - timedelta(days=NOTE_DAYS_BACK)
+    since = _lessons_since(today)
     payload = _run_or_log(["notes", "--from", since.isoformat(), "--to", today.isoformat()])
     if payload is None:
         return []
@@ -609,26 +619,27 @@ def _collect_notes(state: State, wilmas: _Wilmas | None = None) -> list[Message]
     return results
 
 
-def _past_header(day: Any, today: Any) -> str:
+def _past_header(day: date, today: date) -> str:
     """The header of a lesson's note or homework: the lesson's date, and how long ago it was."""
     ago = (today - day).days
     rel = {0: "today", 1: "yesterday"}.get(ago, f"{ago} days ago")
     return f"[{day.isoformat()} {_WEEKDAYS[day.weekday()]} · {rel}]"
 
 
-# How many days back homework is read, as lesson notes: a teacher may enter it after the lesson.
-HOMEWORK_DAYS_BACK = NOTE_DAYS_BACK
+# How many of the newest homework the evening asks Wilma for: more than two Kids' lessons give in
+# the few days it reads (_lessons_since).
+HOMEWORK_LIMIT = 30
 
 
 def _collect_homework(state: State, wilmas: _Wilmas | None = None) -> list[Message]:
-    """Each homework a teacher entered for a lesson in the last HOMEWORK_DAYS_BACK days, as a
-    Message of its own, once. Wilma gives homework no id, so it is known by its lesson's date,
-    subject and first words, and homework entered the day after its lesson still reaches the next
-    Brief."""
+    """Each homework a teacher entered for a lesson since the previous school day, as lesson notes
+    (_lessons_since), as a Message of its own, once. Wilma gives homework no id, so it is known by
+    its lesson's date, subject and first words, and homework entered the day after its lesson
+    still reaches the next Brief."""
     from datetime import date as _date, datetime as _dt
     today = _dt.now().astimezone().date()
-    since = today - timedelta(days=HOMEWORK_DAYS_BACK)
-    payload = _run_or_log(["homework", "--limit", "30"])
+    since = _lessons_since(today)
+    payload = _run_or_log(["homework", "--limit", str(HOMEWORK_LIMIT)])
     if payload is None:
         return []
     wilmas = wilmas or _Wilmas(set())

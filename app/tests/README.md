@@ -94,7 +94,7 @@ the import path, so a test may import a helper from a test in another layer.
 | `test_brief_relay.py`           | The gateway's Brief relay: the key, the cap, the request, the message, keys on request; `test_agents_mail_relay.py`: its `/v1/agents/mail` for the Agent Connector's sign-in, only under the shared key, codes in the confirmation mails' daily total, not routed by Caddy (#1153) |
 | `test_report_relay.py`          | The gateway taking a Run Report: by key or id, the per-caller limit, only the program's fields, 30 days      |
 | `test_problem_relay.py`         | The gateway taking a Problem Report: by key or id, the size and count limits, its shape, never logged, 30 days (#925) |
-| `test_collector_labels.py`      | The labels Sources add to Messages are English; the timetable only on the evening before its day             |
+| `test_collector_labels.py`      | The labels Sources add to Messages are English; the timetable only on the evening before its day; Wilma's exams, lesson notes and homework, each once |
 | `test_command_path.py`          | `parent-recap` put in its own folder on the PATH, once, and recorded                                         |
 | `test_versions.py`              | The install's switch to a new version, the previous one kept, `switch-back` (ADR 0047); on Windows with the Linked Device stopped and under the run lock (#991) |
 | `test_update_look.py`           | The update's look for the evening run: a version that failed isn't tried again (ADR 0047)                    |
@@ -143,7 +143,7 @@ the import path, so a test may import a helper from a test in another layer.
 | `test_gmail_sends.py`             | The Brief from the Household's own Gmail (ADR 0034): run, doctor, `setup sending`, page |
 | `test_send_key_on_request.py`     | A send-only key on request (ADR 0033): setup page, `setup confirm`, doctor, the run     |
 | `test_source_failures.py`         | A Source's transport failing partway or timing out                                      |
-| `test_wilma_source.py`            | The Wilma Source against a fake wilma CLI printing 2.x's JSON, exams in the calendar, changed school hours |
+| `test_wilma_source.py`            | The Wilma Source against a fake wilma CLI printing 2.x's JSON, exams in the calendar, an exam and an absence under their Kid with a verified Source (#5), changed school hours |
 | `test_wilma_signins.py`           | Wilma passwords in the keychain by the CLI, older sign-ins moved, doctor's report (#849) |
 | `test_wilma_egress.py`            | The hosted server's Wilma calls through the Finnish egress, direct when it's down (ADR 0046) |
 | `test_eepos_source.py`            | Eepos lessons in the Brief, a wrong password or a changed portal, two schools (#755)    |
