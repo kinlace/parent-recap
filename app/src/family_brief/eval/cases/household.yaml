@@ -1,7 +1,7 @@
 # A made-up Household shared by every case in this folder. No real family data.
 timezone: Europe/Helsinki
 kids:
-  - name: Virtanen Aino   # as Wilma spells it; the Brief says Aino
+  - name: Virtanen Aino # as Wilma spells it; the Brief says Aino
     everyday_name: Aino
     aliases: [小艾, Ainoliina]
     grade: 4
@@ -17,8 +17,8 @@ kids:
     activities: [floorball (Salibandy Eagles), piano (Musiikkikoulu Forte)]
 whatsapp:
   chats:
-    - {name: 4B vanhemmat, kid: Aino, label: class}
-    - {name: FC Kilo T2016, kid: Aino, label: football}
-    - {name: 1A vanhemmat, kid: Eero, label: class}
-    - {name: Salibandy Eagles, kid: Eero, label: floorball}
-    - {name: 华人家长群, kid: both, label: chinese-school}
+    - { name: 4B vanhemmat, kid: Aino, label: class }
+    - { name: FC Kilo T2016, kid: Aino, label: football }
+    - { name: 1A vanhemmat, kid: Eero, label: class }
+    - { name: Salibandy Eagles, kid: Eero, label: floorball }
+    - { name: 华人家长群, kid: both, label: chinese-school }

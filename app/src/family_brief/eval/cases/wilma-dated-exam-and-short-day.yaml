@@ -65,22 +65,23 @@ expect:
   calendar_events:
     - {
         title:
-          [historia, histori, koe, kokee, 历史, 考试, 测验, history, exam, test, quiz],
+          [
+            historia,
+            histori,
+            koe,
+            kokee,
+            历史,
+            考试,
+            测验,
+            history,
+            exam,
+            test,
+            quiz,
+          ],
         start: 2026-10-07,
       }
     - {
-        title:
-          [
-            ulkoilu,
-            ulko,
-            kota,
-            koda,
-            户外,
-            野外,
-            郊游,
-            outdoor,
-            outing,
-          ],
+        title: [ulkoilu, ulko, kota, koda, 户外, 野外, 郊游, outdoor, outing],
         start: 2026-10-09,
       }
   notices:
@@ -89,7 +90,19 @@ expect:
           kid: Aino,
           text:
             [
-              [historia, histori, koe, kokee, 历史, 考试, 测验, history, exam, test, quiz],
+              [
+                historia,
+                histori,
+                koe,
+                kokee,
+                历史,
+                考试,
+                测验,
+                history,
+                exam,
+                test,
+                quiz,
+              ],
               [
                 周三,
                 "10/7",

@@ -27,6 +27,18 @@ expect:
           kid: Aino,
           # Photo words at a word's start, or stems that can't hide in another word: a bare kuva
           # or kuvi also matches "jatkuvat" and "jatkuvia" (continue).
-          text: [" kuva", " kuvi", valokuv, luokkakuv, koulukuv, 照片, 相片, 合影, photo, picture],
+          text:
+            [
+              " kuva",
+              " kuvi",
+              valokuv,
+              luokkakuv,
+              koulukuv,
+              照片,
+              相片,
+              合影,
+              photo,
+              picture,
+            ],
           where: both,
         }

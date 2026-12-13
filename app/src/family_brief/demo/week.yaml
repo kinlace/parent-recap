@@ -21,7 +21,7 @@ messages:
     subject: Matematiikan koe
     chat: Viestit
     kid: Ella
-    metadata: {wilma_kind: message}
+    metadata: { wilma_kind: message }
     body: |
       Hei 2B:n huoltajat!
       Matematiikan koe on {+2w} ensimmäisellä tunnilla. Kokeessa on kertotaulut 2–5 ja kellonajat.
@@ -35,7 +35,7 @@ messages:
     subject: Uintia liikuntatunnilla
     chat: Viestit
     kid: Ella
-    metadata: {wilma_kind: message}
+    metadata: { wilma_kind: message }
     body: |
       Hei!
       Liikuntatunnilla {+3w} menemme uimahalliin. Lapsella pitää olla mukana uimapuku tai
@@ -49,7 +49,7 @@ messages:
     sender: Rehtori Markku Salo
     subject: Muutos koulupäivän alkuun
     chat: Tiedotteet
-    metadata: {wilma_kind: news}
+    metadata: { wilma_kind: news }
     body: |
       Hyvät huoltajat,
       opettajien koulutuspäivän vuoksi koulu alkaa {+1w} kaikilla luokilla vasta klo 10.00.
@@ -64,7 +64,7 @@ messages:
     subject: Retki Planetaarioon – vastaathan
     chat: Viestit
     kid: Ella
-    metadata: {wilma_kind: message}
+    metadata: { wilma_kind: message }
     body: |
       Hei!
       Lähdemme koko luokan kanssa tiederetkelle Planetaarioon {+5w} klo 9–13. Retki on maksuton.
@@ -79,7 +79,7 @@ messages:
     time: "16:00"
     sender: Kuusikallion koulu <tiedotus@kuusikallio.example.fi>
     subject: Kuukauden tiedote
-    metadata: {mailing_list: true}
+    metadata: { mailing_list: true }
     body: |
       Hyvät Kuusikallion koulun perheet,
 
@@ -123,7 +123,7 @@ messages:
     sender: Mari (Veetin äiti)
     chat: 2B vanhemmat
     kid: Ella
-    metadata: {from_me: false, digest: true}
+    metadata: { from_me: false, digest: true }
     body: Moi kaikki! Luokan illanvietto olisi tarkoitus pitää koululla {+9w} klo 17–19. Käykö teille?
   - source: whatsapp
     id: demo-wa-2b-2
@@ -132,7 +132,7 @@ messages:
     sender: Juha
     chat: 2B vanhemmat
     kid: Ella
-    metadata: {from_me: false, digest: true}
+    metadata: { from_me: false, digest: true }
     body: Meille käy hyvin! Voin tuoda mehua ja mukeja.
   - source: whatsapp
     id: demo-wa-2b-3
@@ -141,7 +141,7 @@ messages:
     sender: Mari (Veetin äiti)
     chat: 2B vanhemmat
     kid: Ella
-    metadata: {from_me: false, digest: true}
+    metadata: { from_me: false, digest: true }
     body: Hienoa! Tehdään niin, että jokainen tuo jotain pientä syötävää. Laitan listan tänne illalla.
   - source: whatsapp
     id: demo-wa-2b-4
@@ -150,7 +150,7 @@ messages:
     sender: Anna
     chat: 2B vanhemmat
     kid: Ella
-    metadata: {from_me: false, digest: true}
+    metadata: { from_me: false, digest: true }
     body: Onko kenelläkään tullut kotiin vaaleanpunaista pipoa, jossa on tupsu? Liisan pipo katosi koululla.
   - source: whatsapp
     id: demo-wa-2b-5
@@ -159,7 +159,7 @@ messages:
     sender: Mari (Veetin äiti)
     chat: 2B vanhemmat
     kid: Ella
-    metadata: {from_me: false, digest: true}
+    metadata: { from_me: false, digest: true }
     body: |
       Illanvieton tarjoilulista, kirjoittakaa nimenne perään:
       - keksejä
@@ -175,7 +175,7 @@ messages:
     sender: Priya
     chat: Satakieli families
     kid: Otto
-    metadata: {from_me: false, digest: true}
+    metadata: { from_me: false, digest: true }
     body: Hi all! Does anyone know if the daycare is collecting old magazines for the craft week?
   - source: whatsapp
     id: demo-wa-sk-2
@@ -184,7 +184,7 @@ messages:
     sender: Tomas
     chat: Satakieli families
     kid: Otto
-    metadata: {from_me: false, digest: true}
+    metadata: { from_me: false, digest: true }
     body: Yes, until {en:+3w}. There's a box by the door of the Siilit group.
   - source: whatsapp
     id: demo-wa-sk-3
@@ -193,7 +193,7 @@ messages:
     sender: Priya
     chat: Satakieli families
     kid: Otto
-    metadata: {from_me: false, digest: true}
+    metadata: { from_me: false, digest: true }
     body: Thanks! We're also planning a playground meetup at Satakieli park this weekend, everyone welcome.
 
   # ── eVaka: Otto's daycare

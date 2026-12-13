@@ -1,15 +1,44 @@
 "use strict";
 
 // The setup page. Every address here is relative, so it keeps the page's one-time code.
-const PHASES = ["welcome", "connect", "working", "check", "first-brief", "finish"];
+const PHASES = [
+  "welcome",
+  "connect",
+  "working",
+  "check",
+  "first-brief",
+  "finish",
+];
 const page = {
-  text: null, language: "en", chosen: null, languages: [], system: "macos", ais: [], installs: [],
+  text: null,
+  language: "en",
+  chosen: null,
+  languages: [],
+  system: "macos",
+  ais: [],
+  installs: [],
   about: null,
-  progress: null, welcome: null, connect: null, gmail: null, myclub: null, calendar_links: null, wilma: null,
-  eepos: null, evaka: null,
-  sending: null, runReport: null, updates: null,
-  check: null, brief: null, welcomeShown: false, connectShown: false, workingShown: false,
-  checkShown: false, briefShown: false, finishShown: false, finished: false,
+  progress: null,
+  welcome: null,
+  connect: null,
+  gmail: null,
+  myclub: null,
+  calendar_links: null,
+  wilma: null,
+  eepos: null,
+  evaka: null,
+  sending: null,
+  runReport: null,
+  updates: null,
+  check: null,
+  brief: null,
+  welcomeShown: false,
+  connectShown: false,
+  workingShown: false,
+  checkShown: false,
+  briefShown: false,
+  finishShown: false,
+  finished: false,
 };
 
 // A text in the page's language. On Windows, a text that names the Mac's own things has a twin
@@ -21,7 +50,9 @@ function t(key) {
 
 // A text with its {placeholders} filled from `values`.
 function fill(text, values) {
-  return text.replace(/\{(\w+)\}/g, (all, name) => values && name in values ? String(values[name]) : all);
+  return text.replace(/\{(\w+)\}/g, (all, name) =>
+    values && name in values ? String(values[name]) : all,
+  );
 }
 
 // Shows `key`'s text in `el`, filled from `values`, and keeps it for when the language changes.
@@ -71,15 +102,26 @@ function applyText() {
   document.documentElement.lang = page.language;
   document.title = t("title");
   for (const el of document.querySelectorAll("[data-text]")) {
-    el.textContent = fill(t(el.dataset.text), el.dataset.values && JSON.parse(el.dataset.values));
+    el.textContent = fill(
+      t(el.dataset.text),
+      el.dataset.values && JSON.parse(el.dataset.values),
+    );
   }
   for (const el of document.querySelectorAll("[data-label]")) {
-    el.setAttribute("aria-label",
-      fill(t(el.dataset.label), el.dataset.values && JSON.parse(el.dataset.values)));
+    el.setAttribute(
+      "aria-label",
+      fill(
+        t(el.dataset.label),
+        el.dataset.values && JSON.parse(el.dataset.values),
+      ),
+    );
   }
-  for (const el of document.querySelectorAll("[data-alt]")) el.alt = t(el.dataset.alt);
+  for (const el of document.querySelectorAll("[data-alt]"))
+    el.alt = t(el.dataset.alt);
   document.getElementById("language-switch").value = page.language;
-  document.getElementById("phases").setAttribute("aria-label", t("phases.label"));
+  document
+    .getElementById("phases")
+    .setAttribute("aria-label", t("phases.label"));
   if (page.progress) renderPhase();
   // Only in Connect: on Finish, its AI sign-in is the one moved into Change the AI.
   if (page.connectShown && page.progress.phase === "connect") renderSources();
@@ -112,7 +154,9 @@ function renderSwitch() {
 // Shows the page in `language`, with the first page's choice and the switch on it.
 function choose(language) {
   page.language = language;
-  const choice = document.querySelector(`input[name="language"][value="${language}"]`);
+  const choice = document.querySelector(
+    `input[name="language"][value="${language}"]`,
+  );
   if (choice) choice.checked = true;
   applyText();
   if (page.updates) showUpdates(); // what a waiting update asks is the release's text, by language
@@ -133,20 +177,22 @@ function renderChoices() {
     label.append(input, name);
     fieldset.append(label);
   }
-  document.getElementById("language-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    clearError();
-    const button = event.submitter;
-    button.disabled = true;
-    try {
-      await saveLanguage(page.language);
-      show();
-    } catch (e) {
-      failed(e);
-    } finally {
-      button.disabled = false;
-    }
-  });
+  document
+    .getElementById("language-form")
+    .addEventListener("submit", async (event) => {
+      event.preventDefault();
+      clearError();
+      const button = event.submitter;
+      button.disabled = true;
+      try {
+        await saveLanguage(page.language);
+        show();
+      } catch (e) {
+        failed(e);
+      } finally {
+        button.disabled = false;
+      }
+    });
 }
 
 // ── Why a step failed: the reason the server gave, in a small monospace block under the step's
@@ -158,7 +204,10 @@ function renderChoices() {
 function showReason(area, step, reason) {
   const block = document.getElementById(`${area}-why`);
   const shown = document.getElementById(`${area}-reason`);
-  const same = Boolean(reason) && block.dataset.step === step && shown.textContent === reason;
+  const same =
+    Boolean(reason) &&
+    block.dataset.step === step &&
+    shown.textContent === reason;
   block.hidden = !reason;
   block.dataset.step = reason ? step : "";
   if (!same) block.dataset.time = reason ? new Date().toISOString() : "";
@@ -194,8 +243,11 @@ function setUpReasons() {
 // The same block, folded, for one of the checks on Check and Finish that isn't OK (#500): one
 // under each, with what doctor said about it. `step` names the check and why it isn't OK.
 function reasonBlock(step, reason) {
-  const block = document.getElementById("why-template").content.firstElementChild.cloneNode(true);
-  for (const el of block.querySelectorAll("[data-text]")) setText(el, el.dataset.text);
+  const block = document
+    .getElementById("why-template")
+    .content.firstElementChild.cloneNode(true);
+  for (const el of block.querySelectorAll("[data-text]"))
+    setText(el, el.dataset.text);
   block.querySelector(".reason").textContent = reason;
   block.dataset.step = step;
   block.dataset.time = new Date().toISOString();
@@ -228,7 +280,8 @@ function picked(name) {
 }
 
 function pick(name, value) {
-  document.querySelector(`input[name="${name}"][value="${value}"]`).checked = true;
+  document.querySelector(`input[name="${name}"][value="${value}"]`).checked =
+    true;
 }
 
 // Only the AIs the server offers on this system.
@@ -262,9 +315,13 @@ function renderWelcome() {
   }
   document.getElementById("ai-again").addEventListener("click", checkAI);
   document.getElementById("ai-copy").addEventListener("click", () => {
-    navigator.clipboard.writeText(document.getElementById("ai-install-line").textContent);
+    navigator.clipboard.writeText(
+      document.getElementById("ai-install-line").textContent,
+    );
   });
-  document.getElementById("welcome-form").addEventListener("submit", saveWelcome);
+  document
+    .getElementById("welcome-form")
+    .addEventListener("submit", saveWelcome);
   showPartner();
   checkAI();
 }
@@ -297,7 +354,14 @@ async function checkAI() {
     return;
   }
   if (check !== ai.checking) return; // the parent picked the other one meanwhile
-  showAI(name, out.result, out.install, out.reason, out.desktop_app, out.sign_in);
+  showAI(
+    name,
+    out.result,
+    out.install,
+    out.reason,
+    out.desktop_app,
+    out.sign_in,
+  );
   if (out.result !== "ready" && !document.getElementById("welcome").hidden) {
     ai.timer = setTimeout(checkAI, RECHECK_MS);
   }
@@ -322,8 +386,13 @@ function showAI(name, result, install, reason, desktopApp, signIn) {
   const status = document.getElementById("ai-status");
   status.dataset.result = result;
   const message = document.getElementById("ai-message");
-  setText(message, result === "checking" ? "welcome.ai.checking"
-    : `ai.${name}.${result}${desktopApp ? ".app" : ""}`, { command: signIn || "claude" });
+  setText(
+    message,
+    result === "checking"
+      ? "welcome.ai.checking"
+      : `ai.${name}.${result}${desktopApp ? ".app" : ""}`,
+    { command: signIn || "claude" },
+  );
   showReason("ai", message.dataset.text, reason);
   status.classList.toggle("fail", result === "check-failed");
   document.getElementById("ai-install").hidden = !install;
@@ -343,10 +412,12 @@ async function saveWelcome(event) {
   const add = picked("partner") === "add";
   const answers = {
     ai: picked("ai"),
-    partner: add ? {
-      address: document.getElementById("partner-address").value.trim(),
-      language: document.getElementById("partner-language").value,
-    } : null,
+    partner: add
+      ? {
+          address: document.getElementById("partner-address").value.trim(),
+          language: document.getElementById("partner-language").value,
+        }
+      : null,
   };
   try {
     const r = await fetch("api/welcome", {
@@ -406,7 +477,9 @@ async function postNewest(path, body, source) {
     }
     if (out.result !== "updating-first") return out;
     if (sent === FIRST_SENDS) return { result: "update-failed" };
-    showSource("source.updating-first", { values: { source: t("source." + source) } });
+    showSource("source.updating-first", {
+      values: { source: t("source." + source) },
+    });
     const stopped = await updatedFirst();
     if (stopped) return stopped;
   }
@@ -419,7 +492,9 @@ async function updatedFirst() {
   clearTimeout(alive.timer);
   try {
     for (let unanswered = 0; unanswered <= RESTART_TRIES;) {
-      await new Promise((resolve) => { setTimeout(resolve, UPDATE_MS); });
+      await new Promise((resolve) => {
+        setTimeout(resolve, UPDATE_MS);
+      });
       let out;
       try {
         out = await post("api/updates/check", {});
@@ -454,7 +529,10 @@ async function updatedFirst() {
 // any other result.
 function showFirst(out, source) {
   if (!FIRST_RESULTS.includes(out.result)) return false;
-  showSource("source." + out.result, { reason: out.reason, values: { source: t("source." + source) } });
+  showSource("source." + out.result, {
+    reason: out.reason,
+    values: { source: t("source." + source) },
+  });
   return true;
 }
 
@@ -471,18 +549,24 @@ function showFirst(out, source) {
 //   label   — what the first Brief's progress calls it while it's read
 const STEPS = {
   wilma: {
-    setUp: renderWilma, first: prepareWilma, again: prepareWilma,
+    setUp: renderWilma,
+    first: prepareWilma,
+    again: prepareWilma,
     leave: () => {
       document.getElementById("wilma-password").value = "";
       clearTimeout(wilmaStep.timer);
       wilmaStep.adding = false;
     },
-    working: () => ["working.wilma",
-      { kids: page.check.kids.map((k) => k.everyday_name).join(", ") }],
+    working: () => [
+      "working.wilma",
+      { kids: page.check.kids.map((k) => k.everyday_name).join(", ") },
+    ],
     label: "Wilma",
   },
   gmail: {
-    setUp: setUpGmail, first: prepareGmail, again: showGmailParts,
+    setUp: setUpGmail,
+    first: prepareGmail,
+    again: showGmailParts,
     leave: () => {
       document.getElementById("gmail-password").value = "";
       gmailStep.connecting = false;
@@ -490,7 +574,8 @@ const STEPS = {
     label: "Gmail",
   },
   ai: {
-    setUp: renderAI, first: showAISignIn,
+    setUp: renderAI,
+    first: showAISignIn,
     leave: () => {
       document.getElementById("claude-token").value = "";
       document.getElementById("gateway-key").value = "";
@@ -498,31 +583,48 @@ const STEPS = {
     },
   },
   whatsapp: {
-    setUp: setUpWhatsApp, first: firstWhatsApp, leave: leaveWhatsApp,
-    working: () => ["working.whatsapp", { count: (page.progress.whatsapp_chats || []).length }],
+    setUp: setUpWhatsApp,
+    first: firstWhatsApp,
+    leave: leaveWhatsApp,
+    working: () => [
+      "working.whatsapp",
+      { count: (page.progress.whatsapp_chats || []).length },
+    ],
     label: "WhatsApp",
   },
   myclub: {
-    setUp: setUpMyClub, first: refreshMyClub, again: renderMyClub,
-    leave: () => { document.getElementById("myclub-link").value = ""; },
+    setUp: setUpMyClub,
+    first: refreshMyClub,
+    again: renderMyClub,
+    leave: () => {
+      document.getElementById("myclub-link").value = "";
+    },
     working: () => ["working.myclub", null],
     label: "MyClub",
   },
   calendar_link: {
-    setUp: setUpCalendarLinks, first: refreshCalendarLinks, again: renderCalendarLinks,
-    leave: () => { document.getElementById("calendar-link-url").value = ""; },
+    setUp: setUpCalendarLinks,
+    first: refreshCalendarLinks,
+    again: renderCalendarLinks,
+    leave: () => {
+      document.getElementById("calendar-link-url").value = "";
+    },
     working: () => ["working.calendar_link", null],
     label: "Calendar links",
   },
   eepos: {
-    setUp: () => setUpSignins("eepos"), first: () => renderSignins("eepos"),
-    again: () => renderSignins("eepos"), leave: () => leaveSignins("eepos"),
+    setUp: () => setUpSignins("eepos"),
+    first: () => renderSignins("eepos"),
+    again: () => renderSignins("eepos"),
+    leave: () => leaveSignins("eepos"),
     working: () => ["working.eepos", { count: page.eepos.signins.length }],
     label: "Eepos",
   },
   evaka: {
-    setUp: () => setUpSignins("evaka"), first: () => renderSignins("evaka"),
-    again: () => renderSignins("evaka"), leave: () => leaveSignins("evaka"),
+    setUp: () => setUpSignins("evaka"),
+    first: () => renderSignins("evaka"),
+    again: () => renderSignins("evaka"),
+    leave: () => leaveSignins("evaka"),
     working: () => ["working.evaka", { count: page.evaka.signins.length }],
     label: "eVaka",
   },
@@ -531,20 +633,27 @@ const STEPS = {
 // The steps the server offers on this system, in its order, each with its name and whether the
 // family can skip it.
 function connectSteps() {
-  return page.connect.sources.filter(({ name }) => name in STEPS)
+  return page.connect.sources
+    .filter(({ name }) => name in STEPS)
     .map(({ name, skippable }) => ({ name, skippable, ...STEPS[name] }));
 }
 
 function renderConnect() {
-  for (const link of document.querySelectorAll("#connect [data-skip], #source-skip-failed")) {
+  for (const link of document.querySelectorAll(
+    "#connect [data-skip], #source-skip-failed",
+  )) {
     link.addEventListener("click", skipSource);
   }
   document.getElementById("source-copy").addEventListener("click", () => {
-    navigator.clipboard.writeText(document.getElementById("source-install-line").textContent);
+    navigator.clipboard.writeText(
+      document.getElementById("source-install-line").textContent,
+    );
   });
   setUpRecipients();
   for (const step of connectSteps()) step.setUp?.();
-  document.getElementById("connect-continue").addEventListener("click", startReading);
+  document
+    .getElementById("connect-continue")
+    .addEventListener("click", startReading);
 }
 
 // ── Connect's first step: who gets the Brief, which Parent Recap sends from its own address
@@ -554,7 +663,12 @@ function renderConnect() {
 // gateway, which mails each a link to confirm (ADR 0033); a key from the Parent Recap team can be
 // pasted in a fold instead.
 // allConfirmed: every Recipient saved has confirmed, so drawing the line again asks no more (#712).
-const recipientsStep = { changing: false, confirm: null, shown: false, allConfirmed: false };
+const recipientsStep = {
+  changing: false,
+  confirm: null,
+  shown: false,
+  allConfirmed: false,
+};
 
 function onRecipients() {
   return page.gmail.to.length === 0 || recipientsStep.changing;
@@ -563,8 +677,12 @@ function onRecipients() {
 function setUpRecipients() {
   const rows = document.getElementById("recipients-rows");
   rows.addEventListener("input", showJunk);
-  document.getElementById("recipients-add").addEventListener("click", () => addRecipientRow(rows));
-  document.getElementById("recipients-form").addEventListener("submit", saveRecipients);
+  document
+    .getElementById("recipients-add")
+    .addEventListener("click", () => addRecipientRow(rows));
+  document
+    .getElementById("recipients-form")
+    .addEventListener("submit", saveRecipients);
   document.getElementById("recipients-change").addEventListener("click", () => {
     showSource(null);
     document.getElementById("gmail-password").value = ""; // never kept out of sight
@@ -578,9 +696,12 @@ function setUpRecipients() {
 function prepareRecipients() {
   const { partner } = page.welcome;
   const first = [{ address: "", language: page.language }];
-  if (partner.add) first.push({ address: partner.address, language: partner.language });
-  renderRecipientRows(document.getElementById("recipients-rows"),
-    page.gmail.to.length ? page.gmail.to : first);
+  if (partner.add)
+    first.push({ address: partner.address, language: partner.language });
+  renderRecipientRows(
+    document.getElementById("recipients-rows"),
+    page.gmail.to.length ? page.gmail.to : first,
+  );
   document.getElementById("recipients-key").value = "";
   document.getElementById("recipients-key-part").hidden = !asksSendKey();
   showJunk();
@@ -593,13 +714,20 @@ function renderRecipients() {
   document.getElementById("recipients").hidden = !asking;
   document.getElementById("recipients-saved").hidden = asking;
   // The hand-off and Connect's end, when shown, are renderSources' own to show again.
-  for (const id of ["connect-intro", "sources", "source-handoff", "connect-done"]) {
+  for (const id of [
+    "connect-intro",
+    "sources",
+    "source-handoff",
+    "connect-done",
+  ]) {
     document.getElementById(id).hidden = asking;
   }
   // Neither Dutch Source is on the hosted version (#1078).
-  document.getElementById("connect-nl").hidden = asking || page.system === "linux";
+  document.getElementById("connect-nl").hidden =
+    asking || page.system === "linux";
   if (asking) {
-    for (const name of Object.keys(STEPS)) document.getElementById("source-" + name).hidden = true;
+    for (const name of Object.keys(STEPS))
+      document.getElementById("source-" + name).hidden = true;
     if (!recipientsStep.shown) prepareRecipients();
     recipientsStep.shown = true;
     document.getElementById("recipients-confirmed").hidden = true;
@@ -607,9 +735,11 @@ function renderRecipients() {
     return true;
   }
   recipientsStep.shown = false;
-  setText(document.getElementById("recipients-to"), "recipients.to",
-    { addresses: page.gmail.to.map((r) => r.address).join(", ") });
-  document.getElementById("recipients-confirm").hidden = !recipientsStep.confirm;
+  setText(document.getElementById("recipients-to"), "recipients.to", {
+    addresses: page.gmail.to.map((r) => r.address).join(", "),
+  });
+  document.getElementById("recipients-confirm").hidden =
+    !recipientsStep.confirm;
   if (!recipientsStep.allConfirmed) watchConfirmation("recipients");
   return false;
 }
@@ -620,11 +750,21 @@ function renderRecipients() {
 const gmailStep = { connecting: false };
 
 function setUpGmail() {
-  document.getElementById("gmail-open").addEventListener("click", openAppPasswords);
-  for (const id of ["gmail-two-step", "gmail-two-step-before", "gmail-two-step-more"]) {
-    document.getElementById(id).addEventListener("click", () => openSite("two-step"));
+  document
+    .getElementById("gmail-open")
+    .addEventListener("click", openAppPasswords);
+  for (const id of [
+    "gmail-two-step",
+    "gmail-two-step-before",
+    "gmail-two-step-more",
+  ]) {
+    document
+      .getElementById(id)
+      .addEventListener("click", () => openSite("two-step"));
   }
-  document.getElementById("gmail-form").addEventListener("submit", connectGmail);
+  document
+    .getElementById("gmail-form")
+    .addEventListener("submit", connectGmail);
   document.getElementById("gmail-address").value = page.gmail.address || "";
   document.getElementById("gmail-connect").addEventListener("click", () => {
     showSource(null);
@@ -647,7 +787,8 @@ function showGmailParts() {
   // The Brief's own address is the likeliest Gmail to read, when it is a Gmail.
   const parent = page.gmail.to[0]?.address || "";
   const field = document.getElementById("gmail-address");
-  if (!field.value && /@(gmail|googlemail)\.com$/i.test(parent)) field.value = parent;
+  if (!field.value && /@(gmail|googlemail)\.com$/i.test(parent))
+    field.value = parent;
 }
 
 // ── Who gets the Brief, as rows the family adds and removes, on Connect's step and at Finish: an
@@ -658,7 +799,9 @@ function showGmailParts() {
 let recipientFields = 0; // each field's own id
 
 function renderRecipientRows(list, recipients) {
-  list.replaceChildren(...recipients.map((recipient) => recipientField(list, recipient)));
+  list.replaceChildren(
+    ...recipients.map((recipient) => recipientField(list, recipient)),
+  );
   syncRecipientRows(list);
 }
 
@@ -684,7 +827,8 @@ function recipientField(list, { address, language }) {
   select.id = `recipient-language-${n}`;
   // A language the page doesn't offer was saved in the chat, and is kept.
   const offered = [...page.languages];
-  if (!offered.some(({ code }) => code === language)) offered.push({ code: language, name: language });
+  if (!offered.some(({ code }) => code === language))
+    offered.push({ code: language, name: language });
   for (const { code, name } of offered) {
     const option = document.createElement("option");
     option.value = code;
@@ -703,7 +847,11 @@ function recipientField(list, { address, language }) {
     list.querySelector("input").focus();
     list.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  row.append(labelled(input, "recipients.address"), labelled(select, "recipients.language"), remove);
+  row.append(
+    labelled(input, "recipients.address"),
+    labelled(select, "recipients.language"),
+    remove,
+  );
   return row;
 }
 
@@ -724,7 +872,8 @@ function syncRecipientRows(list) {
     row.querySelector(".remove").hidden = rows.length < 2;
     row.querySelector("input").required = empty && i === 0;
   });
-  document.getElementById(list.dataset.add).hidden = rows.length >= page.gmail.most;
+  document.getElementById(list.dataset.add).hidden =
+    rows.length >= page.gmail.most;
 }
 
 // The rows given, in order, each with its address field.
@@ -743,8 +892,11 @@ function markRecipients(recipients, result) {
   const seen = new Set();
   for (const { field, address } of recipients) {
     const key = address.trim().toLowerCase();
-    field.toggleAttribute("aria-invalid", (result === "no-address" && !field.checkValidity()) ||
-      (result === "same-address" && seen.has(key)));
+    field.toggleAttribute(
+      "aria-invalid",
+      (result === "no-address" && !field.checkValidity()) ||
+        (result === "same-address" && seen.has(key)),
+    );
     seen.add(key);
   }
 }
@@ -762,14 +914,23 @@ function briefRecipients() {
 const JUNKS_AT_FIRST = /@(hotmail|outlook|live|msn)\.[a-z.]+$/i;
 
 function showJunk() {
-  document.getElementById("recipients-junk").hidden = sendsFromGmail() ||
-    !briefRecipients().some(({ address }) => JUNKS_AT_FIRST.test(address.trim()));
+  document.getElementById("recipients-junk").hidden =
+    sendsFromGmail() ||
+    !briefRecipients().some(({ address }) =>
+      JUNKS_AT_FIRST.test(address.trim()),
+    );
 }
 
 // How testing and storing a Gateway Key went when it didn't save, and those after which the same
 // key can be tried again as it is.
-const KEY_RESULTS = ["not-a-key", "rejected", "no-connection", "test-call-failed",
-  "keychain-not-reachable", "keychain-failed"];
+const KEY_RESULTS = [
+  "not-a-key",
+  "rejected",
+  "no-connection",
+  "test-call-failed",
+  "keychain-not-reachable",
+  "keychain-failed",
+];
 const KEY_AGAIN = ["no-connection", "test-call-failed", "keychain-failed"];
 
 async function saveRecipients(event) {
@@ -779,7 +940,10 @@ async function saveRecipients(event) {
   const button = event.submitter;
   button.disabled = true;
   const recipients = briefRecipients();
-  const sent = recipients.map(({ address, language }) => ({ address, language }));
+  const sent = recipients.map(({ address, language }) => ({
+    address,
+    language,
+  }));
   const keyField = document.getElementById("recipients-key");
   const pasted = asksSendKey() && keyField.value.trim() !== "";
   try {
@@ -788,18 +952,25 @@ async function saveRecipients(event) {
       ...(pasted ? { key: keyField.value } : {}),
     });
     // The key stays in the field only when it wasn't tried, or the same key can be tried again.
-    if (!["no-address", "same-address", ...KEY_AGAIN].includes(out.result)) keyField.value = "";
+    if (!["no-address", "same-address", ...KEY_AGAIN].includes(out.result))
+      keyField.value = "";
     markRecipients(recipients, out.result);
     if (out.result === "saved") {
       page.progress = out.progress;
-      page.gmail.to = sent.map(({ address, language }) =>
-        ({ address: address.trim().toLowerCase(), language }));
+      page.gmail.to = sent.map(({ address, language }) => ({
+        address: address.trim().toLowerCase(),
+        language,
+      }));
       recipientsStep.changing = false;
       recipientsStep.confirm = out.confirm || null;
       recipientsStep.allConfirmed = false;
       watchConfirmation(null); // asked again for the Recipients just saved
       if (out.confirm) {
-        showConfirmation(document.getElementById("recipients-confirm"), out.confirm, false);
+        showConfirmation(
+          document.getElementById("recipients-confirm"),
+          out.confirm,
+          false,
+        );
       }
       // Saved, the line above the Source list says to whom; the first Source's step may say
       // something of its own at once, such as Wilma's program getting ready.
@@ -807,7 +978,10 @@ async function saveRecipients(event) {
       return;
     }
     // What a key the relay didn't take says is the gateway AI's key field's own.
-    showSource((KEY_RESULTS.includes(out.result) ? "gateway." : "recipients.") + out.result);
+    showSource(
+      (KEY_RESULTS.includes(out.result) ? "gateway." : "recipients.") +
+        out.result,
+    );
   } catch (e) {
     failed(e);
   } finally {
@@ -818,8 +992,13 @@ async function saveRecipients(event) {
 // The Source the parent is on: the one saved, else the first still to do (null once none is).
 function currentSource() {
   const statuses = page.progress.sources;
-  return page.progress.source ??
-    page.connect.sources.map((s) => s.name).find((name) => statuses[name] === "to-do") ?? null;
+  return (
+    page.progress.source ??
+    page.connect.sources
+      .map((s) => s.name)
+      .find((name) => statuses[name] === "to-do") ??
+    null
+  );
 }
 
 // The Source the list last showed as current, the hand-off once one was connected (the Source
@@ -831,10 +1010,12 @@ function renderSources() {
   if (renderRecipients()) return;
   const current = currentSource();
   const statuses = page.progress.sources;
-  const moved = connectStep.current !== undefined && current !== connectStep.current;
+  const moved =
+    connectStep.current !== undefined && current !== connectStep.current;
   if (moved) {
     const left = connectStep.current;
-    connectStep.handoff = left && statuses[left] === "done" ? { done: left, next: current } : null;
+    connectStep.handoff =
+      left && statuses[left] === "done" ? { done: left, next: current } : null;
   }
   connectStep.current = current;
   const list = document.getElementById("sources");
@@ -851,10 +1032,15 @@ function renderSources() {
     state.className = "state";
     state.textContent = t("status." + statuses[name]);
     button.append(label, state);
-    button.setAttribute("aria-label", t("sources.button")
-      .replace("{source}", label.textContent).replace("{status}", state.textContent));
+    button.setAttribute(
+      "aria-label",
+      t("sources.button")
+        .replace("{source}", label.textContent)
+        .replace("{status}", state.textContent),
+    );
     button.addEventListener("click", () => {
-      if (name !== current || statuses[name] === "skipped") chooseSource(name, "open");
+      if (name !== current || statuses[name] === "skipped")
+        chooseSource(name, "open");
     });
     item.append(button);
     list.append(item);
@@ -884,10 +1070,14 @@ function renderHandoff(moved) {
     ? fill(t("connect.handoff"), { done, next: t("source." + handoff.next) })
     : fill(t("connect.handoff.last"), { done });
   if (!moved) return;
-  const target = document.querySelector('#sources li[aria-current="step"]') ||
+  const target =
+    document.querySelector('#sources li[aria-current="step"]') ||
     document.getElementById("connect-done");
   const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  target.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+  target.scrollIntoView({
+    behavior: still ? "auto" : "smooth",
+    block: "start",
+  });
 }
 
 // Each Source a family can do without has "Skip <Source> for now" beside its main button, while
@@ -896,7 +1086,8 @@ function showSkips(step, status) {
   const offered = Boolean(step?.skippable) && status === "to-do";
   for (const link of document.querySelectorAll("#connect [data-skip]")) {
     link.hidden = !offered || !link.closest(`#source-${step.name}`);
-    if (!link.hidden) setText(link, "source.skip", { source: t("source." + step.name) });
+    if (!link.hidden)
+      setText(link, "source.skip", { source: t("source." + step.name) });
   }
   const kidSkip = document.getElementById("myclub-kid-skip");
   if (offered && step.name === "myclub") {
@@ -937,60 +1128,137 @@ async function moveOn(path, body, key) {
 // The results after which the page offers Wilma's Terminal sign-in window, and the ones that
 // can be tried again once the parent has fixed what they say.
 const OFFER_TERMINAL = [
-  "wilma.sign-in-failed", "wilma.no-list", "wilma.window.not-signed-in",
-  "wilma.window.sign-in-failed", "wilma.window.timeout", "wilma.window.no-terminal",
+  "wilma.sign-in-failed",
+  "wilma.no-list",
+  "wilma.window.not-signed-in",
+  "wilma.window.sign-in-failed",
+  "wilma.window.timeout",
+  "wilma.window.no-terminal",
 ];
 const TRY_AGAIN = [
-  "wilma.ready.install-failed", "wilma.not-installed", "wilma.window.not-installed",
+  "wilma.ready.install-failed",
+  "wilma.not-installed",
+  "wilma.window.not-installed",
 ];
 // Wilma's program couldn't be got ready, so neither the town list nor the sign-in works: the box
 // under the town says so, and offers to skip Wilma and carry on with the other Sources.
 const WILMA_NOT_READY = [
-  "wilma.ready.no-node", "wilma.ready.install-failed", "wilma.not-installed",
-  "wilma.window.not-installed", "wilma.no-list",
+  "wilma.ready.no-node",
+  "wilma.ready.install-failed",
+  "wilma.not-installed",
+  "wilma.window.not-installed",
+  "wilma.no-list",
 ];
 // What a step says right under what it's about, in place of under its main button.
 const SLOTS = [
   [[...WILMA_NOT_READY, "wilma.pick-town"], "wilma-town-slot"],
   [["wilma.removed"], "wilma-signins-slot"],
   [["myclub.added", "myclub.kid-exists"], "myclub-kid-slot"],
-  [["myclub.removed", "myclub.no-such-link", "myclub.remove-failed"], "myclub-links-slot"],
-  [["calendar_link.removed", "calendar_link.no-such-link", "calendar_link.remove-failed"],
-   "calendar-link-list-slot"],
+  [
+    ["myclub.removed", "myclub.no-such-link", "myclub.remove-failed"],
+    "myclub-links-slot",
+  ],
+  [
+    [
+      "calendar_link.removed",
+      "calendar_link.no-such-link",
+      "calendar_link.remove-failed",
+    ],
+    "calendar-link-list-slot",
+  ],
   [["eepos.added", "eepos.kid-exists"], "eepos-kid-slot"],
   [["evaka.added", "evaka.kid-exists"], "evaka-kid-slot"],
   // A Source just done: by the hand-off, as the next Source's step is shown.
-  [["gmail.saved", "wilma.signed-in", "claude.saved", "gateway.saved",
-    "codex.signed-in", "whatsapp.paired"], "connect-slot"],
+  [
+    [
+      "gmail.saved",
+      "wilma.signed-in",
+      "claude.saved",
+      "gateway.saved",
+      "codex.signed-in",
+      "whatsapp.paired",
+    ],
+    "connect-slot",
+  ],
 ];
 // The results that say something failed, shown in red.
 const FAILED = [
-  "gmail.no-address", "gmail.not-an-app-password", "gmail.rejected", "gmail.no-connection",
-  "gmail.keychain-not-reachable", "gmail.keychain-failed",
-  "recipients.no-address", "recipients.same-address",
-  ...WILMA_NOT_READY, "wilma.pick-town", "wilma.wrong-password", "wilma.sign-in-failed",
-  "wilma.no-kids", "wilma.window.not-signed-in", "wilma.window.sign-in-failed",
-  "wilma.window.timeout", "wilma.window.no-terminal",
-  "claude.not-installed", "claude.sign-in-failed", "claude.timeout", "claude.not-a-token",
-  "claude.test-call-failed", "claude.keychain-not-reachable", "claude.keychain-failed",
-  "claude.window.no-terminal", "claude.window.not-installed", "claude.install-failed",
-  "codex.install-failed", "codex.login-failed", "codex.check-failed", "codex.test-call-failed",
-  "gateway.not-a-key", "gateway.rejected", "gateway.no-connection", "gateway.test-call-failed",
-  "gateway.keychain-not-reachable", "gateway.keychain-failed",
-  "myclub.pick-kid", "myclub.not-a-myclub-link", "myclub.link-failed", "myclub.not-a-calendar",
-  "myclub.save-failed", "myclub.same-link", "myclub.kid-exists", "myclub.remove-failed",
-  "calendar_link.no-name", "calendar_link.not-a-link", "calendar_link.link-failed",
-  "calendar_link.not-a-calendar", "calendar_link.save-failed", "calendar_link.name-exists",
-  "calendar_link.already-saved", "calendar_link.too-many", "calendar_link.remove-failed",
-  ...["eepos", "evaka"].flatMap((name) => [
-    "no-username", "wrong-password", "changed", "no-answer", "keychain-not-reachable",
-    "not-stored", "save-failed",
-  ].map((result) => `${name}.${result}`)),
-  "eepos.not-a-school", "eepos.school-website", "evaka.not-a-city", "eepos.kid-exists",
+  "gmail.no-address",
+  "gmail.not-an-app-password",
+  "gmail.rejected",
+  "gmail.no-connection",
+  "gmail.keychain-not-reachable",
+  "gmail.keychain-failed",
+  "recipients.no-address",
+  "recipients.same-address",
+  ...WILMA_NOT_READY,
+  "wilma.pick-town",
+  "wilma.wrong-password",
+  "wilma.sign-in-failed",
+  "wilma.no-kids",
+  "wilma.window.not-signed-in",
+  "wilma.window.sign-in-failed",
+  "wilma.window.timeout",
+  "wilma.window.no-terminal",
+  "claude.not-installed",
+  "claude.sign-in-failed",
+  "claude.timeout",
+  "claude.not-a-token",
+  "claude.test-call-failed",
+  "claude.keychain-not-reachable",
+  "claude.keychain-failed",
+  "claude.window.no-terminal",
+  "claude.window.not-installed",
+  "claude.install-failed",
+  "codex.install-failed",
+  "codex.login-failed",
+  "codex.check-failed",
+  "codex.test-call-failed",
+  "gateway.not-a-key",
+  "gateway.rejected",
+  "gateway.no-connection",
+  "gateway.test-call-failed",
+  "gateway.keychain-not-reachable",
+  "gateway.keychain-failed",
+  "myclub.pick-kid",
+  "myclub.not-a-myclub-link",
+  "myclub.link-failed",
+  "myclub.not-a-calendar",
+  "myclub.save-failed",
+  "myclub.same-link",
+  "myclub.kid-exists",
+  "myclub.remove-failed",
+  "calendar_link.no-name",
+  "calendar_link.not-a-link",
+  "calendar_link.link-failed",
+  "calendar_link.not-a-calendar",
+  "calendar_link.save-failed",
+  "calendar_link.name-exists",
+  "calendar_link.already-saved",
+  "calendar_link.too-many",
+  "calendar_link.remove-failed",
+  ...["eepos", "evaka"].flatMap((name) =>
+    [
+      "no-username",
+      "wrong-password",
+      "changed",
+      "no-answer",
+      "keychain-not-reachable",
+      "not-stored",
+      "save-failed",
+    ].map((result) => `${name}.${result}`),
+  ),
+  "eepos.not-a-school",
+  "eepos.school-website",
+  "evaka.not-a-city",
+  "eepos.kid-exists",
   "evaka.kid-exists",
-  "source.update-failed", "source.update-busy",
-  "whatsapp.failed", "whatsapp.no-library",
-  "open.not-opened", "open.app-not-opened",
+  "source.update-failed",
+  "source.update-busy",
+  "whatsapp.failed",
+  "whatsapp.no-library",
+  "open.not-opened",
+  "open.app-not-opened",
 ];
 
 // Where what a step says goes: under what it's about, else under the step shown, its first slot
@@ -999,10 +1267,16 @@ function statusSlot(key) {
   const named = SLOTS.find(([keys]) => keys.includes(key));
   if (named) return document.getElementById(named[1]);
   const step = page.progress.phase === "finish" ? "ai" : currentSource();
-  const panel = page.progress.phase === "connect" && onRecipients()
-    ? document.getElementById("recipients") : step && document.getElementById("source-" + step);
+  const panel =
+    page.progress.phase === "connect" && onRecipients()
+      ? document.getElementById("recipients")
+      : step && document.getElementById("source-" + step);
   const shown = (slot) => {
-    for (let el = slot.parentElement; el && el !== panel; el = el.parentElement) {
+    for (
+      let el = slot.parentElement;
+      el && el !== panel;
+      el = el.parentElement
+    ) {
       if (el.hidden) return false;
     }
     return true;
@@ -1013,7 +1287,10 @@ function statusSlot(key) {
 
 // What the last step said, under what it's about: a text key, or null for nothing, with why it
 // failed, an address to open, the Kids found or a line to install something.
-function showSource(key, { reason, url, kids, install, values, installing } = {}) {
+function showSource(
+  key,
+  { reason, url, kids, install, values, installing } = {},
+) {
   const status = document.getElementById("source-status");
   const message = document.getElementById("source-message");
   if (key) statusSlot(key).append(status);
@@ -1038,9 +1315,11 @@ function showSource(key, { reason, url, kids, install, values, installing } = {}
   skip.hidden = !WILMA_NOT_READY.includes(key);
   if (!skip.hidden) setText(skip, "source.skip", { source: t("source.wilma") });
   document.getElementById("gmail-two-step").hidden = key !== "gmail.rejected";
-  document.getElementById("wilma-terminal").hidden = !OFFER_TERMINAL.includes(key);
+  document.getElementById("wilma-terminal").hidden =
+    !OFFER_TERMINAL.includes(key);
   document.getElementById("wilma-again").hidden = !TRY_AGAIN.includes(key);
-  document.getElementById("claude-terminal").hidden = !CLAUDE_TERMINAL.includes(key);
+  document.getElementById("claude-terminal").hidden =
+    !CLAUDE_TERMINAL.includes(key);
   document.getElementById("claude-again").hidden = !CLAUDE_AGAIN.includes(key);
   showInstallProgress(installing);
 }
@@ -1057,19 +1336,23 @@ function showInstallProgress(installing) {
   if (percent === undefined) bar.removeAttribute("value");
   else bar.value = percent;
   const minutes = Math.floor(seconds / 60);
-  setText(document.getElementById("source-install-time"),
+  setText(
+    document.getElementById("source-install-time"),
     minutes < 1 ? "install.under-a-minute" : "install.so-far",
-    { minutes, limit: Math.round(limit / 60) });
+    { minutes, limit: Math.round(limit / 60) },
+  );
   document.getElementById("source-install-slow").hidden = seconds < usual;
 }
 
 // `names` as the items of `list`, hidden while there are none.
 function showList(list, names) {
-  list.replaceChildren(...names.map((name) => {
-    const item = document.createElement("li");
-    item.textContent = name;
-    return item;
-  }));
+  list.replaceChildren(
+    ...names.map((name) => {
+      const item = document.createElement("li");
+      item.textContent = name;
+      return item;
+    }),
+  );
   list.hidden = !names.length;
 }
 
@@ -1079,7 +1362,9 @@ async function openSite(site, more = {}) {
   try {
     const out = await post("api/open", { site, ...more });
     if (out.result === "not-opened") {
-      showSource(out.url ? "open.not-opened" : "open.app-not-opened", { url: out.url });
+      showSource(out.url ? "open.not-opened" : "open.app-not-opened", {
+        url: out.url,
+      });
     }
     return out;
   } catch (e) {
@@ -1095,7 +1380,8 @@ async function openAppPasswords() {
   let known = Boolean(address) && field.checkValidity();
   if (known) {
     showSource(null);
-    known = (await openSite("app-passwords", { address }))?.result !== "no-address";
+    known =
+      (await openSite("app-passwords", { address }))?.result !== "no-address";
   }
   field.toggleAttribute("aria-invalid", !known);
   if (!known) {
@@ -1116,11 +1402,15 @@ async function connectGmail(event) {
       address: document.getElementById("gmail-address").value,
       password: password.value,
     });
-    if (out.result !== "no-connection" && out.result !== "keychain-failed") password.value = "";
-    document.getElementById("gmail-address").toggleAttribute("aria-invalid",
-      out.result === "no-address");
-    password.toggleAttribute("aria-invalid",
-      ["not-an-app-password", "rejected"].includes(out.result));
+    if (out.result !== "no-connection" && out.result !== "keychain-failed")
+      password.value = "";
+    document
+      .getElementById("gmail-address")
+      .toggleAttribute("aria-invalid", out.result === "no-address");
+    password.toggleAttribute(
+      "aria-invalid",
+      ["not-an-app-password", "rejected"].includes(out.result),
+    );
     if (out.result === "saved") {
       page.progress = out.progress;
       page.gmail.address = out.address;
@@ -1145,8 +1435,14 @@ async function connectGmail(event) {
 const SEARCH_MS = 250;
 const WINDOW_MS = 3000;
 const wilmaStep = {
-  ready: false, preparing: false, found: [], searched: false, searching: 0, typing: null,
-  timer: null, adding: false,
+  ready: false,
+  preparing: false,
+  found: [],
+  searched: false,
+  searching: 0,
+  typing: null,
+  timer: null,
+  adding: false,
 };
 
 function renderWilma() {
@@ -1159,13 +1455,20 @@ function renderWilma() {
     if (event.key === "Enter") event.preventDefault();
   });
   document.getElementById("wilma-form").addEventListener("submit", signInWilma);
-  document.getElementById("wilma-passwords").addEventListener("click", () => openSite("passwords"));
+  document
+    .getElementById("wilma-passwords")
+    .addEventListener("click", () => openSite("passwords"));
   document.getElementById("wilma-passwords").hidden = page.system !== "macos"; // macOS's own app
-  document.getElementById("wilma-terminal").addEventListener("click", openWilmaWindow);
+  document
+    .getElementById("wilma-terminal")
+    .addEventListener("click", openWilmaWindow);
   // Continue moves on once a Wilma is signed in to, also one kept from before this setup (#1023).
-  document.getElementById("wilma-continue").addEventListener(
-    "click", () => moveOn("api/wilma/done", {}));
-  document.getElementById("wilma-again").addEventListener("click", getWilmaReady);
+  document
+    .getElementById("wilma-continue")
+    .addEventListener("click", () => moveOn("api/wilma/done", {}));
+  document
+    .getElementById("wilma-again")
+    .addEventListener("click", getWilmaReady);
   document.getElementById("wilma-add").addEventListener("click", () => {
     wilmaStep.adding = true;
     showSource(null);
@@ -1192,22 +1495,25 @@ function showWilmaSignins() {
   document.getElementById("wilma-add").hidden = form;
   document.getElementById("wilma-form").hidden = !form;
   document.getElementById("wilma-explain").hidden = !form;
-  document.getElementById("wilma-signin-list").replaceChildren(...signins.map((signin) => {
-    const item = document.createElement("li");
-    const name = document.createElement("span");
-    name.textContent = `${signin.wilma} (${signin.username})` +
-      (signin.kids.length ? `: ${signin.kids.join(", ")}` : "");
-    item.append(name);
-    if (signins.length > 1) {
-      const remove = document.createElement("button");
-      remove.type = "button";
-      remove.className = "link";
-      setText(remove, "wilma.remove");
-      remove.addEventListener("click", () => removeWilma(signin.id, remove));
-      item.append(" ", remove);
-    }
-    return item;
-  }));
+  document.getElementById("wilma-signin-list").replaceChildren(
+    ...signins.map((signin) => {
+      const item = document.createElement("li");
+      const name = document.createElement("span");
+      name.textContent =
+        `${signin.wilma} (${signin.username})` +
+        (signin.kids.length ? `: ${signin.kids.join(", ")}` : "");
+      item.append(name);
+      if (signins.length > 1) {
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "link";
+        setText(remove, "wilma.remove");
+        remove.addEventListener("click", () => removeWilma(signin.id, remove));
+        item.append(" ", remove);
+      }
+      return item;
+    }),
+  );
 }
 
 async function removeWilma(id, button) {
@@ -1303,38 +1609,42 @@ function renderTowns() {
   const before = chosenTown();
   const shown = wilmaStep.found;
   const list = document.getElementById("wilma-towns");
-  list.replaceChildren(...shown.map((entry, i) => {
-    const label = document.createElement("label");
-    const input = document.createElement("input");
-    input.type = "radio";
-    input.name = "wilma-town";
-    input.value = String(i);
-    input.checked = shown.length === 1 || Boolean(before) && before.url === entry.url;
-    const name = document.createElement("span");
-    name.className = "name";
-    name.textContent = entry.name;
-    label.append(input, name);
-    if (entry.town_wide) {
-      const wide = document.createElement("span");
-      wide.className = "town-wide";
-      wide.textContent = t("wilma.town-wide");
-      name.append(wide);
-    }
-    // The address the parent sees in the browser on that Wilma, the one sure way to tell two
-    // entries apart (#1072).
-    const address = document.createElement("span");
-    address.className = "address";
-    address.textContent = new URL(entry.url).hostname;
-    name.append(address);
-    if (entry.town) {
-      const town = document.createElement("span");
-      town.className = "town";
-      town.textContent = entry.town;
-      label.append(town);
-    }
-    return label;
-  }));
-  document.getElementById("wilma-none").hidden = !wilmaStep.searched || shown.length > 0;
+  list.replaceChildren(
+    ...shown.map((entry, i) => {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "wilma-town";
+      input.value = String(i);
+      input.checked =
+        shown.length === 1 || (Boolean(before) && before.url === entry.url);
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = entry.name;
+      label.append(input, name);
+      if (entry.town_wide) {
+        const wide = document.createElement("span");
+        wide.className = "town-wide";
+        wide.textContent = t("wilma.town-wide");
+        name.append(wide);
+      }
+      // The address the parent sees in the browser on that Wilma, the one sure way to tell two
+      // entries apart (#1072).
+      const address = document.createElement("span");
+      address.className = "address";
+      address.textContent = new URL(entry.url).hostname;
+      name.append(address);
+      if (entry.town) {
+        const town = document.createElement("span");
+        town.className = "town";
+        town.textContent = entry.town;
+        label.append(town);
+      }
+      return label;
+    }),
+  );
+  document.getElementById("wilma-none").hidden =
+    !wilmaStep.searched || shown.length > 0;
   document.getElementById("wilma-address").hidden = shown.length === 0;
 }
 
@@ -1371,7 +1681,8 @@ async function signInWilma(event) {
 
 // How signing in went. Once signed in, Wilma is done and the Kids it found are listed.
 function wilmaResult(out, prefix) {
-  if (out.result !== "signed-in") return showSource(prefix + out.result, { reason: out.reason });
+  if (out.result !== "signed-in")
+    return showSource(prefix + out.result, { reason: out.reason });
   page.progress = out.progress;
   page.wilma.signins = out.signins;
   wilmaStep.adding = false;
@@ -1385,7 +1696,9 @@ function wilmaResult(out, prefix) {
 async function openWilmaWindow() {
   clearError();
   try {
-    windowResult(await post("api/wilma/terminal", { town: chosenTown()?.town ?? null }));
+    windowResult(
+      await post("api/wilma/terminal", { town: chosenTown()?.town ?? null }),
+    );
   } catch (e) {
     failed(e);
   }
@@ -1417,16 +1730,31 @@ function windowResult(out) {
 const AI_MS = 3000;
 const aiStep = { timer: null };
 // After these the page offers Claude's Terminal window, or to sign in again.
-const CLAUDE_TERMINAL = ["claude.sign-in-failed", "claude.timeout", "claude.window.no-terminal"];
+const CLAUDE_TERMINAL = [
+  "claude.sign-in-failed",
+  "claude.timeout",
+  "claude.window.no-terminal",
+];
 const CLAUDE_AGAIN = [
-  "claude.not-installed", "claude.test-call-failed", "claude.keychain-failed",
-  "claude.window.not-installed", "claude.install-failed",
+  "claude.not-installed",
+  "claude.test-call-failed",
+  "claude.keychain-failed",
+  "claude.window.not-installed",
+  "claude.install-failed",
 ];
 // What checking Claude's install on Windows can say: still installing, or how it ended.
-const CLAUDE_INSTALL = ["installing", "install-failed", "opened", "no-terminal"];
+const CLAUDE_INSTALL = [
+  "installing",
+  "install-failed",
+  "opened",
+  "no-terminal",
+];
 // Codex's results after which the page checks again by itself.
 const CODEX_AGAIN = [
-  "codex.waiting", "codex.not-installed", "codex.check-failed", "codex.installing",
+  "codex.waiting",
+  "codex.not-installed",
+  "codex.check-failed",
+  "codex.installing",
 ];
 // Codex's results after which the page offers to install the Codex CLI itself. A Mac's Codex or
 // ChatGPT desktop app brings one too, which is found first.
@@ -1435,15 +1763,31 @@ const CODEX_INSTALL = ["codex.not-installed", "codex.install-failed"];
 const CODEX_LOGIN = ["codex.signed-out", "codex.login-failed", "codex.waiting"];
 
 function renderAI() {
-  document.getElementById("claude-start").addEventListener("click", startClaude);
-  document.getElementById("claude-again").addEventListener("click", startClaude);
-  document.getElementById("claude-terminal").addEventListener("click", openClaudeWindow);
-  document.getElementById("claude-form").addEventListener("submit", saveClaudeToken);
+  document
+    .getElementById("claude-start")
+    .addEventListener("click", startClaude);
+  document
+    .getElementById("claude-again")
+    .addEventListener("click", startClaude);
+  document
+    .getElementById("claude-terminal")
+    .addEventListener("click", openClaudeWindow);
+  document
+    .getElementById("claude-form")
+    .addEventListener("submit", saveClaudeToken);
   document.getElementById("codex-login").addEventListener("click", signInCodex);
-  document.getElementById("codex-install").addEventListener("click", installCodex);
-  document.getElementById("gateway-form").addEventListener("submit", saveGatewayKey);
-  document.getElementById("ai-other-open").addEventListener("click", openAnotherAI);
-  document.getElementById("ai-other-form").addEventListener("submit", useAnotherAI);
+  document
+    .getElementById("codex-install")
+    .addEventListener("click", installCodex);
+  document
+    .getElementById("gateway-form")
+    .addEventListener("submit", saveGatewayKey);
+  document
+    .getElementById("ai-other-open")
+    .addEventListener("click", openAnotherAI);
+  document
+    .getElementById("ai-other-form")
+    .addEventListener("submit", useAnotherAI);
 }
 
 // The sign-in of the Household's AI, as its step opens: Codex's checks by itself, and Claude's
@@ -1452,7 +1796,8 @@ function showAISignIn() {
   document.getElementById("ai-claude").hidden = page.welcome.ai !== "claude";
   document.getElementById("ai-codex").hidden = page.welcome.ai !== "codex";
   document.getElementById("ai-gateway").hidden = page.welcome.ai !== "gateway";
-  document.getElementById("ai-other").hidden = page.progress.phase !== "connect";
+  document.getElementById("ai-other").hidden =
+    page.progress.phase !== "connect";
   document.getElementById("ai-other-open").hidden = false;
   document.getElementById("ai-other-form").hidden = true;
   if (page.welcome.ai === "codex" && page.progress.sources.ai === "to-do") {
@@ -1566,7 +1911,8 @@ async function openClaudeWindow() {
 }
 
 function claudeWindowResult(out) {
-  if (out.result === "opened") document.getElementById("claude-form").hidden = false;
+  if (out.result === "opened")
+    document.getElementById("claude-form").hidden = false;
   showSource("claude.window." + out.result, { install: out.install });
 }
 
@@ -1592,9 +1938,13 @@ async function checkClaudeInstall() {
 function claudeInstallResult(out) {
   if (!signingIn("claude")) return;
   clearTimeout(aiStep.timer);
-  if (out.result === "installing") aiStep.timer = setTimeout(checkClaudeInstall, AI_MS);
+  if (out.result === "installing")
+    aiStep.timer = setTimeout(checkClaudeInstall, AI_MS);
   if (["installing", "install-failed"].includes(out.result)) {
-    return showSource("claude." + out.result, { reason: out.reason, installing: installing(out) });
+    return showSource("claude." + out.result, {
+      reason: out.reason,
+      installing: installing(out),
+    });
   }
   if (out.result !== "no-sign-in") claudeWindowResult(out);
 }
@@ -1665,7 +2015,8 @@ function codexResult(out) {
   const login = document.getElementById("codex-login");
   login.hidden = !CODEX_LOGIN.includes(key);
   setText(login, key === "codex.waiting" ? "codex.login-again" : "codex.login");
-  document.getElementById("codex-install").hidden = !CODEX_INSTALL.includes(key);
+  document.getElementById("codex-install").hidden =
+    !CODEX_INSTALL.includes(key);
   if (out.result === "signed-in") return aiDone(out, key);
   showSource(key, { reason: out.reason, installing: installing(out) });
   if (CODEX_AGAIN.includes(key)) aiStep.timer = setTimeout(checkCodex, AI_MS);
@@ -1703,10 +2054,15 @@ const WHATSAPP_AGAIN = ["timed-out", "failed", "no-pairing"];
 const whatsappStep = { checking: 0, timer: null, pairing: false, qr: null };
 
 function setUpWhatsApp() {
-  document.getElementById("whatsapp-again").addEventListener("click", pairWhatsApp);
-  document.getElementById("whatsapp-on").addEventListener("click", goOnFromWhatsApp);
-  document.getElementById("whatsapp-change").addEventListener("click",
-    goBack("api/whatsapp/groups"));
+  document
+    .getElementById("whatsapp-again")
+    .addEventListener("click", pairWhatsApp);
+  document
+    .getElementById("whatsapp-on")
+    .addEventListener("click", goOnFromWhatsApp);
+  document
+    .getElementById("whatsapp-change")
+    .addEventListener("click", goBack("api/whatsapp/groups"));
 }
 
 // A WhatsApp already linked, opened again from the list, says so, without the code to scan, and
@@ -1714,7 +2070,8 @@ function setUpWhatsApp() {
 // before stay, for a link that ended or was never made.
 function firstWhatsApp() {
   const done = page.progress.sources.whatsapp === "done";
-  document.getElementById("whatsapp-kept").hidden = done || !page.whatsapp.picked.length;
+  document.getElementById("whatsapp-kept").hidden =
+    done || !page.whatsapp.picked.length;
   if (!done) return pairWhatsApp();
   document.getElementById("whatsapp-steps").hidden = true;
   document.getElementById("whatsapp-on").hidden = false;
@@ -1726,7 +2083,12 @@ function leaveWhatsApp() {
   clearTimeout(whatsappStep.timer);
   whatsappStep.checking++; // a reply still on its way is old news
   showQR(null);
-  for (const id of ["whatsapp-again", "whatsapp-on", "whatsapp-change", "whatsapp-repaired"]) {
+  for (const id of [
+    "whatsapp-again",
+    "whatsapp-on",
+    "whatsapp-change",
+    "whatsapp-repaired",
+  ]) {
     document.getElementById(id).hidden = true;
   }
   document.getElementById("whatsapp-steps").hidden = false;
@@ -1773,7 +2135,10 @@ async function askWhatsApp(path) {
   if (check !== whatsappStep.checking) return; // the parent moved on meanwhile
   showWhatsApp(out);
   if (WHATSAPP_WAITING.includes(out.result)) {
-    whatsappStep.timer = setTimeout(() => askWhatsApp("api/whatsapp/check"), WHATSAPP_MS);
+    whatsappStep.timer = setTimeout(
+      () => askWhatsApp("api/whatsapp/check"),
+      WHATSAPP_MS,
+    );
   }
 }
 
@@ -1790,7 +2155,9 @@ function showWhatsApp(out) {
     return;
   }
   // A code that ran out isn't a failure: a new one is a click away.
-  document.getElementById("whatsapp-again").hidden = !WHATSAPP_AGAIN.includes(out.result);
+  document.getElementById("whatsapp-again").hidden = !WHATSAPP_AGAIN.includes(
+    out.result,
+  );
   showSource("whatsapp." + out.result, { reason: out.reason });
 }
 
@@ -1805,9 +2172,11 @@ function showQR(text) {
   const quiet = 4; // the margin of light modules a reader needs around the code
   const size = modules.length + 2 * quiet;
   let path = "";
-  modules.forEach((row, y) => row.forEach((dark, x) => {
-    if (dark) path += `M${x + quiet} ${y + quiet}h1v1h-1z`;
-  }));
+  modules.forEach((row, y) =>
+    row.forEach((dark, x) => {
+      if (dark) path += `M${x + quiet} ${y + quiet}h1v1h-1z`;
+    }),
+  );
   const svg = box.querySelector("svg");
   svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
   svg.querySelector("path").setAttribute("d", path);
@@ -1818,10 +2187,15 @@ function showQR(text) {
 // standard's penalty rules pick. Nothing is fetched to draw it.
 
 // Level M's error correction codewords per block, and its blocks, by version (1 to 40).
-const QR_ECC = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26,
-  26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28];
-const QR_BLOCKS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17,
-  18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49];
+const QR_ECC = [
+  0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26,
+  26, 26, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28, 28,
+  28, 28,
+];
+const QR_BLOCKS = [
+  0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16, 17, 17,
+  18, 20, 21, 23, 25, 26, 28, 29, 31, 33, 35, 37, 38, 40, 43, 45, 47, 49,
+];
 
 // The modules a version has for data and error correction, after its patterns.
 function qrRawModules(version) {
@@ -1835,7 +2209,9 @@ function qrRawModules(version) {
 }
 
 function qrDataCodewords(version) {
-  return Math.floor(qrRawModules(version) / 8) - QR_ECC[version] * QR_BLOCKS[version];
+  return (
+    Math.floor(qrRawModules(version) / 8) - QR_ECC[version] * QR_BLOCKS[version]
+  );
 }
 
 // Multiplication in GF(2^8) with the QR code's polynomial, 0x11D.
@@ -1854,14 +2230,17 @@ function qrErrorCorrection(data, degree) {
   divisor[degree - 1] = 1;
   for (let i = 0, root = 1; i < degree; i++, root = gfMultiply(root, 2)) {
     for (let j = 0; j < degree; j++) {
-      divisor[j] = gfMultiply(divisor[j], root) ^ (j + 1 < degree ? divisor[j + 1] : 0);
+      divisor[j] =
+        gfMultiply(divisor[j], root) ^ (j + 1 < degree ? divisor[j + 1] : 0);
     }
   }
   const remainder = new Array(degree).fill(0);
   for (const byte of data) {
     const factor = byte ^ remainder.shift();
     remainder.push(0);
-    divisor.forEach((coefficient, i) => { remainder[i] ^= gfMultiply(coefficient, factor); });
+    divisor.forEach((coefficient, i) => {
+      remainder[i] ^= gfMultiply(coefficient, factor);
+    });
   }
   return remainder;
 }
@@ -1901,7 +2280,8 @@ function qrCodewords(text, version) {
   for (let i = 0; i <= shortLength; i++) {
     for (const [block] of split) if (i < block.length) out.push(block[i]);
   }
-  for (let i = 0; i < ecc; i++) for (const [, corrections] of split) out.push(corrections[i]);
+  for (let i = 0; i < ecc; i++)
+    for (const [, corrections] of split) out.push(corrections[i]);
   return out;
 }
 
@@ -1920,7 +2300,10 @@ const QR_MASKS = [
 function qrMatrix(text) {
   let version = 1;
   const length = new TextEncoder().encode(text).length;
-  while (4 + (version < 10 ? 8 : 16) + 8 * length > 8 * qrDataCodewords(version)) {
+  while (
+    4 + (version < 10 ? 8 : 16) + 8 * length >
+    8 * qrDataCodewords(version)
+  ) {
     if (++version > 40) throw new Error("too long for a QR code");
   }
   const size = 4 * version + 17;
@@ -1935,24 +2318,32 @@ function qrMatrix(text) {
     set(6, i, i % 2 === 0);
     set(i, 6, i % 2 === 0);
   }
-  for (const [cx, cy] of [[3, 3], [size - 4, 3], [3, size - 4]]) {
+  for (const [cx, cy] of [
+    [3, 3],
+    [size - 4, 3],
+    [3, size - 4],
+  ]) {
     for (let dy = -4; dy <= 4; dy++) {
       for (let dx = -4; dx <= 4; dx++) {
         const x = cx + dx;
         const y = cy + dy;
         const ring = Math.max(Math.abs(dx), Math.abs(dy));
-        if (x >= 0 && x < size && y >= 0 && y < size) set(x, y, ring !== 2 && ring !== 4);
+        if (x >= 0 && x < size && y >= 0 && y < size)
+          set(x, y, ring !== 2 && ring !== 4);
       }
     }
   }
   if (version > 1) {
     const count = Math.floor(version / 7) + 2;
-    const step = Math.floor((version * 8 + count * 3 + 5) / (count * 4 - 4)) * 2;
+    const step =
+      Math.floor((version * 8 + count * 3 + 5) / (count * 4 - 4)) * 2;
     const at = [6];
     for (let p = size - 7; at.length < count; p -= step) at.splice(1, 0, p);
     for (const [i, cx] of at.entries()) {
       for (const [j, cy] of at.entries()) {
-        const corner = (i === 0 && j === 0) || (i === 0 && j === count - 1) ||
+        const corner =
+          (i === 0 && j === 0) ||
+          (i === 0 && j === count - 1) ||
           (i === count - 1 && j === 0);
         if (corner) continue;
         for (let dy = -2; dy <= 2; dy++) {
@@ -2005,14 +2396,17 @@ function qrMatrix(text) {
     }
   }
 
-  const masked = (mask) => dark.map((row, y) =>
-    row.map((on, x) => (!fixed[y][x] && QR_MASKS[mask](x, y) ? !on : on)));
+  const masked = (mask) =>
+    dark.map((row, y) =>
+      row.map((on, x) => (!fixed[y][x] && QR_MASKS[mask](x, y) ? !on : on)),
+    );
   let best = null;
   for (let mask = 0; mask < 8; mask++) {
     drawFormat(mask);
     const candidate = masked(mask);
     const score = qrPenalty(candidate);
-    if (best === null || score < best.score) best = { score, modules: candidate };
+    if (best === null || score < best.score)
+      best = { score, modules: candidate };
   }
   return best.modules;
 }
@@ -2021,7 +2415,10 @@ function qrMatrix(text) {
 // finder-like patterns, and dark modules away from half.
 function qrPenalty(modules) {
   const size = modules.length;
-  const lines = [...modules, ...modules.map((_, x) => modules.map((row) => row[x]))];
+  const lines = [
+    ...modules,
+    ...modules.map((_, x) => modules.map((row) => row[x])),
+  ];
   let score = 0;
   for (const line of lines) {
     let run = 1;
@@ -2035,7 +2432,11 @@ function qrPenalty(modules) {
     }
     const text = line.map((on) => (on ? "1" : "0")).join("");
     for (const pattern of ["10111010000", "00001011101"]) {
-      for (let at = text.indexOf(pattern); at !== -1; at = text.indexOf(pattern, at + 1)) {
+      for (
+        let at = text.indexOf(pattern);
+        at !== -1;
+        at = text.indexOf(pattern, at + 1)
+      ) {
         score += 40;
       }
     }
@@ -2046,7 +2447,11 @@ function qrPenalty(modules) {
       if (modules[y][x]) darkCount++;
       if (x < size - 1 && y < size - 1) {
         const on = modules[y][x];
-        if (modules[y][x + 1] === on && modules[y + 1][x] === on && modules[y + 1][x + 1] === on) {
+        if (
+          modules[y][x + 1] === on &&
+          modules[y + 1][x] === on &&
+          modules[y + 1][x + 1] === on
+        ) {
           score += 3;
         }
       }
@@ -2063,10 +2468,16 @@ function qrPenalty(modules) {
 const myclubStep = { kid: null };
 
 function setUpMyClub() {
-  document.getElementById("myclub-open").addEventListener("click", () => openSite("myclub"));
-  document.getElementById("myclub-form").addEventListener("submit", saveMyClubLink);
+  document
+    .getElementById("myclub-open")
+    .addEventListener("click", () => openSite("myclub"));
+  document
+    .getElementById("myclub-form")
+    .addEventListener("submit", saveMyClubLink);
   document.getElementById("myclub-kid-form").addEventListener("submit", addKid);
-  document.getElementById("myclub-continue").addEventListener("click", leaveMyClub);
+  document
+    .getElementById("myclub-continue")
+    .addEventListener("click", leaveMyClub);
 }
 
 // The Kids as they are now: Wilma may have listed them since the page opened.
@@ -2085,36 +2496,42 @@ function renderMyClub() {
     myclubStep.kid = (kids.find((k) => !k.linked) ?? kids[0])?.name ?? null;
   }
   const list = document.getElementById("myclub-kids");
-  list.replaceChildren(...kids.map(({ name, links }) => {
-    const label = document.createElement("label");
-    const input = document.createElement("input");
-    input.type = "radio";
-    input.name = "myclub-kid";
-    input.value = name;
-    input.checked = name === myclubStep.kid;
-    // Another Kid's link starts empty, so what was pasted for one Kid isn't saved for the next.
-    input.addEventListener("change", () => {
-      myclubStep.kid = name;
-      document.getElementById("myclub-link").value = "";
-      showSource(null);
-      renderMyClubLinks();
-    });
-    const shown = document.createElement("span");
-    shown.className = "name";
-    shown.textContent = name;
-    const state = document.createElement("span");
-    state.className = "town";
-    if (links > 1) setText(state, "myclub.kid.links", { count: links });
-    else setText(state, links ? "myclub.kid.linked" : "myclub.kid.to-do");
-    label.append(input, shown, state);
-    return label;
-  }));
+  list.replaceChildren(
+    ...kids.map(({ name, links }) => {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "radio";
+      input.name = "myclub-kid";
+      input.value = name;
+      input.checked = name === myclubStep.kid;
+      // Another Kid's link starts empty, so what was pasted for one Kid isn't saved for the next.
+      input.addEventListener("change", () => {
+        myclubStep.kid = name;
+        document.getElementById("myclub-link").value = "";
+        showSource(null);
+        renderMyClubLinks();
+      });
+      const shown = document.createElement("span");
+      shown.className = "name";
+      shown.textContent = name;
+      const state = document.createElement("span");
+      state.className = "town";
+      if (links > 1) setText(state, "myclub.kid.links", { count: links });
+      else setText(state, links ? "myclub.kid.linked" : "myclub.kid.to-do");
+      label.append(input, shown, state);
+      return label;
+    }),
+  );
   renderMyClubLinks();
   document.getElementById("myclub-kid-form").hidden = !add;
   document.getElementById("myclub-form").hidden = !kids.length;
-  document.getElementById("myclub-more").hidden = page.progress.sources.myclub !== "done";
+  document.getElementById("myclub-more").hidden =
+    page.progress.sources.myclub !== "done";
   if (currentSource() === "myclub") {
-    showSkips(connectSteps().find((s) => s.name === "myclub"), page.progress.sources.myclub);
+    showSkips(
+      connectSteps().find((s) => s.name === "myclub"),
+      page.progress.sources.myclub,
+    );
   }
 }
 
@@ -2124,8 +2541,10 @@ function renderMyClubLinks() {
   const kid = page.myclub.kids.find((k) => k.name === myclubStep.kid);
   const links = kid?.links ?? 0;
   document.getElementById("myclub-links").hidden = links === 0;
-  setText(document.getElementById("myclub-link-label"),
-          links ? "myclub.link.another" : "myclub.link");
+  setText(
+    document.getElementById("myclub-link-label"),
+    links ? "myclub.link.another" : "myclub.link",
+  );
   document.getElementById("myclub-link-list").replaceChildren(
     ...Array.from({ length: links }, (_, index) => {
       const item = document.createElement("li");
@@ -2135,10 +2554,13 @@ function renderMyClubLinks() {
       remove.type = "button";
       remove.className = "link";
       setText(remove, "myclub.remove");
-      remove.addEventListener("click", () => removeMyClubLink(kid.name, index, remove));
+      remove.addEventListener("click", () =>
+        removeMyClubLink(kid.name, index, remove),
+      );
       item.append(shown, " ", remove);
       return item;
-    }));
+    }),
+  );
 }
 
 async function removeMyClubLink(kid, index, button) {
@@ -2164,7 +2586,11 @@ async function saveMyClubLink(event) {
   showSource("myclub.checking");
   const link = document.getElementById("myclub-link");
   try {
-    const out = await postNewest("api/myclub", { kid: myclubStep.kid, link: link.value }, "myclub");
+    const out = await postNewest(
+      "api/myclub",
+      { kid: myclubStep.kid, link: link.value },
+      "myclub",
+    );
     // Kept only when trying again may work as it is.
     const again = ["link-failed", "save-failed", ...FIRST_RESULTS];
     if (!again.includes(out.result)) link.value = "";
@@ -2177,8 +2603,10 @@ async function saveMyClubLink(event) {
     if (!showFirst(out, "myclub")) showSource("myclub." + out.result);
     // The result is shown under the whole step: bring it into view next to the button.
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById("source-status").scrollIntoView({ behavior: still ? "auto" : "smooth",
-                                                              block: "nearest" });
+    document.getElementById("source-status").scrollIntoView({
+      behavior: still ? "auto" : "smooth",
+      block: "nearest",
+    });
   } catch (e) {
     showSource(null);
     failed(e);
@@ -2229,8 +2657,12 @@ async function leaveMyClub() {
 // until Continue.
 
 function setUpCalendarLinks() {
-  document.getElementById("calendar-link-form").addEventListener("submit", saveCalendarLink);
-  document.getElementById("calendar-link-continue").addEventListener("click", leaveCalendarLinks);
+  document
+    .getElementById("calendar-link-form")
+    .addEventListener("submit", saveCalendarLink);
+  document
+    .getElementById("calendar-link-continue")
+    .addEventListener("click", leaveCalendarLinks);
 }
 
 // The Kids as they are now: Wilma may have listed them since the page opened.
@@ -2250,31 +2682,45 @@ function renderCalendarLinks() {
   const none = document.createElement("option");
   none.value = "";
   setText(none, "calendar_link.kid.none");
-  kid.replaceChildren(none, ...kids.map((name) => {
-    const option = document.createElement("option");
-    option.value = name;
-    option.textContent = name;
-    return option;
-  }));
+  kid.replaceChildren(
+    none,
+    ...kids.map((name) => {
+      const option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      return option;
+    }),
+  );
   kid.value = kids.includes(picked) ? picked : "";
   document.getElementById("calendar-link-saved").hidden = links.length === 0;
-  document.getElementById("calendar-link-list").replaceChildren(...links.map((link) => {
-    const item = document.createElement("li");
-    const shown = document.createElement("span");
-    if (link.kid) setText(shown, "calendar_link.item.kid", { name: link.name, kid: link.kid });
-    else shown.textContent = link.name;
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "link";
-    setText(remove, "calendar_link.remove");
-    remove.addEventListener("click", () => removeCalendarLink(link.name, remove));
-    item.append(shown, " ", remove);
-    return item;
-  }));
-  document.getElementById("calendar-link-more").hidden = page.progress.sources.calendar_link !== "done";
+  document.getElementById("calendar-link-list").replaceChildren(
+    ...links.map((link) => {
+      const item = document.createElement("li");
+      const shown = document.createElement("span");
+      if (link.kid)
+        setText(shown, "calendar_link.item.kid", {
+          name: link.name,
+          kid: link.kid,
+        });
+      else shown.textContent = link.name;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "link";
+      setText(remove, "calendar_link.remove");
+      remove.addEventListener("click", () =>
+        removeCalendarLink(link.name, remove),
+      );
+      item.append(shown, " ", remove);
+      return item;
+    }),
+  );
+  document.getElementById("calendar-link-more").hidden =
+    page.progress.sources.calendar_link !== "done";
   if (currentSource() === "calendar_link") {
-    showSkips(connectSteps().find((s) => s.name === "calendar_link"),
-              page.progress.sources.calendar_link);
+    showSkips(
+      connectSteps().find((s) => s.name === "calendar_link"),
+      page.progress.sources.calendar_link,
+    );
   }
 }
 
@@ -2305,8 +2751,10 @@ async function saveCalendarLink(event) {
   const kid = document.getElementById("calendar-link-kid");
   try {
     const out = await postNewest(
-      "api/calendar-link", { name: name.value, kid: kid.value || null, link: link.value },
-      "calendar_link");
+      "api/calendar-link",
+      { name: name.value, kid: kid.value || null, link: link.value },
+      "calendar_link",
+    );
     // Kept only when trying again may work as it is.
     const again = ["link-failed", "save-failed", ...FIRST_RESULTS];
     if (!again.includes(out.result)) link.value = "";
@@ -2317,11 +2765,14 @@ async function saveCalendarLink(event) {
       kid.value = "";
       renderSources();
     }
-    if (!showFirst(out, "calendar_link")) showSource("calendar_link." + out.result);
+    if (!showFirst(out, "calendar_link"))
+      showSource("calendar_link." + out.result);
     // The result is shown under the whole step: bring it into view next to the button.
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById("source-status").scrollIntoView({ behavior: still ? "auto" : "smooth",
-                                                              block: "nearest" });
+    document.getElementById("source-status").scrollIntoView({
+      behavior: still ? "auto" : "smooth",
+      block: "nearest",
+    });
   } catch (e) {
     showSource(null);
     failed(e);
@@ -2357,15 +2808,23 @@ const signinFound = {};
 
 // Where each step's sign-in is: what the server calls it, read from the page's own fields.
 const SIGNIN_PLACES = {
-  eepos: { key: "school", given: () => document.getElementById("eepos-school").value },
+  eepos: {
+    key: "school",
+    given: () => document.getElementById("eepos-school").value,
+  },
   evaka: { key: "city", given: evakaCity },
 };
 
 function setUpSignins(name) {
-  document.getElementById(`${name}-form`).addEventListener("submit", (e) => addSignin(name, e));
-  document.getElementById(`${name}-continue`).addEventListener(
-    "click", () => moveOn(`api/${name}/done`, {}));
-  document.getElementById(`${name}-kid-form`).addEventListener("submit", (e) => addSigninKid(name, e));
+  document
+    .getElementById(`${name}-form`)
+    .addEventListener("submit", (e) => addSignin(name, e));
+  document
+    .getElementById(`${name}-continue`)
+    .addEventListener("click", () => moveOn(`api/${name}/done`, {}));
+  document
+    .getElementById(`${name}-kid-form`)
+    .addEventListener("submit", (e) => addSigninKid(name, e));
   if (name === "evaka") setUpEvakaCities();
 }
 
@@ -2380,12 +2839,16 @@ function setUpEvakaCities() {
   const other = document.createElement("option");
   other.value = "other";
   setText(other, "evaka.city.other");
-  select.replaceChildren(pick, ...page.evaka.cities.map(({ name, label }) => {
-    const option = document.createElement("option");
-    option.value = name;
-    option.textContent = label;
-    return option;
-  }), other);
+  select.replaceChildren(
+    pick,
+    ...page.evaka.cities.map(({ name, label }) => {
+      const option = document.createElement("option");
+      option.value = name;
+      option.textContent = label;
+      return option;
+    }),
+    other,
+  );
   select.addEventListener("change", () => {
     const another = select.value === "other";
     document.getElementById("evaka-host-field").hidden = !another;
@@ -2404,24 +2867,35 @@ function renderSignins(name) {
   document.getElementById(`${name}-signins`).hidden = signins.length === 0;
   document.getElementById(`${name}-more`).hidden = signins.length === 0;
   // Without Wilma, Kids are added by name here, once a sign-in is kept (#796).
-  document.getElementById(`${name}-kid-form`).hidden = !(page[name].add && signins.length);
-  document.getElementById(`${name}-signin-list`).replaceChildren(...signins.map((signin) => {
-    const item = document.createElement("li");
-    const shown = document.createElement("span");
-    shown.textContent = `${signin.label || signin.address} (${signin.username})` +
-      (signin.kids.length ? `: ${signin.kids.join(", ")}` : "");
-    const remove = document.createElement("button");
-    remove.type = "button";
-    remove.className = "link";
-    setText(remove, `${name}.remove`);
-    remove.addEventListener("click", () => removeSignin(name, { [key]: signin[key],
-                                                               username: signin.username }, remove));
-    item.append(shown, " ", remove);
-    return item;
-  }));
+  document.getElementById(`${name}-kid-form`).hidden = !(
+    page[name].add && signins.length
+  );
+  document.getElementById(`${name}-signin-list`).replaceChildren(
+    ...signins.map((signin) => {
+      const item = document.createElement("li");
+      const shown = document.createElement("span");
+      shown.textContent =
+        `${signin.label || signin.address} (${signin.username})` +
+        (signin.kids.length ? `: ${signin.kids.join(", ")}` : "");
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "link";
+      setText(remove, `${name}.remove`);
+      remove.addEventListener("click", () =>
+        removeSignin(
+          name,
+          { [key]: signin[key], username: signin.username },
+          remove,
+        ),
+      );
+      item.append(shown, " ", remove);
+      return item;
+    }),
+  );
   // Skipping removes the sign-ins kept, so with one kept the way on is Continue.
   if (signins.length) {
-    for (const link of document.querySelectorAll(`#source-${name} [data-skip]`)) link.hidden = true;
+    for (const link of document.querySelectorAll(`#source-${name} [data-skip]`))
+      link.hidden = true;
   }
 }
 
@@ -2441,8 +2915,11 @@ async function addSignin(name, event) {
   const which = { [key]: given(), username: username.value };
   try {
     // Sent again by itself when Parent Recap updates itself first: until then it stays here.
-    const out = await postNewest(`api/${name}`, { [key]: given(), username: username.value,
-                                                 password: password.value }, name);
+    const out = await postNewest(
+      `api/${name}`,
+      { [key]: given(), username: username.value, password: password.value },
+      name,
+    );
     // The password is never kept on the page: a wrong one is typed again.
     password.value = "";
     if (out.result === "saved") {
@@ -2457,8 +2934,10 @@ async function addSignin(name, event) {
       showSource(`${name}.${out.result}`);
     }
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    document.getElementById("source-status").scrollIntoView({ behavior: still ? "auto" : "smooth",
-                                                              block: "nearest" });
+    document.getElementById("source-status").scrollIntoView({
+      behavior: still ? "auto" : "smooth",
+      block: "nearest",
+    });
   } catch (e) {
     showSource(null);
     failed(e);
@@ -2472,8 +2951,14 @@ async function addSignin(name, event) {
 function showFound(name) {
   const { found, events } = signinFound[name];
   const shown = found.map(({ name: who, kid }) =>
-    kid ? fill(t(`${name}.found.kid`), { name: who, kid }) : fill(t(`${name}.found.none`), { name: who }));
-  showSource(found.length ? `${name}.saved` : `${name}.saved.none`, { kids: shown, values: { events } });
+    kid
+      ? fill(t(`${name}.found.kid`), { name: who, kid })
+      : fill(t(`${name}.found.none`), { name: who }),
+  );
+  showSource(found.length ? `${name}.saved` : `${name}.saved.none`, {
+    kids: shown,
+    values: { events },
+  });
   if (!page[name].add) return;
   const items = document.getElementById("source-kids").children;
   found.forEach((person, i) => {
@@ -2488,7 +2973,10 @@ function addAsKid(name, person) {
   field.value = person.first;
   field.dataset.label = `${name}.add.as.name`;
   field.dataset.values = JSON.stringify({ name: person.name });
-  field.setAttribute("aria-label", fill(t(`${name}.add.as.name`), { name: person.name }));
+  field.setAttribute(
+    "aria-label",
+    fill(t(`${name}.add.as.name`), { name: person.name }),
+  );
   const button = document.createElement("button");
   button.type = "button";
   button.className = "secondary";
@@ -2509,8 +2997,11 @@ async function addFoundKid(name, person, field, button) {
   if (!field.value.trim()) return field.focus();
   button.disabled = true;
   try {
-    const out = await post(`api/${name}/kid`, { ...signinFound[name].which, id: person.id,
-                                                name: field.value });
+    const out = await post(`api/${name}/kid`, {
+      ...signinFound[name].which,
+      id: person.id,
+      name: field.value,
+    });
     if (out.result === "added") {
       page.progress = out.progress;
       page[name].signins = out.signins;
@@ -2595,7 +3086,9 @@ async function startReading() {
 }
 
 function enterWorking() {
-  document.getElementById("working-again").addEventListener("click", startReading);
+  document
+    .getElementById("working-again")
+    .addEventListener("click", startReading);
   renderWorking();
   checkReading();
 }
@@ -2622,38 +3115,53 @@ async function checkReading() {
     return;
   }
   renderWorking();
-  if (out.result === "reading") workingStep.timer = setTimeout(checkReading, READING_MS);
+  if (out.result === "reading")
+    workingStep.timer = setTimeout(checkReading, READING_MS);
 }
 
 // What's been read: the Sources Connect read, in its list's order, then Gmail's senders, as far
 // as they've got.
 function renderWorking() {
   const statuses = page.progress.sources;
-  const reading = workingStep.reading || { result: "reading", read: 0, total: null };
-  const items = connectSteps().filter((step) => step.working && statuses[step.name] === "done")
+  const reading = workingStep.reading || {
+    result: "reading",
+    read: 0,
+    total: null,
+  };
+  const items = connectSteps()
+    .filter((step) => step.working && statuses[step.name] === "done")
     .map((step) => step.working());
   // A Gmail skipped has no senders to read.
   if (statuses.gmail !== "skipped") {
-    items.push(reading.total ? ["working.gmail", { read: reading.read, total: reading.total }, true]
-      : ["working.gmail.start", null, true]);
+    items.push(
+      reading.total
+        ? ["working.gmail", { read: reading.read, total: reading.total }, true]
+        : ["working.gmail.start", null, true],
+    );
   }
-  document.getElementById("working-list").replaceChildren(...items.map(([key, values, now]) => {
-    const item = document.createElement("li");
-    item.dataset.status = now ? "to-do" : "done";
-    if (now && reading.result === "reading") item.setAttribute("aria-current", "step");
-    const line = document.createElement("span");
-    setText(line, key, values);
-    item.append(line);
-    return item;
-  }));
+  document.getElementById("working-list").replaceChildren(
+    ...items.map(([key, values, now]) => {
+      const item = document.createElement("li");
+      item.dataset.status = now ? "to-do" : "done";
+      if (now && reading.result === "reading")
+        item.setAttribute("aria-current", "step");
+      const line = document.createElement("span");
+      setText(line, key, values);
+      item.append(line);
+      return item;
+    }),
+  );
   const bar = document.getElementById("working-bar");
   bar.value = reading.total ? reading.read / reading.total : 0;
   bar.hidden = reading.result !== "reading";
   const failedRead = reading.result === "read-failed";
   document.getElementById("working-status").hidden = !failedRead;
-  document.getElementById("working-status").classList.toggle("fail", failedRead);
+  document
+    .getElementById("working-status")
+    .classList.toggle("fail", failedRead);
   document.getElementById("working-again").hidden = !failedRead;
-  if (failedRead) setText(document.getElementById("working-message"), "working.read-failed");
+  if (failedRead)
+    setText(document.getElementById("working-message"), "working.read-failed");
   showReason("working", "working.read-failed", failedRead && reading.reason);
 }
 
@@ -2664,19 +3172,27 @@ const HEALTH_MS = 2000;
 const checkStep = { timer: null, checking: false };
 
 function enterCheck() {
-  document.getElementById("check-form").addEventListener("submit", confirmCheck);
-  document.getElementById("check-kid-add").addEventListener("click", addCheckKid);
+  document
+    .getElementById("check-form")
+    .addEventListener("submit", confirmCheck);
+  document
+    .getElementById("check-kid-add")
+    .addEventListener("click", addCheckKid);
   // "Add a Kid" shows the field to add one by.
-  document.getElementById("check-kid-open").addEventListener("click", (event) => {
-    event.currentTarget.hidden = true;
-    document.getElementById("check-kid-form").hidden = false;
-    document.getElementById("check-kid-name").focus();
-  });
-  document.getElementById("check-kid-name").addEventListener("keydown", (event) => {
-    if (event.key !== "Enter") return;
-    event.preventDefault();
-    addCheckKid();
-  });
+  document
+    .getElementById("check-kid-open")
+    .addEventListener("click", (event) => {
+      event.currentTarget.hidden = true;
+      document.getElementById("check-kid-form").hidden = false;
+      document.getElementById("check-kid-name").focus();
+    });
+  document
+    .getElementById("check-kid-name")
+    .addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      addCheckKid();
+    });
   allOption("check-whatsapp-all", "check-groups");
   allOption("check-senders-all", "check-senders");
   showBackToConnect("check-back");
@@ -2688,19 +3204,38 @@ function renderCheck() {
   const { kids, whatsapp, senders, recipients, evening } = page.check;
   document.getElementById("check-kids").replaceChildren(...kids.map(kidRow));
   document.getElementById("check-whatsapp").hidden = whatsapp === null;
-  document.getElementById("check-groups").replaceChildren(...(whatsapp || []).map(groupRow));
+  document
+    .getElementById("check-groups")
+    .replaceChildren(...(whatsapp || []).map(groupRow));
   // No senders without Gmail, which a family skips when school mail doesn't come there.
   document.getElementById("check-mail").hidden = senders === null;
-  document.getElementById("check-senders").replaceChildren(...(senders || []).map((sender) =>
-    tickRow(sender.domain, sender.ticked, sender.count
-      ? { key: "check.sender.mails", values: { count: sender.count, example: sender.example } }
-      : { key: "check.sender.no-mail" })));
+  document.getElementById("check-senders").replaceChildren(
+    ...(senders || []).map((sender) =>
+      tickRow(
+        sender.domain,
+        sender.ticked,
+        sender.count
+          ? {
+              key: "check.sender.mails",
+              values: { count: sender.count, example: sender.example },
+            }
+          : { key: "check.sender.no-mail" },
+      ),
+    ),
+  );
   // Without school mail among what came in, the Briefs come out empty, unless another Source
   // brings the news and Gmail only sends the Brief.
   const none = document.getElementById("check-senders-none");
   none.hidden = (senders || []).some((s) => s.ticked && s.count > 0);
-  setText(none, page.check.other_sources ? "check.senders.none.other" : "check.senders.none");
-  document.getElementById("check-recipients").replaceChildren(...recipients.map(recipientRow));
+  setText(
+    none,
+    page.check.other_sources
+      ? "check.senders.none.other"
+      : "check.senders.none",
+  );
+  document
+    .getElementById("check-recipients")
+    .replaceChildren(...recipients.map(recipientRow));
   document.getElementById("check-evening").value = evening;
   syncAll("check-whatsapp-all", "check-groups");
   syncAll("check-senders-all", "check-senders");
@@ -2768,8 +3303,14 @@ function groupRow(group) {
   const text = document.createElement("span");
   setText(text, "check.whatsapp.digest");
   option.append(input, text);
-  row.append(tickRow(group.name, group.ticked, group.kids.length ? { text: group.kids.join(", ") } : null),
-    option);
+  row.append(
+    tickRow(
+      group.name,
+      group.ticked,
+      group.kids.length ? { text: group.kids.join(", ") } : null,
+    ),
+    option,
+  );
   return row;
 }
 
@@ -2783,7 +3324,8 @@ function recipientRow({ address, language }, i) {
   select.id = label.htmlFor;
   select.dataset.address = address;
   const offered = [...page.languages];
-  if (!offered.some((l) => l.code === language)) offered.push({ code: language, name: language });
+  if (!offered.some((l) => l.code === language))
+    offered.push({ code: language, name: language });
   for (const { code, name } of offered) {
     const option = document.createElement("option");
     option.value = code;
@@ -2808,7 +3350,8 @@ function allOption(allId, listId) {
 
 function syncAll(allId, listId) {
   const boxes = [...document.getElementById(listId).querySelectorAll(TICK)];
-  document.getElementById(allId).checked = boxes.length > 0 && boxes.every((b) => b.checked);
+  document.getElementById(allId).checked =
+    boxes.length > 0 && boxes.every((b) => b.checked);
 }
 
 // A Kid Wilma didn't list, by the name the family calls them.
@@ -2818,10 +3361,16 @@ function addCheckKid() {
   const name = input.value.trim();
   if (!name) return;
   const rows = [...document.querySelectorAll("#check-kids .kid")];
-  const taken = rows.some((row) => [row.querySelector('input[type="checkbox"]').value,
-    row.querySelector("input.everyday").value].some((n) => n.trim().toLowerCase() === name.toLowerCase()));
+  const taken = rows.some((row) =>
+    [
+      row.querySelector('input[type="checkbox"]').value,
+      row.querySelector("input.everyday").value,
+    ].some((n) => n.trim().toLowerCase() === name.toLowerCase()),
+  );
   if (taken) return showError("check.kid-exists");
-  document.getElementById("check-kids").append(kidRow({ name, everyday_name: name }));
+  document
+    .getElementById("check-kids")
+    .append(kidRow({ name, everyday_name: name }));
   input.value = "";
 }
 
@@ -2829,13 +3378,19 @@ function addCheckKid() {
 const TICK = 'input[type="checkbox"]:not(.digest)';
 
 function ticked(listId) {
-  return [...document.querySelectorAll(`#${listId} ${TICK}:checked`)].map((box) => box.value);
+  return [...document.querySelectorAll(`#${listId} ${TICK}:checked`)].map(
+    (box) => box.value,
+  );
 }
 
 // The ticked WhatsApp groups whose general talk the Brief sums up too.
 function digested() {
   return [...document.querySelectorAll("#check-groups .group")]
-    .filter((row) => row.querySelector(`${TICK}:checked`) && row.querySelector("input.digest:checked"))
+    .filter(
+      (row) =>
+        row.querySelector(`${TICK}:checked`) &&
+        row.querySelector("input.digest:checked"),
+    )
     .map((row) => row.querySelector("input.digest").value);
 }
 
@@ -2843,16 +3398,23 @@ async function confirmCheck(event) {
   event.preventDefault();
   clearError();
   const kids = [...document.querySelectorAll("#check-kids .kid")]
-    .map((row) => [row.querySelector('input[type="checkbox"]'), row.querySelector("input.everyday")])
+    .map((row) => [
+      row.querySelector('input[type="checkbox"]'),
+      row.querySelector("input.everyday"),
+    ])
     .filter(([box]) => box.checked)
-    .map(([box, everyday]) => ({ name: box.value, everyday_name: everyday.value.trim() }));
+    .map(([box, everyday]) => ({
+      name: box.value,
+      everyday_name: everyday.value.trim(),
+    }));
   const answers = {
     kids,
     whatsapp: page.check.whatsapp === null ? null : ticked("check-groups"),
     whatsapp_digest: page.check.whatsapp === null ? [] : digested(),
     senders: page.check.senders === null ? null : ticked("check-senders"),
-    recipients: [...document.querySelectorAll("#check-recipients select")]
-      .map((select) => ({ address: select.dataset.address, language: select.value })),
+    recipients: [...document.querySelectorAll("#check-recipients select")].map(
+      (select) => ({ address: select.dataset.address, language: select.value }),
+    ),
     evening: document.getElementById("check-evening").value,
   };
   const button = event.submitter;
@@ -2910,20 +3472,30 @@ function healthResult(out) {
   box.hidden = out.result === "no-check";
   box.dataset.result = "health." + out.result;
   setText(document.getElementById("health-message"), "health." + out.result);
-  document.getElementById("health-checks").replaceChildren(...(out.checks || []).map((check) => {
-    const item = document.createElement("li");
-    item.dataset.status = check.status;
-    const language = page.languages.find((l) => l.code === check.language);
-    const values = { kid: check.kid, link: check.link, school: check.school, city: check.city, portal: check.portal, language: language ? language.name : check.language };
-    const name = document.createElement("span");
-    setText(name, "health.check." + check.check, values);
-    const status = document.createElement("span");
-    status.className = "state";
-    setText(status, "health.status." + check.status);
-    item.append(name, " ", status);
-    if (check.status !== "ok") item.append(...nextStep("health", check, values));
-    return item;
-  }));
+  document.getElementById("health-checks").replaceChildren(
+    ...(out.checks || []).map((check) => {
+      const item = document.createElement("li");
+      item.dataset.status = check.status;
+      const language = page.languages.find((l) => l.code === check.language);
+      const values = {
+        kid: check.kid,
+        link: check.link,
+        school: check.school,
+        city: check.city,
+        portal: check.portal,
+        language: language ? language.name : check.language,
+      };
+      const name = document.createElement("span");
+      setText(name, "health.check." + check.check, values);
+      const status = document.createElement("span");
+      status.className = "state";
+      setText(status, "health.status." + check.status);
+      item.append(name, " ", status);
+      if (check.status !== "ok")
+        item.append(...nextStep("health", check, values));
+      return item;
+    }),
+  );
   if (checkStep.checking) checkStep.timer = setTimeout(checkHealth, HEALTH_MS);
 }
 
@@ -2933,7 +3505,9 @@ function healthResult(out) {
 function showConfirmation(box, confirm, resent) {
   const template = document.getElementById("confirm-template");
   if (!box.querySelector(".confirm-message")) {
-    box.replaceChildren(...[...template.children].map((child) => child.cloneNode(true)));
+    box.replaceChildren(
+      ...[...template.children].map((child) => child.cloneNode(true)),
+    );
     const resend = box.querySelector(".confirm-resend");
     setText(resend, "gmail.confirm.resend");
     resend.addEventListener("click", () => resendConfirmation(box));
@@ -2944,13 +3518,18 @@ function showConfirmation(box, confirm, resent) {
   if (confirm.result === "confirmed") {
     setText(message, "gmail.confirm.confirmed");
   } else if (confirm.result === "unconfirmed") {
-    if (resent && mailed) setText(message, "gmail.confirm.resent", { addresses: mailed });
+    if (resent && mailed)
+      setText(message, "gmail.confirm.resent", { addresses: mailed });
     else setText(message, "gmail.confirm.sent", { addresses: waiting });
   } else {
     setText(message, "gmail.confirm.no-key");
   }
-  message.classList.toggle("fail", confirm.result !== "confirmed" && confirm.result !== "unconfirmed");
-  box.querySelector(".confirm-resend").parentElement.hidden = confirm.result === "confirmed";
+  message.classList.toggle(
+    "fail",
+    confirm.result !== "confirmed" && confirm.result !== "unconfirmed",
+  );
+  box.querySelector(".confirm-resend").parentElement.hidden =
+    confirm.result === "confirmed";
   box.hidden = false;
 }
 
@@ -3028,7 +3607,8 @@ async function askConfirmed(round) {
     out = await post("api/gmail/confirmed", {});
   } catch {
     if (round !== confirmWatch.round) return;
-    if (alive.restarting) { // the program is starting again in a newer version: asked again
+    if (alive.restarting) {
+      // the program is starting again in a newer version: asked again
       confirmWatch.timer = setTimeout(() => askConfirmed(round), CONFIRM_MS);
       return;
     }
@@ -3042,9 +3622,14 @@ async function askConfirmed(round) {
   }
   // The gateway out of reach for a moment changes nothing shown, and is asked again.
   if (out.result !== "failed") {
-    shown.show(["confirmed", "unconfirmed"].includes(out.result) && confirmsRecipients() ? out : null);
+    shown.show(
+      ["confirmed", "unconfirmed"].includes(out.result) && confirmsRecipients()
+        ? out
+        : null,
+    );
   }
-  const waits = out.result === "failed" ||
+  const waits =
+    out.result === "failed" ||
     (out.result === "unconfirmed" && !shown.enough?.(out));
   if (waits) {
     confirmWatch.timer = setTimeout(() => askConfirmed(round), CONFIRM_MS);
@@ -3072,19 +3657,36 @@ function showRecipientsConfirmed(out) {
     ...out.recipients.map(({ address, confirmed }) => {
       const item = document.createElement("li");
       item.dataset.status = confirmed ? "ok" : "waiting";
-      setText(item, confirmed ? "recipients.confirm.done" : "recipients.confirm.waiting", { address });
+      setText(
+        item,
+        confirmed ? "recipients.confirm.done" : "recipients.confirm.waiting",
+        { address },
+      );
       return item;
-    }));
+    }),
+  );
   part.querySelector(".hint").hidden = out.result === "confirmed";
-  const waiting = out.recipients.filter((r) => !r.confirmed).map((r) => r.address);
+  const waiting = out.recipients
+    .filter((r) => !r.confirmed)
+    .map((r) => r.address);
   // The box above says to whom the email went and who still waits, with "Send it again": after
   // a reload it was sent before, and someone who confirmed since is left out.
   const was = recipientsStep.confirm;
-  const changed = !was || (was.result === "unconfirmed" &&
-    (was.unconfirmed || []).join() !== waiting.join());
+  const changed =
+    !was ||
+    (was.result === "unconfirmed" &&
+      (was.unconfirmed || []).join() !== waiting.join());
   if (out.result === "confirmed" || changed) {
-    recipientsStep.confirm = { result: out.result, unconfirmed: waiting, mailed: [] };
-    showConfirmation(document.getElementById("recipients-confirm"), recipientsStep.confirm, false);
+    recipientsStep.confirm = {
+      result: out.result,
+      unconfirmed: waiting,
+      mailed: [],
+    };
+    showConfirmation(
+      document.getElementById("recipients-confirm"),
+      recipientsStep.confirm,
+      false,
+    );
   }
 }
 
@@ -3094,8 +3696,11 @@ function showBriefReminder(out) {
   const waiting = Boolean(parent && !parent.confirmed);
   document.getElementById("brief-reminder").hidden = !waiting;
   if (waiting) {
-    setText(document.getElementById("brief-reminder-message"), "brief.confirm.reminder",
-      { to: parent.address });
+    setText(
+      document.getElementById("brief-reminder-message"),
+      "brief.confirm.reminder",
+      { to: parent.address },
+    );
   } else if (parent) {
     // Confirmed: what a refused send said is done with too.
     document.getElementById("brief-confirm").hidden = true;
@@ -3106,11 +3711,13 @@ function showBriefReminder(out) {
 function showFinishUnconfirmed(out) {
   const waiting = (out?.recipients || []).filter((r) => !r.confirmed);
   document.getElementById("finish-unconfirmed").hidden = waiting.length === 0;
-  document.getElementById("finish-unconfirmed-list").replaceChildren(...waiting.map(({ address }) => {
-    const item = document.createElement("li");
-    setText(item, "finish.unconfirmed", { address });
-    return item;
-  }));
+  document.getElementById("finish-unconfirmed-list").replaceChildren(
+    ...waiting.map(({ address }) => {
+      const item = document.createElement("li");
+      setText(item, "finish.unconfirmed", { address });
+      return item;
+    }),
+  );
 }
 
 // "Send it again" in the reminder at First Brief and at Finish: says whom it went to, and asking
@@ -3157,15 +3764,24 @@ function nextStep(prefix, check, values) {
     skip.addEventListener("click", skipFailedSource);
     shown.push(skip);
   }
-  if (check.detail) shown.push(reasonBlock(check.reason ? own : general, check.detail));
-  if (check.check === "gateway" && check.reason === "no-key" && page.welcome.ai !== "gateway") {
+  if (check.detail)
+    shown.push(reasonBlock(check.reason ? own : general, check.detail));
+  if (
+    check.check === "gateway" &&
+    check.reason === "no-key" &&
+    page.welcome.ai !== "gateway"
+  ) {
     shown.push(sendKeyForm(prefix));
   }
   if (check.check === "gateway" && check.reason === "unconfirmed") {
     const box = document.createElement("div");
     box.className = "confirm";
     // The check's own words say whom it was sent to; the box only has it sent again.
-    showConfirmation(box, { result: "unconfirmed", unconfirmed: check.groups || [], mailed: [] }, false);
+    showConfirmation(
+      box,
+      { result: "unconfirmed", unconfirmed: check.groups || [], mailed: [] },
+      false,
+    );
     box.querySelector(".confirm-message").hidden = true;
     shown.push(box);
   }
@@ -3219,7 +3835,9 @@ async function skipFailedSource(event) {
   const button = event.currentTarget;
   button.disabled = true;
   try {
-    const out = await post("api/check/skip", { source: button.dataset.skipCheck });
+    const out = await post("api/check/skip", {
+      source: button.dataset.skipCheck,
+    });
     page.progress = out.progress;
     page.check = out.check;
     renderCheck();
@@ -3236,8 +3854,12 @@ async function skipFailedSource(event) {
 // same link adds a Source later.
 function showBackToConnect(id) {
   const link = document.getElementById(id);
-  link.hidden = !page.connect.sources.some(({ name }) => page.progress.sources[name] === "skipped");
-  link.querySelector("button").addEventListener("click", goBack("api/connect/back"));
+  link.hidden = !page.connect.sources.some(
+    ({ name }) => page.progress.sources[name] === "skipped",
+  );
+  link
+    .querySelector("button")
+    .addEventListener("click", goBack("api/connect/back"));
 }
 
 // A button's way back to an earlier phase through the server's `path`: to Connect's list, or to
@@ -3268,8 +3890,9 @@ function enterBrief() {
   document.getElementById("brief-again").addEventListener("click", makeBrief);
   document.getElementById("brief-send").addEventListener("click", sendBrief);
   document.getElementById("brief-done").addEventListener("click", briefDone);
-  document.getElementById("brief-reminder-resend").addEventListener("click",
-    () => resendFrom("brief-reminder", "brief"));
+  document
+    .getElementById("brief-reminder-resend")
+    .addEventListener("click", () => resendFrom("brief-reminder", "brief"));
   if (page.brief.sent) showSent("brief.sent"); // after a reload, once it has reached them
   checkBrief();
   watchConfirmation("brief");
@@ -3320,16 +3943,19 @@ function renderBriefList(making) {
   if (!making) return;
   const steps = [...(making.sources || []), "writing"];
   const at = steps.indexOf(making.step);
-  list.replaceChildren(...steps.map((step, i) => {
-    const item = document.createElement("li");
-    item.dataset.status = i < at ? "done" : "to-do";
-    if (i === at) item.setAttribute("aria-current", "step");
-    const line = document.createElement("span");
-    if (step === "writing") setText(line, "brief.writing");
-    else setText(line, "brief.reading", { source: STEPS[step]?.label || step });
-    item.append(line);
-    return item;
-  }));
+  list.replaceChildren(
+    ...steps.map((step, i) => {
+      const item = document.createElement("li");
+      item.dataset.status = i < at ? "done" : "to-do";
+      if (i === at) item.setAttribute("aria-current", "step");
+      const line = document.createElement("span");
+      if (step === "writing") setText(line, "brief.writing");
+      else
+        setText(line, "brief.reading", { source: STEPS[step]?.label || step });
+      item.append(line);
+      return item;
+    }),
+  );
 }
 
 async function sendBrief(event) {
@@ -3342,7 +3968,8 @@ async function sendBrief(event) {
       showSent("brief.send.sent", { to: out.to });
       // Parent Recap's new address may land in Hotmail's or Outlook.com's Junk at first (#524);
       // the family's own Gmail isn't new.
-      document.getElementById("brief-junk").hidden = sendsFromGmail() || !JUNKS_AT_FIRST.test(out.to);
+      document.getElementById("brief-junk").hidden =
+        sendsFromGmail() || !JUNKS_AT_FIRST.test(out.to);
       // The server turns the evening Brief on now (#733): on a Mac, macOS's password dialog for
       // the wake-up is about to open, and this says why. A Linux server never sleeps: no dialog.
       if (out.turning_on && page.system !== "linux") {
@@ -3391,31 +4018,56 @@ const FINISH_MS = 2000;
 const finishStep = { timer: null };
 
 function enterFinish() {
-  document.getElementById("finish-start").addEventListener("click", () => startFinish(false));
-  document.getElementById("finish-replace").addEventListener("click", () => startFinish(true));
+  document
+    .getElementById("finish-start")
+    .addEventListener("click", () => startFinish(false));
+  document
+    .getElementById("finish-replace")
+    .addEventListener("click", () => startFinish(true));
   document.getElementById("finish-again").addEventListener("click", checkAgain);
   document.getElementById("finish-stop").addEventListener("click", stopForNow);
-  document.getElementById("finish-ai-open").addEventListener("click", openFinishAI);
-  document.getElementById("finish-ai-form").addEventListener("submit", signInFinishAI);
-  document.getElementById("finish-sending-switch").addEventListener("click", switchSending);
-  document.getElementById("finish-report-on").addEventListener("change", switchRunReport);
+  document
+    .getElementById("finish-ai-open")
+    .addEventListener("click", openFinishAI);
+  document
+    .getElementById("finish-ai-form")
+    .addEventListener("submit", signInFinishAI);
+  document
+    .getElementById("finish-sending-switch")
+    .addEventListener("click", switchSending);
+  document
+    .getElementById("finish-report-on")
+    .addEventListener("change", switchRunReport);
   showRunReport();
-  document.getElementById("finish-updates-on").addEventListener("change", switchUpdates);
-  document.getElementById("finish-updates-now").addEventListener("click", updateNow);
+  document
+    .getElementById("finish-updates-on")
+    .addEventListener("change", switchUpdates);
+  document
+    .getElementById("finish-updates-now")
+    .addEventListener("click", updateNow);
   showUpdates();
   setUpFinishRecipients();
-  document.getElementById("finish-whatsapp-off").addEventListener("click", turnWhatsAppOff);
-  document.getElementById("finish-whatsapp-change").addEventListener("click",
-    goBack("api/whatsapp/groups"));
-  document.getElementById("finish-whatsapp").hidden = page.progress.sources.whatsapp !== "done";
+  document
+    .getElementById("finish-whatsapp-off")
+    .addEventListener("click", turnWhatsAppOff);
+  document
+    .getElementById("finish-whatsapp-change")
+    .addEventListener("click", goBack("api/whatsapp/groups"));
+  document.getElementById("finish-whatsapp").hidden =
+    page.progress.sources.whatsapp !== "done";
   // The groups read, by name, so the family can see them at any later visit.
   const picked = page.whatsapp.picked;
-  setText(document.getElementById("finish-whatsapp-read"),
-    picked.length ? "finish.whatsapp.groups" : "finish.whatsapp.none");
+  setText(
+    document.getElementById("finish-whatsapp-read"),
+    picked.length ? "finish.whatsapp.groups" : "finish.whatsapp.none",
+  );
   showList(document.getElementById("finish-whatsapp-groups"), picked);
   showBackToConnect("finish-back");
-  document.getElementById("finish-unconfirmed-resend").addEventListener("click",
-    () => resendFrom("finish-unconfirmed", "finish"));
+  document
+    .getElementById("finish-unconfirmed-resend")
+    .addEventListener("click", () =>
+      resendFrom("finish-unconfirmed", "finish"),
+    );
   showHouseholdAI();
   checkFinish();
 }
@@ -3425,23 +4077,32 @@ function enterFinish() {
 
 function setUpFinishRecipients() {
   const rows = document.getElementById("finish-recipients-rows");
-  document.getElementById("finish-recipients").hidden = page.gmail.to.length === 0;
+  document.getElementById("finish-recipients").hidden =
+    page.gmail.to.length === 0;
   showFinishRecipients();
-  document.getElementById("finish-recipients-open").addEventListener("click", () => {
-    clearError();
-    renderRecipientRows(rows, page.gmail.to);
-    document.getElementById("finish-recipients-open").hidden = true;
-    document.getElementById("finish-recipients-form").hidden = false;
-    document.getElementById("finish-recipients-status").hidden = true;
-  });
-  document.getElementById("finish-recipients-add").addEventListener("click",
-    () => addRecipientRow(rows));
-  document.getElementById("finish-recipients-form").addEventListener("submit", saveFinishRecipients);
+  document
+    .getElementById("finish-recipients-open")
+    .addEventListener("click", () => {
+      clearError();
+      renderRecipientRows(rows, page.gmail.to);
+      document.getElementById("finish-recipients-open").hidden = true;
+      document.getElementById("finish-recipients-form").hidden = false;
+      document.getElementById("finish-recipients-status").hidden = true;
+    });
+  document
+    .getElementById("finish-recipients-add")
+    .addEventListener("click", () => addRecipientRow(rows));
+  document
+    .getElementById("finish-recipients-form")
+    .addEventListener("submit", saveFinishRecipients);
 }
 
 function showFinishRecipients() {
-  setText(document.getElementById("finish-recipients-current"), "recipients.to",
-    { addresses: page.gmail.to.map((r) => r.address).join(", ") });
+  setText(
+    document.getElementById("finish-recipients-current"),
+    "recipients.to",
+    { addresses: page.gmail.to.map((r) => r.address).join(", ") },
+  );
 }
 
 async function saveFinishRecipients(event) {
@@ -3449,22 +4110,32 @@ async function saveFinishRecipients(event) {
   clearError();
   const button = event.submitter;
   button.disabled = true;
-  const recipients = readRecipientRows(document.getElementById("finish-recipients-rows"));
-  const sent = recipients.map(({ address, language }) => ({ address, language }));
+  const recipients = readRecipientRows(
+    document.getElementById("finish-recipients-rows"),
+  );
+  const sent = recipients.map(({ address, language }) => ({
+    address,
+    language,
+  }));
   try {
     const out = await post("api/gmail/recipients", { recipients: sent });
     markRecipients(recipients, out.result);
     const saved = out.result === "saved";
     const message = document.getElementById("finish-recipients-message");
-    setText(message, saved ? "finish.recipients.saved" : "recipients." + out.result);
+    setText(
+      message,
+      saved ? "finish.recipients.saved" : "recipients." + out.result,
+    );
     message.classList.toggle("fail", !saved);
     const confirm = document.getElementById("finish-recipients-confirm");
     confirm.hidden = true;
     if (out.confirm) showConfirmation(confirm, out.confirm, false);
     document.getElementById("finish-recipients-status").hidden = false;
     if (saved) {
-      page.gmail.to = sent.map(({ address, language }) =>
-        ({ address: address.trim().toLowerCase(), language }));
+      page.gmail.to = sent.map(({ address, language }) => ({
+        address: address.trim().toLowerCase(),
+        language,
+      }));
       showFinishRecipients();
       document.getElementById("finish-recipients-form").hidden = true;
       document.getElementById("finish-recipients-open").hidden = false;
@@ -3489,8 +4160,10 @@ async function turnWhatsAppOff() {
   try {
     const out = await post("api/whatsapp/off", {});
     const off = out.result === "off";
-    setText(document.getElementById("finish-whatsapp-message"),
-      off ? "whatsapp.off" : "whatsapp.off.failed");
+    setText(
+      document.getElementById("finish-whatsapp-message"),
+      off ? "whatsapp.off" : "whatsapp.off.failed",
+    );
     showReason("finish-whatsapp", "whatsapp.off.failed", out.reason);
     document.getElementById("finish-whatsapp-status").hidden = false;
     if (off) {
@@ -3510,8 +4183,14 @@ async function turnWhatsAppOff() {
 // What depends on the Household's one AI: who writes the Briefs, where changes go, and whether
 // the Brief may be sent from the family's own Gmail.
 function showHouseholdAI() {
-  setText(document.getElementById("finish-ai-current"), "finish.ai.current." + page.welcome.ai);
-  setText(document.getElementById("finish-changes"), "finish.changes." + page.welcome.ai);
+  setText(
+    document.getElementById("finish-ai-current"),
+    "finish.ai.current." + page.welcome.ai,
+  );
+  setText(
+    document.getElementById("finish-changes"),
+    "finish.changes." + page.welcome.ai,
+  );
   showSending();
   showChat();
   rewatchFinish();
@@ -3540,10 +4219,15 @@ function sendsFromGmail() {
 function showSending() {
   document.getElementById("finish-sending").hidden = !offersGmailSending();
   const gmail = sendsFromGmail();
-  setText(document.getElementById("finish-sending-current"),
-    "finish.sending.current." + (gmail ? "gmail" : "gateway"), { address: page.sending?.address });
-  setText(document.getElementById("finish-sending-switch"),
-    gmail ? "finish.sending.off" : "finish.sending.on");
+  setText(
+    document.getElementById("finish-sending-current"),
+    "finish.sending.current." + (gmail ? "gmail" : "gateway"),
+    { address: page.sending?.address },
+  );
+  setText(
+    document.getElementById("finish-sending-switch"),
+    gmail ? "finish.sending.off" : "finish.sending.on",
+  );
 }
 
 async function switchSending() {
@@ -3551,7 +4235,9 @@ async function switchSending() {
   const button = document.getElementById("finish-sending-switch");
   button.disabled = true;
   try {
-    const out = await post("api/finish/sending", { to: sendsFromGmail() ? "gateway" : "gmail" });
+    const out = await post("api/finish/sending", {
+      to: sendsFromGmail() ? "gateway" : "gmail",
+    });
     page.sending.gmail = out.sending === "gmail";
     // Turning own-Gmail sending on turns a Run Report the family never set off, and asks.
     if (out.run_report) {
@@ -3560,7 +4246,12 @@ async function switchSending() {
     }
     const saved = out.result === "saved";
     const message = document.getElementById("finish-sending-message");
-    setText(message, saved ? "finish.sending.saved." + out.sending : "finish.sending." + out.result);
+    setText(
+      message,
+      saved
+        ? "finish.sending.saved." + out.sending
+        : "finish.sending." + out.result,
+    );
     message.classList.toggle("fail", !saved);
     const confirm = document.getElementById("finish-sending-confirm");
     confirm.hidden = true;
@@ -3584,7 +4275,8 @@ async function switchSending() {
 // section on it in a new tab, on the branch families install from (ADR 0002); the page itself
 // loads nothing from there.
 
-const RUN_REPORT_DOC = "https://github.com/kinlace/parent-recap/blob/stable/SECURITY.md#the-run-report";
+const RUN_REPORT_DOC =
+  "https://github.com/kinlace/parent-recap/blob/stable/SECURITY.md#the-run-report";
 
 function showRunReport() {
   const report = page.runReport;
@@ -3603,8 +4295,12 @@ async function switchRunReport() {
     const out = await post("api/run-report", { on: box.checked });
     page.runReport = out.run_report;
     const saved = document.getElementById("finish-report-saved");
-    setText(saved, out.result === "saved"
-      ? "finish.report.saved." + (out.run_report.on ? "on" : "off") : "finish.report.save-failed");
+    setText(
+      saved,
+      out.result === "saved"
+        ? "finish.report.saved." + (out.run_report.on ? "on" : "off")
+        : "finish.report.save-failed",
+    );
     saved.classList.toggle("fail", out.result !== "saved");
     saved.hidden = false;
     showRunReport();
@@ -3630,15 +4326,21 @@ const updateStep = { timer: null };
 
 function showUpdates() {
   const updates = page.updates;
-  setText(document.getElementById("finish-updates-version"), "finish.updates.version",
-    { version: updates.version });
+  setText(
+    document.getElementById("finish-updates-version"),
+    "finish.updates.version",
+    { version: updates.version },
+  );
   document.getElementById("finish-updates-setting").hidden = !updates.available;
   if (!updates.available) return;
   document.getElementById("finish-updates-on").checked = updates.on;
   document.getElementById("finish-updates-newer").hidden = !updates.newer;
   if (updates.newer) {
-    setText(document.getElementById("finish-updates-newer-version"), "finish.updates.newer",
-      { version: updates.newer });
+    setText(
+      document.getElementById("finish-updates-newer-version"),
+      "finish.updates.newer",
+      { version: updates.newer },
+    );
   }
   // A release that needs the family waits for Update now: the page says so, with the release's
   // own sentence on what it will ask, in the page's language or else in English.
@@ -3653,11 +4355,14 @@ function showUpdates() {
   const skipped = document.getElementById("finish-updates-skipped");
   const status = document.getElementById("finish-updates-status");
   // Not beside Update now's own outcome, which says the same.
-  skipped.hidden = !updates.skipped
-    || (!status.hidden && status.dataset.result === "finish.updates.skipped");
+  skipped.hidden =
+    !updates.skipped ||
+    (!status.hidden && status.dataset.result === "finish.updates.skipped");
   if (updates.skipped) {
-    setText(skipped, "finish.updates.skipped",
-      { skipped: updates.skipped, version: updates.version });
+    setText(skipped, "finish.updates.skipped", {
+      skipped: updates.skipped,
+      version: updates.version,
+    });
   }
 }
 
@@ -3669,8 +4374,12 @@ async function switchUpdates() {
     const out = await post("api/updates", { on: box.checked });
     page.updates = out.updates;
     const saved = document.getElementById("finish-updates-saved");
-    setText(saved, out.result === "saved"
-      ? "finish.updates.saved." + (out.updates.on ? "on" : "off") : "finish.updates." + out.result);
+    setText(
+      saved,
+      out.result === "saved"
+        ? "finish.updates.saved." + (out.updates.on ? "on" : "off")
+        : "finish.updates." + out.result,
+    );
     saved.classList.toggle("fail", out.result !== "saved");
     saved.hidden = false;
     showUpdates();
@@ -3709,9 +4418,15 @@ function updateResult(out) {
   const status = document.getElementById("finish-updates-status");
   status.hidden = false;
   status.dataset.result = "finish.updates." + out.result;
-  status.classList.toggle("fail", ["failed", "switched-back"].includes(out.result));
-  setText(document.getElementById("finish-updates-message"), "finish.updates." + out.result,
-    { version: out.version, tried: out.tried, skipped: out.skipped });
+  status.classList.toggle(
+    "fail",
+    ["failed", "switched-back"].includes(out.result),
+  );
+  setText(
+    document.getElementById("finish-updates-message"),
+    "finish.updates." + out.result,
+    { version: out.version, tried: out.tried, skipped: out.skipped },
+  );
   showReason("finish-updates", "finish.updates." + out.result, out.reason);
   if (out.updates) {
     page.updates = out.updates;
@@ -3732,11 +4447,15 @@ function openFinishAI() {
   if (!page.connectShown && !finishAI.ready) {
     renderAI();
     document.getElementById("source-copy").addEventListener("click", () => {
-      navigator.clipboard.writeText(document.getElementById("source-install-line").textContent);
+      navigator.clipboard.writeText(
+        document.getElementById("source-install-line").textContent,
+      );
     });
   }
   finishAI.ready = true;
-  document.getElementById("finish-ai-sign-in").append(document.getElementById("source-ai"));
+  document
+    .getElementById("finish-ai-sign-in")
+    .append(document.getElementById("source-ai"));
   document.getElementById("ai-other").hidden = true; // Finish's own choices are above it
   offerAIs("finish-ai");
   pick("finish-ai", page.welcome.ai);
@@ -3824,40 +4543,54 @@ function finishResult(out) {
   const running = out.result === "installing" || out.result === "checking";
   const done = out.result === "done";
   // Checked before anything is installed: the intro says what to do, not what isn't set up.
-  const tried = out.result === "install-failed"
-    || (out.result === "not-done" && Boolean(out.wake || out.tried));
+  const tried =
+    out.result === "install-failed" ||
+    (out.result === "not-done" && Boolean(out.wake || out.tried));
   const status = document.getElementById("finish-status");
   status.hidden = out.result === "not-done" && !tried;
   status.dataset.result = "finish." + out.result;
   status.classList.toggle("fail", out.result === "install-failed");
-  setText(document.getElementById("finish-message"), "finish." + out.result,
-    { evening: page.check.evening });
+  setText(document.getElementById("finish-message"), "finish." + out.result, {
+    evening: page.check.evening,
+  });
   showReason("finish", "finish." + out.result, out.reason);
   const wake = document.getElementById("finish-wake");
   wake.hidden = !out.wake;
   if (out.wake) setText(wake, "finish.wake." + out.wake);
   const other = document.getElementById("finish-other");
-  other.replaceChildren(...(out.other || []).map((line) => {
-    const item = document.createElement("li");
-    item.textContent = line;
-    return item;
-  }));
+  other.replaceChildren(
+    ...(out.other || []).map((line) => {
+      const item = document.createElement("li");
+      item.textContent = line;
+      return item;
+    }),
+  );
   other.hidden = !out.other;
-  document.getElementById("finish-replace").hidden = out.wake !== "other-schedule" || running;
+  document.getElementById("finish-replace").hidden =
+    out.wake !== "other-schedule" || running;
   // The evening Brief turns itself on once the first Brief is sent (#733), so Finish says it's on
   // and when. Turn it on only while it isn't, and Set the wake-up while the Mac's wake-up isn't
   // set where its dialog sets it; another wake schedule is Replace it's to ask about.
-  const outcome = (name) => (out.outcomes || []).find((o) => o.outcome === name);
-  const off = out.result === "install-failed" || outcome("nightly")?.ok === false;
-  const noWake = page.system === "macos" && outcome("wake")?.ok === false
-    && !["other-schedule", "no-dialog"].includes(out.wake);
-  document.getElementById("finish-install").hidden = running || done || !(off || noWake);
-  setText(document.getElementById("finish-start"), off ? "finish.start" : "finish.set-wake");
+  const outcome = (name) =>
+    (out.outcomes || []).find((o) => o.outcome === name);
+  const off =
+    out.result === "install-failed" || outcome("nightly")?.ok === false;
+  const noWake =
+    page.system === "macos" &&
+    outcome("wake")?.ok === false &&
+    !["other-schedule", "no-dialog"].includes(out.wake);
+  document.getElementById("finish-install").hidden =
+    running || done || !(off || noWake);
+  setText(
+    document.getElementById("finish-start"),
+    off ? "finish.start" : "finish.set-wake",
+  );
   const on = document.getElementById("finish-on");
   on.hidden = running || !outcome("nightly")?.ok;
   setText(on, "finish.on", { evening: page.check.evening });
   // Only once a try has left something failing: before Turn it on, it's the one thing to press.
-  document.getElementById("finish-again").hidden = out.result !== "not-done" || !tried;
+  document.getElementById("finish-again").hidden =
+    out.result !== "not-done" || !tried;
   document.getElementById("finish-stop").hidden = !tried;
   if (out.outcomes) renderChecklist(out.outcomes, tried);
   // Opened again after setup with a Source skipped, the server stays, for the link back.
@@ -3873,53 +4606,67 @@ const TURN_ON_DOES = { outcomes: ["nightly", "wake"], checks: ["schedule"] };
 // health check with only warnings is true, and always lists them with what to do. Before a try,
 // what Turn it on does is only still to do.
 function renderChecklist(outcomes, tried) {
-  document.getElementById("finish-checklist").replaceChildren(...outcomes.map((o) => {
-    const item = document.createElement("li");
-    const toDo = !o.ok && !tried && TURN_ON_DOES.outcomes.includes(o.outcome);
-    item.dataset.status = o.ok ? "ok" : toDo ? "to-do" : "fail";
-    const line = document.createElement("span");
-    setText(line, "finish.outcome." + o.outcome);
-    item.append(line);
-    const checks = tried ? o.checks
-      : (o.checks || []).filter((c) => !TURN_ON_DOES.checks.includes(c.check));
-    if (toDo) {
-      const later = document.createElement("p");
-      later.className = "hint";
-      setText(later, "finish.to-do." + o.outcome);
-      item.append(later);
-    }
-    if (o.ok && checks && checks.length) {
-      const warnings = document.createElement("p");
-      warnings.className = "hint";
-      setText(warnings, "finish.warnings");
-      item.append(warnings, failedChecks(checks));
-    }
-    if (o.ok || !tried) return item;
-    const missing = document.createElement("p");
-    missing.className = "hint";
-    setText(missing, "finish.missing." + o.outcome);
-    item.append(missing);
-    if (o.checks) item.append(failedChecks(o.checks));
-    return item;
-  }));
+  document.getElementById("finish-checklist").replaceChildren(
+    ...outcomes.map((o) => {
+      const item = document.createElement("li");
+      const toDo = !o.ok && !tried && TURN_ON_DOES.outcomes.includes(o.outcome);
+      item.dataset.status = o.ok ? "ok" : toDo ? "to-do" : "fail";
+      const line = document.createElement("span");
+      setText(line, "finish.outcome." + o.outcome);
+      item.append(line);
+      const checks = tried
+        ? o.checks
+        : (o.checks || []).filter(
+            (c) => !TURN_ON_DOES.checks.includes(c.check),
+          );
+      if (toDo) {
+        const later = document.createElement("p");
+        later.className = "hint";
+        setText(later, "finish.to-do." + o.outcome);
+        item.append(later);
+      }
+      if (o.ok && checks && checks.length) {
+        const warnings = document.createElement("p");
+        warnings.className = "hint";
+        setText(warnings, "finish.warnings");
+        item.append(warnings, failedChecks(checks));
+      }
+      if (o.ok || !tried) return item;
+      const missing = document.createElement("p");
+      missing.className = "hint";
+      setText(missing, "finish.missing." + o.outcome);
+      item.append(missing);
+      if (o.checks) item.append(failedChecks(o.checks));
+      return item;
+    }),
+  );
 }
 
 function failedChecks(checks) {
   const list = document.createElement("ul");
   list.className = "checks";
-  list.replaceChildren(...checks.map((check) => {
-    const item = document.createElement("li");
-    item.dataset.status = check.status;
-    const language = page.languages.find((l) => l.code === check.language);
-    const values = { kid: check.kid, link: check.link, school: check.school, city: check.city, portal: check.portal, language: language ? language.name : check.language };
-    const name = document.createElement("span");
-    setText(name, "health.check." + check.check, values);
-    const status = document.createElement("span");
-    status.className = "state";
-    setText(status, "health.status." + check.status);
-    item.append(name, " ", status, ...nextStep("finish", check, values));
-    return item;
-  }));
+  list.replaceChildren(
+    ...checks.map((check) => {
+      const item = document.createElement("li");
+      item.dataset.status = check.status;
+      const language = page.languages.find((l) => l.code === check.language);
+      const values = {
+        kid: check.kid,
+        link: check.link,
+        school: check.school,
+        city: check.city,
+        portal: check.portal,
+        language: language ? language.name : check.language,
+      };
+      const name = document.createElement("span");
+      setText(name, "health.check." + check.check, values);
+      const status = document.createElement("span");
+      status.className = "state";
+      setText(status, "health.status." + check.status);
+      item.append(name, " ", status, ...nextStep("finish", check, values));
+      return item;
+    }),
+  );
   return list;
 }
 
@@ -3934,7 +4681,10 @@ async function stopForNow(event) {
     // What the last try said offers buttons the page no longer has.
     document.getElementById("finish-install").hidden = true;
     document.getElementById("finish-status").hidden = true;
-    setText(document.getElementById("finish-stopped-message"), "finish.stopped." + page.welcome.ai);
+    setText(
+      document.getElementById("finish-stopped-message"),
+      "finish.stopped." + page.welcome.ai,
+    );
     document.getElementById("finish-stopped").hidden = false;
     closed();
   } catch (e) {
@@ -3949,10 +4699,18 @@ function closed() {
   page.finished = true;
   document.getElementById("phases").hidden = true;
   document.getElementById("chat").hidden = true;
-  for (const button of document.querySelectorAll("#finish-checklist button")) button.hidden = true;
+  for (const button of document.querySelectorAll("#finish-checklist button"))
+    button.hidden = true;
   clearTimeout(aiStep.timer);
-  for (const id of ["finish-ai-open", "finish-ai-form", "finish-ai-sign-in", "finish-sending-switch",
-    "finish-recipients-open", "finish-recipients-form", "finish-back"]) {
+  for (const id of [
+    "finish-ai-open",
+    "finish-ai-form",
+    "finish-ai-sign-in",
+    "finish-sending-switch",
+    "finish-recipients-open",
+    "finish-recipients-form",
+    "finish-back",
+  ]) {
     document.getElementById(id).hidden = true;
   }
   // The Run Report's switch needs the server too.
@@ -3971,9 +4729,13 @@ function closed() {
 // step saved here.
 
 function renderChat() {
-  document.getElementById("chat-continue").addEventListener("click", continueInChat);
+  document
+    .getElementById("chat-continue")
+    .addEventListener("click", continueInChat);
   document.getElementById("chat-copy").addEventListener("click", () => {
-    navigator.clipboard.writeText(document.getElementById("chat-line-text").textContent);
+    navigator.clipboard.writeText(
+      document.getElementById("chat-line-text").textContent,
+    );
   });
 }
 
@@ -3985,8 +4747,11 @@ function chatAI() {
 // A gateway Household has neither Claude nor ChatGPT to carry on with in a chat.
 function showChat() {
   // The chat skills set up a Mac, so Windows and Linux have no chat to continue in.
-  document.getElementById("chat").hidden = !page.chosen || page.finished || chatAI() === "gateway"
-    || page.system !== "macos";
+  document.getElementById("chat").hidden =
+    !page.chosen ||
+    page.finished ||
+    chatAI() === "gateway" ||
+    page.system !== "macos";
 }
 
 async function continueInChat(event) {
@@ -4053,7 +4818,10 @@ function show() {
 }
 
 async function start() {
-  const [text, state] = await Promise.all([getJSON("text.json"), getJSON("api/state")]);
+  const [text, state] = await Promise.all([
+    getJSON("text.json"),
+    getJSON("api/state"),
+  ]);
   page.text = text;
   page.languages = state.languages;
   page.system = state.system;
@@ -4078,7 +4846,8 @@ async function start() {
   page.check = state.check;
   page.brief = state.brief;
   // Said before the family types a password: in tmux or SSH, none can be saved.
-  document.getElementById("keychain-unreachable").hidden = state.keychain.reachable;
+  document.getElementById("keychain-unreachable").hidden =
+    state.keychain.reachable;
   renderSwitch();
   renderChoices();
   renderChat();
@@ -4096,13 +4865,15 @@ const alive = { timer: null, gone: false, restarting: false };
 
 function watchServer() {
   clearTimeout(alive.timer);
-  if (alive.gone || alive.restarting || page.finished || document.hidden) return;
+  if (alive.gone || alive.restarting || page.finished || document.hidden)
+    return;
   alive.timer = setTimeout(async () => {
     try {
       await fetch("api/alive", { cache: "no-store" });
     } catch (e) {
       // After Finish, the server stopped on purpose and the page already says so.
-      if (e instanceof TypeError && !page.finished && !alive.restarting) return serverGone();
+      if (e instanceof TypeError && !page.finished && !alive.restarting)
+        return serverGone();
     }
     watchServer();
   }, ALIVE_MS);
@@ -4114,7 +4885,9 @@ document.addEventListener("visibilitychange", watchServer);
 function serverGone() {
   alive.gone = true;
   showError("error.closed");
-  for (const el of document.querySelectorAll("button, input, select, textarea")) {
+  for (const el of document.querySelectorAll(
+    "button, input, select, textarea",
+  )) {
     if (el.dataset.text !== "copy") el.disabled = true;
   }
   document.getElementById("chat").hidden = true;
@@ -4128,9 +4901,11 @@ const CLOSED = [
 ];
 
 start().catch(() => {
-  document.body.replaceChildren(...CLOSED.map((line) => {
-    const p = document.createElement("p");
-    p.textContent = line;
-    return p;
-  }));
+  document.body.replaceChildren(
+    ...CLOSED.map((line) => {
+      const p = document.createElement("p");
+      p.textContent = line;
+      return p;
+    }),
+  );
 });

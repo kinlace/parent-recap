@@ -29,12 +29,12 @@ If sign-in fails with "the agent's return address isn't one it registered", tell
 
 Nothing to type. The portal reads the tools from the server. Expect four, all under read-only, none flagged:
 
-| Tool | Title | Annotations |
-|---|---|---|
-| `list_sources` | Which school services Parent Recap reads, and how up to date | readOnlyHint true, destructiveHint false, openWorldHint false |
-| `recent_messages` | Recent messages from Wilma, the school, daycare and clubs | same |
-| `brief` | The evening Brief: the day's school news and to-dos | same |
-| `upcoming` | Coming up for the kids: exams, trips, things to bring, days off | same |
+| Tool              | Title                                                           | Annotations                                                   |
+| ----------------- | --------------------------------------------------------------- | ------------------------------------------------------------- |
+| `list_sources`    | Which school services Parent Recap reads, and how up to date    | readOnlyHint true, destructiveHint false, openWorldHint false |
+| `recent_messages` | Recent messages from Wilma, the school, daycare and clubs       | same                                                          |
+| `brief`           | The evening Brief: the day's school news and to-dos             | same                                                          |
+| `upcoming`        | Coming up for the kids: exams, trips, things to bring, days off | same                                                          |
 
 If any tool is flagged for a missing title or annotation, stop and tell Zhao.
 
@@ -171,33 +171,33 @@ Tool reference: https://github.com/kinlace/parent-recap/blob/main/docs/agent-con
 
 Mapped to Anthropic's connector review criteria (RC), the submission requirements (SR) and the Software Directory Policy (DP).
 
-| # | Requirement | Source | Status |
-|---|---|---|---|
-| 1 | Remote server over HTTPS, Streamable HTTP | SR, DP 5F | ✅ `https://gateway.parentrecap.com/mcp` |
-| 2 | Every tool has a `title` and `readOnlyHint` or `destructiveHint` | SR, RC, DP 5E | ✅ All four hosted tools: title, readOnlyHint true, destructiveHint false, openWorldHint false (`agent_connector.py`, `_READS_ONLY`) |
-| 3 | Tool names 64 characters or fewer | RC, DP 5C | ✅ Longest is `recent_messages` |
-| 4 | Read and write split into separate tools; no catch-all API tool | RC | ✅ Four purpose-built read tools, no write tools |
-| 5 | Narrow, accurate descriptions; no prompt-injection patterns | RC, DP 2A-2G | ✅ Descriptions say what each tool answers; none tells Claude to prefer it or call other tools. They avoid claiming reading changes nothing in Wilma (#1177) |
-| 6 | Valid calls succeed; errors are specific, not generic | RC, DP 5A | ✅ Bad input returns a message naming the problem, such as an unknown date listing the dates there are Briefs for. An unexpected failure returns a short generic line; rare, but a reviewer could see it |
-| 7 | Responses sized to the task | RC, DP 5B | ✅ Windows are bounded by `days`, `kid` and `source`; the hosted archive keeps 30 days |
-| 8 | No conversation data beyond what the tool needs; no reading Claude's memory or history | RC, DP 1E, 1G | ✅ Only a count per tool name is kept, never arguments or conversation |
-| 9 | Own first-party API; server domain matches the service | RC, DP 3F | ✅ `parentrecap.com` and `gateway.parentrecap.com` are ours |
-| 10 | OAuth 2.0 for authenticated services; certificates from a recognised authority | SR, DP 5D | ✅ OAuth 2.1 with PKCE, CIMD and DCR; HTTPS via Caddy |
-| 11 | `401` with `resource_metadata`; metadata reachable; S256 advertised | Auth docs | ✅ Checked live on 2026-12-12 |
-| 12 | Redirect `https://claude.ai/api/mcp/auth_callback` accepted | Auth docs | ⚠️ Should work (HTTPS redirect URIs from CIMD or DCR are taken exactly), but not yet run in Claude. Step 0 proves it |
-| 13 | Claude Code loopback redirect matched on any port | Auth docs | ⚠️ Gap. Redirect URIs are matched exactly, and Claude Code's CIMD lists `http://localhost/callback` without a port, so Claude Code's sign-in fails. claude.ai, Desktop and mobile are not affected. Code change: #1198 |
-| 14 | Token endpoint takes form-urlencoded; `invalid_grant` on a bad refresh; refresh tokens rotate; endpoints answer within 10 s | Auth docs | ✅ |
-| 15 | Tested as a custom connector in Claude (and/or MCP Inspector) | SR, RC, testing | ⚠️ Not yet done in Claude. Step 0 |
-| 16 | Privacy policy URL covering collection, use, storage, sharing, retention, contact | SR, DP 3A | ✅ parentrecap.com/privacy/ has "If you connect an AI agent" (names Claude), the 30-day retention, the controller and contact |
-| 17 | Verified contact and support channel | DP 3B | ✅ hello@parentrecap.com, parentrecap.com/contact/ |
-| 18 | Public documentation of how it works and how to troubleshoot | SR, RC, DP 3C | ✅ docs/agent-connector-tools.md (public repo) |
-| 19 | Test account with sample data | DP 3D, testing | ✅ Demo Household, password sign-in, data rolls forward nightly |
-| 20 | At least three working example prompts | DP 3E | ✅ Five, in section 4 |
-| 21 | Icon | SR | ✅ 512×512 PNG |
-| 22 | Not an unsupported use case (money, generative media, ads, adult) | RC, DP 4 | ✅ |
-| 23 | Privacy of users and third parties | DP 1D | ✅ Other people's names become placeholders; sensitive messages are held back. See the risks below about children's data |
-| 24 | Submitter on a paid plan (Owner on Team or Enterprise) | Publish docs | ⚠️ Confirm Xi's plan and role before starting |
-| 25 | Listing usable by anyone who finds it | Listing quality | ✅ Sign-up is open through the public Invite Link (#1176), up to 25 Households; once full, the sign-up page says so with the contact address |
+| #   | Requirement                                                                                                                 | Source          | Status                                                                                                                                                                                                                 |
+| --- | --------------------------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Remote server over HTTPS, Streamable HTTP                                                                                   | SR, DP 5F       | ✅ `https://gateway.parentrecap.com/mcp`                                                                                                                                                                               |
+| 2   | Every tool has a `title` and `readOnlyHint` or `destructiveHint`                                                            | SR, RC, DP 5E   | ✅ All four hosted tools: title, readOnlyHint true, destructiveHint false, openWorldHint false (`agent_connector.py`, `_READS_ONLY`)                                                                                   |
+| 3   | Tool names 64 characters or fewer                                                                                           | RC, DP 5C       | ✅ Longest is `recent_messages`                                                                                                                                                                                        |
+| 4   | Read and write split into separate tools; no catch-all API tool                                                             | RC              | ✅ Four purpose-built read tools, no write tools                                                                                                                                                                       |
+| 5   | Narrow, accurate descriptions; no prompt-injection patterns                                                                 | RC, DP 2A-2G    | ✅ Descriptions say what each tool answers; none tells Claude to prefer it or call other tools. They avoid claiming reading changes nothing in Wilma (#1177)                                                           |
+| 6   | Valid calls succeed; errors are specific, not generic                                                                       | RC, DP 5A       | ✅ Bad input returns a message naming the problem, such as an unknown date listing the dates there are Briefs for. An unexpected failure returns a short generic line; rare, but a reviewer could see it               |
+| 7   | Responses sized to the task                                                                                                 | RC, DP 5B       | ✅ Windows are bounded by `days`, `kid` and `source`; the hosted archive keeps 30 days                                                                                                                                 |
+| 8   | No conversation data beyond what the tool needs; no reading Claude's memory or history                                      | RC, DP 1E, 1G   | ✅ Only a count per tool name is kept, never arguments or conversation                                                                                                                                                 |
+| 9   | Own first-party API; server domain matches the service                                                                      | RC, DP 3F       | ✅ `parentrecap.com` and `gateway.parentrecap.com` are ours                                                                                                                                                            |
+| 10  | OAuth 2.0 for authenticated services; certificates from a recognised authority                                              | SR, DP 5D       | ✅ OAuth 2.1 with PKCE, CIMD and DCR; HTTPS via Caddy                                                                                                                                                                  |
+| 11  | `401` with `resource_metadata`; metadata reachable; S256 advertised                                                         | Auth docs       | ✅ Checked live on 2026-12-12                                                                                                                                                                                          |
+| 12  | Redirect `https://claude.ai/api/mcp/auth_callback` accepted                                                                 | Auth docs       | ⚠️ Should work (HTTPS redirect URIs from CIMD or DCR are taken exactly), but not yet run in Claude. Step 0 proves it                                                                                                   |
+| 13  | Claude Code loopback redirect matched on any port                                                                           | Auth docs       | ⚠️ Gap. Redirect URIs are matched exactly, and Claude Code's CIMD lists `http://localhost/callback` without a port, so Claude Code's sign-in fails. claude.ai, Desktop and mobile are not affected. Code change: #1198 |
+| 14  | Token endpoint takes form-urlencoded; `invalid_grant` on a bad refresh; refresh tokens rotate; endpoints answer within 10 s | Auth docs       | ✅                                                                                                                                                                                                                     |
+| 15  | Tested as a custom connector in Claude (and/or MCP Inspector)                                                               | SR, RC, testing | ⚠️ Not yet done in Claude. Step 0                                                                                                                                                                                      |
+| 16  | Privacy policy URL covering collection, use, storage, sharing, retention, contact                                           | SR, DP 3A       | ✅ parentrecap.com/privacy/ has "If you connect an AI agent" (names Claude), the 30-day retention, the controller and contact                                                                                          |
+| 17  | Verified contact and support channel                                                                                        | DP 3B           | ✅ hello@parentrecap.com, parentrecap.com/contact/                                                                                                                                                                     |
+| 18  | Public documentation of how it works and how to troubleshoot                                                                | SR, RC, DP 3C   | ✅ docs/agent-connector-tools.md (public repo)                                                                                                                                                                         |
+| 19  | Test account with sample data                                                                                               | DP 3D, testing  | ✅ Demo Household, password sign-in, data rolls forward nightly                                                                                                                                                        |
+| 20  | At least three working example prompts                                                                                      | DP 3E           | ✅ Five, in section 4                                                                                                                                                                                                  |
+| 21  | Icon                                                                                                                        | SR              | ✅ 512×512 PNG                                                                                                                                                                                                         |
+| 22  | Not an unsupported use case (money, generative media, ads, adult)                                                           | RC, DP 4        | ✅                                                                                                                                                                                                                     |
+| 23  | Privacy of users and third parties                                                                                          | DP 1D           | ✅ Other people's names become placeholders; sensitive messages are held back. See the risks below about children's data                                                                                               |
+| 24  | Submitter on a paid plan (Owner on Team or Enterprise)                                                                      | Publish docs    | ⚠️ Confirm Xi's plan and role before starting                                                                                                                                                                          |
+| 25  | Listing usable by anyone who finds it                                                                                       | Listing quality | ✅ Sign-up is open through the public Invite Link (#1176), up to 25 Households; once full, the sign-up page says so with the contact address                                                                           |
 
 ## Known risks
 

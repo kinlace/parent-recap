@@ -50,8 +50,16 @@ messages:
         Usual hours on Fridays: 08:15–13:45
 expect:
   action_items:
-    - { kid: Aino, what: [eväs, eväät, evää, 便当, 午餐, 饭, 零食, lunch, snack], optional: true }
-    - { kid: Aino, what: [tanssikeng, kengä, 舞鞋, 鞋, dance shoes, shoes], optional: true }
+    - {
+        kid: Aino,
+        what: [eväs, eväät, evää, 便当, 午餐, 饭, 零食, lunch, snack],
+        optional: true,
+      }
+    - {
+        kid: Aino,
+        what: [tanssikeng, kengä, 舞鞋, 鞋, dance shoes, shoes],
+        optional: true,
+      }
   notices:
     must:
       # The earlier Notice's late start, beside the celebration, a word that the day starts then,
@@ -59,7 +67,16 @@ expect:
       - {
           text:
             [
-              ["11:00", "11.00", "klo 11", 11点, 11 点, 上午11, "11 am", "11am"],
+              [
+                "11:00",
+                "11.00",
+                "klo 11",
+                11点,
+                11 点,
+                上午11,
+                "11 am",
+                "11am",
+              ],
               [
                 syysjuhla,
                 juhla,

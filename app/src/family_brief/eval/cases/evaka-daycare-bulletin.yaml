@@ -32,22 +32,57 @@ messages:
       Terveisin Kotiloisten tiimi
 expect:
   action_items:
-    - { kid: Ilona, what: [varaa, varau, hoitoai, reserv, book, care time, 预约, 预订, 登记], by: 2026-11-29 }
     - {
         kid: Ilona,
-        what: [sisätoss, tossu, indoor shoe, slipper, 室内鞋, 拖鞋, tonttulak, christmas hat, elf hat, santa hat, 圣诞帽],
+        what:
+          [varaa, varau, hoitoai, reserv, book, care time, 预约, 预订, 登记],
+        by: 2026-11-29,
+      }
+    - {
+        kid: Ilona,
+        what:
+          [
+            sisätoss,
+            tossu,
+            indoor shoe,
+            slipper,
+            室内鞋,
+            拖鞋,
+            tonttulak,
+            christmas hat,
+            elf hat,
+            santa hat,
+            圣诞帽,
+          ],
         optional: true,
       }
   calendar_events:
-    - { title: [pikkujoulu, christmas party, christmas celebration, 圣诞, 节日聚会], start: 2026-11-30T09:30 }
+    - {
+        title:
+          [pikkujoulu, christmas party, christmas celebration, 圣诞, 节日聚会],
+        start: 2026-11-30T09:30,
+      }
   notices:
     must:
       - {
           text:
             [
               [pikkujoulu, christmas party, christmas celebration, 圣诞],
-              [" 30.11", "11月30", "30 nov", "nov 30", "30. marras", maanantai, monday, 周一, 星期一],
+              [
+                " 30.11",
+                "11月30",
+                "30 nov",
+                "nov 30",
+                "30. marras",
+                maanantai,
+                monday,
+                周一,
+                星期一,
+              ],
             ],
           where: anywhere,
         }
-      - { text: [[sisätoss, tossu, indoor shoe, slipper, 室内鞋, 拖鞋]], where: anywhere }
+      - {
+          text: [[sisätoss, tossu, indoor shoe, slipper, 室内鞋, 拖鞋]],
+          where: anywhere,
+        }

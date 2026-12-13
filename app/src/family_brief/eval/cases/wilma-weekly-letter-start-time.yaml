@@ -39,8 +39,20 @@ expect:
           text:
             [
               ["9.45", "9:45"],
-              [" 5.10", "10/5", "10月5", "5 oct", "oct 5", "october 5", "5 october", 周一, 星期一,
-               maanantai, monday, " mon "],
+              [
+                " 5.10",
+                "10/5",
+                "10月5",
+                "5 oct",
+                "oct 5",
+                "october 5",
+                "5 october",
+                周一,
+                星期一,
+                maanantai,
+                monday,
+                " mon ",
+              ],
             ],
         }
     must_not:

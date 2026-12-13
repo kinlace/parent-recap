@@ -20,12 +20,32 @@ messages:
       Mukaan eväät sekä tanssikengät omassa kassissa.
 expect:
   action_items:
-    - { kid: Aino, what: [eväs, eväät, evää, 便当, 午餐, 饭, 零食, lunch, snack], optional: true }
-    - { kid: Aino, what: [tanssikeng, kengä, 舞鞋, 鞋, dance shoes, shoes], optional: true }
+    - {
+        kid: Aino,
+        what: [eväs, eväät, evää, 便当, 午餐, 饭, 零食, lunch, snack],
+        optional: true,
+      }
+    - {
+        kid: Aino,
+        what: [tanssikeng, kengä, 舞鞋, 鞋, dance shoes, shoes],
+        optional: true,
+      }
   calendar_events:
     - {
         title:
-          [syysjuhla, juhla, 秋季, 庆典, 庆祝, 联欢, 演出, celebration, festival, party, show],
+          [
+            syysjuhla,
+            juhla,
+            秋季,
+            庆典,
+            庆祝,
+            联欢,
+            演出,
+            celebration,
+            festival,
+            party,
+            show,
+          ],
         optional: true,
       }
   notices:
@@ -34,7 +54,16 @@ expect:
           kid: Aino,
           text:
             [
-              ["11:00", "11.00", "klo 11", 11点, 11 点, 上午11, "11 am", "11am"],
+              [
+                "11:00",
+                "11.00",
+                "klo 11",
+                11点,
+                11 点,
+                上午11,
+                "11 am",
+                "11am",
+              ],
               [
                 周五,
                 星期五,

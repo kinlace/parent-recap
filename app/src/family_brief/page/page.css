@@ -1,34 +1,40 @@
 /* The "Setup proposal" prototype's look, in the system font: the page loads nothing else. */
 :root {
-  --bg: #EDF0F3;
-  --panel: #FFFFFF;
-  --panel-2: #F5F7F9;
-  --ink: #12161B;
-  --ink-2: #39414B;
-  --muted: #6A7380;
-  --line: #D8DDE4;
-  --accent: #C8731A;
-  --accent-soft: #FBEAD5;
-  --accent-line: #E2A65B;
-  --bad: #B8392B;
-  --bad-soft: #F8E1DD;
-  --good: #2C7A57;
-  --good-soft: #E3F1EA;
-  --tick: #2E9A5A;
-  --chip: #E3E7EC;
-  --chip-on: #12161B;
-  --chip-on-ink: #FFFFFF;
-  --shadow: 0 1px 0 rgba(18, 22, 27, .04), 0 12px 32px -18px rgba(18, 22, 27, .35);
-  --sys: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue",
-    Helvetica, Arial, sans-serif;
+  --bg: #edf0f3;
+  --panel: #ffffff;
+  --panel-2: #f5f7f9;
+  --ink: #12161b;
+  --ink-2: #39414b;
+  --muted: #6a7380;
+  --line: #d8dde4;
+  --accent: #c8731a;
+  --accent-soft: #fbead5;
+  --accent-line: #e2a65b;
+  --bad: #b8392b;
+  --bad-soft: #f8e1dd;
+  --good: #2c7a57;
+  --good-soft: #e3f1ea;
+  --tick: #2e9a5a;
+  --chip: #e3e7ec;
+  --chip-on: #12161b;
+  --chip-on-ink: #ffffff;
+  --shadow:
+    0 1px 0 rgba(18, 22, 27, 0.04), 0 12px 32px -18px rgba(18, 22, 27, 0.35);
+  --sys:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "Helvetica Neue", Helvetica, Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
   color-scheme: light;
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 /* Hidden stays hidden, whatever display a class gives the element. */
-[hidden] { display: none !important; }
+[hidden] {
+  display: none !important;
+}
 
 body {
   margin: 0;
@@ -47,7 +53,11 @@ header {
   padding: 20px 24px 12px;
 }
 
-.product { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; }
+.product {
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+}
 
 .switch select {
   font: inherit;
@@ -96,13 +106,24 @@ h2 {
   margin: 8px 0;
 }
 
-p { margin: 0 0 12px; }
+p {
+  margin: 0 0 12px;
+}
 
-.note { color: var(--muted); margin: 0 0 24px; }
+.note {
+  color: var(--muted);
+  margin: 0 0 24px;
+}
 
-.hint { color: var(--muted); font-size: 13px; margin: 0; }
+.hint {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0;
+}
 
-.ready { font-weight: 600; }
+.ready {
+  font-weight: 600;
+}
 
 /* ── The phase strip: six boxes in a row, the current one dark, done ones with a green tick. */
 
@@ -125,7 +146,9 @@ p { margin: 0 0 12px; }
   color: var(--muted);
 }
 
-.phases b { font-weight: 600; }
+.phases b {
+  font-weight: 600;
+}
 
 .phases li[aria-current="step"] {
   border-color: var(--chip-on);
@@ -133,9 +156,14 @@ p { margin: 0 0 12px; }
   color: var(--chip-on-ink);
 }
 
-.phases li.done { color: var(--ink-2); }
+.phases li.done {
+  color: var(--ink-2);
+}
 
-.phases li.done b::after { content: " ✓"; color: var(--good); }
+.phases li.done b::after {
+  content: " ✓";
+  color: var(--good);
+}
 
 /* ── Choices: each option a box; a chosen one is warm, not green. */
 
@@ -148,16 +176,21 @@ fieldset {
   gap: 8px;
 }
 
-legend { font-weight: 600; font-size: 15px; margin-bottom: 8px; padding: 0; }
+legend {
+  font-weight: 600;
+  font-size: 15px;
+  margin-bottom: 8px;
+  padding: 0;
+}
 
 fieldset label {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 11px 14px;
-  border: 1px solid #D9DDE3;
+  border: 1px solid #d9dde3;
   border-radius: 10px;
-  background: #F6F7F9;
+  background: #f6f7f9;
   cursor: pointer;
   font-size: 15px;
 }
@@ -168,7 +201,13 @@ fieldset label:has(input:checked) {
 }
 
 input[type="radio"],
-input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; flex: none; }
+input[type="checkbox"] {
+  accent-color: var(--accent);
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  flex: none;
+}
 
 /* ── Buttons are pills; the main action is dark. */
 
@@ -191,7 +230,9 @@ button.secondary {
   color: var(--ink);
 }
 
-button.secondary:hover { background: var(--panel-2); }
+button.secondary:hover {
+  background: var(--panel-2);
+}
 
 button:focus-visible,
 .field input:focus-visible,
@@ -204,7 +245,10 @@ summary:focus-visible {
   outline-offset: 2px;
 }
 
-button:disabled { opacity: 0.45; cursor: default; }
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 
 button.link {
   min-height: 0;
@@ -217,13 +261,24 @@ button.link {
   text-decoration: underline;
 }
 
-.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
 
 /* ── Fields */
 
-.details { display: grid; gap: 12px; }
+.details {
+  display: grid;
+  gap: 12px;
+}
 
-.field { display: grid; gap: 4px; }
+.field {
+  display: grid;
+  gap: 4px;
+}
 
 .field label,
 fieldset .field label {
@@ -237,7 +292,8 @@ fieldset .field label {
   color: var(--ink-2);
 }
 
-.field input, .field select {
+.field input,
+.field select {
   font: inherit;
   font-size: 15px;
   min-height: 38px;
@@ -248,21 +304,35 @@ fieldset .field label {
   color: var(--ink);
 }
 
-.field input:disabled { background: var(--panel-2); }
+.field input:disabled {
+  background: var(--panel-2);
+}
 
-.field input[aria-invalid] { border-color: var(--bad); }
+.field input[aria-invalid] {
+  border-color: var(--bad);
+}
 
 /* What a plan an AI needs, quiet beside its name. */
-.plan { color: var(--muted); }
+.plan {
+  color: var(--muted);
+}
 
 /* The partner's address and language side by side. */
-#partner-details { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+#partner-details {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
 
 /* What the partner's address is for, folded under both fields (#823). */
-#partner-details > .more { grid-column: 1 / -1; margin: 0; }
+#partner-details > .more {
+  grid-column: 1 / -1;
+  margin: 0;
+}
 
 /* Who gets the Brief, one row each: the address, the language and Remove side by side. */
-.recipients { display: grid; gap: 12px; }
+.recipients {
+  display: grid;
+  gap: 12px;
+}
 
 .recipient {
   display: grid;
@@ -271,9 +341,13 @@ fieldset .field label {
   align-items: end;
 }
 
-.recipient .remove { min-height: 38px; }
+.recipient .remove {
+  min-height: 38px;
+}
 
-.add-recipient { margin: 0; }
+.add-recipient {
+  margin: 0;
+}
 
 /* ── Welcome's "Have these ready": a quiet box, folded until the parent opens it. */
 
@@ -285,7 +359,10 @@ fieldset .field label {
   background: var(--panel-2);
 }
 
-.have-ready summary { font-weight: 600; cursor: pointer; }
+.have-ready summary {
+  font-weight: 600;
+  cursor: pointer;
+}
 
 .have-ready dl {
   display: grid;
@@ -294,24 +371,49 @@ fieldset .field label {
   margin: 10px 0 12px;
 }
 
-.have-ready dt { font-weight: 600; }
+.have-ready dt {
+  font-weight: 600;
+}
 
-.have-ready dd { margin: 0; color: var(--ink-2); }
+.have-ready dd {
+  margin: 0;
+  color: var(--ink-2);
+}
 
 /* ── "More": background a step doesn't need, folded under one small line. */
 
-.more { margin: 12px 0 0; }
+.more {
+  margin: 12px 0 0;
+}
 
-.more summary { cursor: pointer; color: var(--ink-2); font-size: 13px; }
+.more summary {
+  cursor: pointer;
+  color: var(--ink-2);
+  font-size: 13px;
+}
 
-.more p, .more ol { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
+.more p,
+.more ol {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 8px 0 0;
+}
 
-.more ol { padding-left: 20px; }
+.more ol {
+  padding-left: 20px;
+}
 
 /* Gmail's three steps, the first a button. */
-.steps { display: grid; gap: 6px; margin: 0 0 16px; padding-left: 20px; }
+.steps {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 16px;
+  padding-left: 20px;
+}
 
-.details > .steps { margin: 0; }
+.details > .steps {
+  margin: 0;
+}
 
 /* ── What a step said: a quiet box, green once it's done, red-tinted when it failed. */
 
@@ -323,14 +425,26 @@ fieldset .field label {
   color: var(--ink-2);
 }
 
-.status p { margin: 0; }
+.status p {
+  margin: 0;
+}
 
-.status button { margin-top: 10px; margin-right: 6px; }
+.status button {
+  margin-top: 10px;
+  margin-right: 6px;
+}
 
 /* How far an install of Codex or Claude Code has got: without a share, the browser's moving bar. */
-.install-progress progress { display: block; width: 100%; margin: 10px 0 6px; accent-color: var(--accent); }
+.install-progress progress {
+  display: block;
+  width: 100%;
+  margin: 10px 0 6px;
+  accent-color: var(--accent);
+}
 
-.install-progress p + p { margin-top: 4px; }
+.install-progress p + p {
+  margin-top: 4px;
+}
 
 .status[data-result="ready"],
 .status[data-result="gmail.saved"],
@@ -351,12 +465,17 @@ fieldset .field label {
 .status.fail {
   border-color: transparent;
   background: var(--bad-soft);
-  color: #8E2A1F;
+  color: #8e2a1f;
 }
 
-.status .actions:not(:has(button:not([hidden]))) { display: none; }
+.status .actions:not(:has(button:not([hidden]))) {
+  display: none;
+}
 
-.status .actions button { margin-top: 10px; margin-right: 0; }
+.status .actions button {
+  margin-top: 10px;
+  margin-right: 0;
+}
 
 .status code {
   display: block;
@@ -367,23 +486,29 @@ fieldset .field label {
 
 /* Why a step failed, small, folded as "Details for the Parent Recap team", for a photo of the
    screen to carry, with its Copy button. A check on Check and Finish that isn't OK has its own. */
-.status .why, .checks .why {
+.status .why,
+.checks .why {
   margin-top: 10px;
   color: var(--ink-2);
   font-size: 13px;
 }
 
-.status .why summary, .checks .why summary { cursor: pointer; }
+.status .why summary,
+.checks .why summary {
+  cursor: pointer;
+}
 
 .status .why .hint {
   margin: 0;
 }
 
-.status .why button, .checks .why button {
+.status .why button,
+.checks .why button {
   margin-top: 6px;
 }
 
-.status .reason, .checks .reason {
+.status .reason,
+.checks .reason {
   margin: 8px 0 0;
   font: 11px/1.4 var(--mono);
   white-space: pre-wrap;
@@ -408,7 +533,10 @@ fieldset .field label {
   color: var(--ink);
 }
 
-.install button { margin-top: 0; flex: none; }
+.install button {
+  margin-top: 0;
+  flex: none;
+}
 
 .error {
   margin: 0;
@@ -443,15 +571,34 @@ fieldset .field label {
   text-align: left;
 }
 
-.sources button::before { content: "○"; color: #CFD3D9; width: 1em; text-align: center; }
+.sources button::before {
+  content: "○";
+  color: #cfd3d9;
+  width: 1em;
+  text-align: center;
+}
 
-.sources li[aria-current="step"] button { border-color: var(--accent-line); background: var(--accent-soft); }
+.sources li[aria-current="step"] button {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
 
-.sources li[aria-current="step"] button::before { content: "◐"; color: var(--accent); }
+.sources li[aria-current="step"] button::before {
+  content: "◐";
+  color: var(--accent);
+}
 
-.sources li[data-status="done"] button::before { content: "✓"; color: var(--tick); font-weight: 700; }
+.sources li[data-status="done"] button::before {
+  content: "✓";
+  color: var(--tick);
+  font-weight: 700;
+}
 
-.sources .state { color: var(--muted); font-size: 13px; font-weight: 400; }
+.sources .state {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
 
 /* The hand-off once a Source is connected: which one is next. */
 .handoff {
@@ -462,20 +609,34 @@ fieldset .field label {
   font-weight: 500;
 }
 
-.sources li[data-status="done"] .state { color: var(--good); font-weight: 600; }
+.sources li[data-status="done"] .state {
+  color: var(--good);
+  font-weight: 600;
+}
 
-.source { margin: 0 0 16px; }
+.source {
+  margin: 0 0 16px;
+}
 
 /* Where a step's result goes, under what it's about. */
-.slot:empty { display: none; }
+.slot:empty {
+  display: none;
+}
 
-#wilma-towns, #source-myclub fieldset { margin: 0; }
+#wilma-towns,
+#source-myclub fieldset {
+  margin: 0;
+}
 
 /* MyClub's "Where to find the link" sits between its button and its form. */
-#source-myclub > .more { margin: 0 0 16px; }
+#source-myclub > .more {
+  margin: 0 0 16px;
+}
 
 /* The calendar links' "Where to find the link" sits between its text and its form. */
-#source-calendar_link > .more { margin: 0 0 16px; }
+#source-calendar_link > .more {
+  margin: 0 0 16px;
+}
 
 /* Adding a Kid, under the link form once there's a Kid to link: set apart from it. */
 #myclub-form:not([hidden]) + #myclub-kid-form {
@@ -484,24 +645,53 @@ fieldset .field label {
   border-top: 1px solid var(--line);
 }
 
-.kids, .groups { margin: 8px 0 0; padding-left: 20px; }
+.kids,
+.groups {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
 
-.towns:empty { display: none; }
+.towns:empty {
+  display: none;
+}
 
 /* A long name wraps beside its radio button, which stays by the first line. */
-.towns label { align-items: flex-start; }
+.towns label {
+  align-items: flex-start;
+}
 
-.towns input { margin-top: 1px; margin-top: calc((1lh - 16px) / 2); }
+.towns input {
+  margin-top: 1px;
+  margin-top: calc((1lh - 16px) / 2);
+}
 
-.towns .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.towns .name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
-.towns .town { color: var(--muted); font-size: 13px; margin-left: auto; }
-.towns .town-wide { display: block; color: var(--muted); font-size: 13px; }
-.towns .address { display: block; color: var(--muted); font-size: 13px; }
-
+.towns .town {
+  color: var(--muted);
+  font-size: 13px;
+  margin-left: auto;
+}
+.towns .town-wide {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+.towns .address {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
 
 /* Why the town box is still greyed out, right under it, turning while the wilma CLI installs. */
-.wait { font-size: 13px; margin: 6px 0 4px; }
+.wait {
+  font-size: 13px;
+  margin: 6px 0 4px;
+}
 
 .wait.busy::before {
   animation: turn 0.8s linear infinite;
@@ -516,14 +706,22 @@ fieldset .field label {
   width: 10px;
 }
 
-@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .wait.busy::before { animation: none; }
+  .wait.busy::before {
+    animation: none;
+  }
 }
 
 /* MyClub's own page, with what to click boxed and numbered in the picture as in the steps. */
-.screenshot { margin: 12px 0 0; }
+.screenshot {
+  margin: 12px 0 0;
+}
 
 .screenshot img {
   display: block;
@@ -534,14 +732,22 @@ fieldset .field label {
   background: var(--panel);
 }
 
-#source-myclub .more ol, #source-myclub .more p { color: var(--ink-2); }
+#source-myclub .more ol,
+#source-myclub .more p {
+  color: var(--ink-2);
+}
 
 /* ── WhatsApp's QR code, drawn on the page: black on white inside its quiet zone, large enough
    for a phone to read off the screen. */
 
-.whatsapp-steps { margin: 0 0 12px; padding-left: 22px; }
+.whatsapp-steps {
+  margin: 0 0 12px;
+  padding-left: 22px;
+}
 
-.qr { margin: 0 0 12px; }
+.qr {
+  margin: 0 0 12px;
+}
 
 .qr svg {
   display: block;
@@ -564,36 +770,80 @@ fieldset .field label {
   background: var(--panel);
 }
 
-.working li::before { content: "✓"; color: var(--tick); font-weight: 700; width: 1em; text-align: center; }
+.working li::before {
+  content: "✓";
+  color: var(--tick);
+  font-weight: 700;
+  width: 1em;
+  text-align: center;
+}
 
-.working li[data-status="to-do"]::before { content: "○"; color: #CFD3D9; }
+.working li[data-status="to-do"]::before {
+  content: "○";
+  color: #cfd3d9;
+}
 
-.working li[aria-current="step"] { border-color: var(--accent-line); background: var(--accent-soft); }
+.working li[aria-current="step"] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
 
-.working li[aria-current="step"]::before { content: "◐"; color: var(--accent); }
+.working li[aria-current="step"]::before {
+  content: "◐";
+  color: var(--accent);
+}
 
-#working-bar { display: block; width: 100%; margin: 0 0 16px; accent-color: var(--accent); }
+#working-bar {
+  display: block;
+  width: 100%;
+  margin: 0 0 16px;
+  accent-color: var(--accent);
+}
 
 /* ── Check: lists to tick, each Kid with the name the Brief calls them beside. */
 
-.ticks { display: grid; gap: 8px; }
+.ticks {
+  display: grid;
+  gap: 8px;
+}
 
-.ticks:empty { display: none; }
+.ticks:empty {
+  display: none;
+}
 
-fieldset label.all { background: var(--panel); }
+fieldset label.all {
+  background: var(--panel);
+}
 
 /* A WhatsApp group's digest option, under the group while it's ticked (#841). */
-.group { display: grid; gap: 4px; }
+.group {
+  display: grid;
+  gap: 4px;
+}
 
-.group label.digest-option { margin-left: 26px; padding: 7px 12px; font-size: 13px; }
+.group label.digest-option {
+  margin-left: 26px;
+  padding: 7px 12px;
+  font-size: 13px;
+}
 
-.group:not(:has(> label:first-child input:checked)) .digest-option { display: none; }
+.group:not(:has(> label:first-child input:checked)) .digest-option {
+  display: none;
+}
 
-.kid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: center; }
+.kid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
 
-.kid .name { overflow-wrap: anywhere; }
+.kid .name {
+  overflow-wrap: anywhere;
+}
 
-.kid input.everyday, .add .field input {
+.kid input.everyday,
+.add .field input {
   font: inherit;
   font-size: 15px;
   min-height: 38px;
@@ -604,28 +854,62 @@ fieldset label.all { background: var(--panel); }
   color: var(--ink);
 }
 
-.add { display: flex; align-items: flex-end; gap: 10px; }
+.add {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
 
-.add-open { margin: 0; }
+.add-open {
+  margin: 0;
+}
 
-.add .field { flex: 1; }
+.add .field {
+  flex: 1;
+}
 
-.checks { list-style: none; display: grid; gap: 8px; padding: 0; margin: 10px 0 0; }
+.checks {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  margin: 10px 0 0;
+}
 
-.checks li::before { content: "✓ "; color: var(--good); font-weight: 700; }
+.checks li::before {
+  content: "✓ ";
+  color: var(--good);
+  font-weight: 700;
+}
 
-.checks li[data-status="warn"]::before { content: "! "; color: var(--accent); }
+.checks li[data-status="warn"]::before {
+  content: "! ";
+  color: var(--accent);
+}
 
-.checks li[data-status="fail"]::before { content: "✗ "; color: #B3261E; }
+.checks li[data-status="fail"]::before {
+  content: "✗ ";
+  color: #b3261e;
+}
 
-.checks .state { color: var(--muted); font-size: 13px; }
+.checks .state {
+  color: var(--muted);
+  font-size: 13px;
+}
 
-.checks .hint { margin: 2px 0 0; }
+.checks .hint {
+  margin: 2px 0 0;
+}
 
 /* The step that fixes it, under what to do, such as skipping the Source for now. */
-.checks li > button { display: block; margin-top: 8px; }
+.checks li > button {
+  display: block;
+  margin-top: 8px;
+}
 
-.status[data-result="health.checking"] { border-color: var(--accent-line); }
+.status[data-result="health.checking"] {
+  border-color: var(--accent-line);
+}
 
 /* ── First Brief: the email as it will look in the inbox, on white */
 
@@ -636,58 +920,124 @@ iframe.brief {
   margin: 14px 0;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: #FFFFFF;
+  background: #ffffff;
 }
 
-#brief-sent { margin-top: 14px; }
+#brief-sent {
+  margin-top: 14px;
+}
 
 /* ── Finish: the outcome checklist, each ticked once it's true */
 
-#finish-install { display: grid; gap: 10px; justify-items: start; margin-bottom: 14px; }
+#finish-install {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  margin-bottom: 14px;
+}
 
-#finish-status p + p { margin-top: 6px; }
+#finish-status p + p {
+  margin-top: 6px;
+}
 
 .status[data-result="finish.installing"],
-.status[data-result="finish.checking"] { border-color: var(--accent-line); }
+.status[data-result="finish.checking"] {
+  border-color: var(--accent-line);
+}
 
-#finish-checklist { margin-bottom: 14px; }
+#finish-checklist {
+  margin-bottom: 14px;
+}
 
-#finish .more { margin-top: 8px; }
+#finish .more {
+  margin-top: 8px;
+}
 
 /* A health check that isn't OK: its checks, each with what to do, under it. */
-#finish-checklist .checks { margin: 8px 0 0 1.2em; }
+#finish-checklist .checks {
+  margin: 8px 0 0 1.2em;
+}
 
-#finish-stopped, #finish-closed { margin-bottom: 14px; }
+#finish-stopped,
+#finish-closed {
+  margin-bottom: 14px;
+}
 
 /* What Turn it on is about to do: not done yet, and no failure. */
-#finish-checklist li[data-status="to-do"]::before { content: "○ "; color: var(--muted); }
+#finish-checklist li[data-status="to-do"]::before {
+  content: "○ ";
+  color: var(--muted);
+}
 
 /* What the family may come back for later, set apart from setting up. */
-#finish-later { border-top: 1px solid var(--line); margin-top: 24px; padding-top: 16px; }
+#finish-later {
+  border-top: 1px solid var(--line);
+  margin-top: 24px;
+  padding-top: 16px;
+}
 
-#finish-later h3 { font-size: 15px; margin: 12px 0 6px; }
+#finish-later h3 {
+  font-size: 15px;
+  margin: 12px 0 6px;
+}
 
 /* ── "Stuck? Continue in the chat", one quiet line at the bottom of the step */
 
-.chat { margin-top: 20px; }
+.chat {
+  margin-top: 20px;
+}
 
-.chat > p { margin: 0; }
+.chat > p {
+  margin: 0;
+}
 
-.chat .status { margin-top: 10px; }
+.chat .status {
+  margin-top: 10px;
+}
 
 /* ── Phone width: one column, the phase strip in two rows of three. */
 @media (max-width: 600px) {
-  header { padding: 14px 16px 10px; }
-  main { padding: 0 12px 32px; gap: 12px; }
-  main > section { padding: 20px 18px; }
-  h1 { font-size: 24px; }
-  .phases { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  #partner-details { grid-template-columns: minmax(0, 1fr); }
-  .recipient { grid-template-columns: minmax(0, 1fr); }
-  .recipient .remove { justify-self: start; min-height: 0; }
-  .have-ready dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-  .have-ready dd + dt { margin-top: 8px; }
-  .install { flex-direction: column; align-items: stretch; }
-  .install button { align-self: flex-start; }
-  .kid { grid-template-columns: minmax(0, 1fr); }
+  header {
+    padding: 14px 16px 10px;
+  }
+  main {
+    padding: 0 12px 32px;
+    gap: 12px;
+  }
+  main > section {
+    padding: 20px 18px;
+  }
+  h1 {
+    font-size: 24px;
+  }
+  .phases {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  #partner-details {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .recipient {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .recipient .remove {
+    justify-self: start;
+    min-height: 0;
+  }
+  .have-ready dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .have-ready dd + dt {
+    margin-top: 8px;
+  }
+  .install {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .install button {
+    align-self: flex-start;
+  }
+  .kid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
