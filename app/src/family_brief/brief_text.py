@@ -54,6 +54,8 @@ class BriefText:
     not_read: str                       # {source} {reason}
     partly_read: str                    # {source} {reason}
     not_read_since: str                 # {source} {when}, as `date_time` writes it, {reason}
+    # A Linked Device a day or more without a connection (#1139): {source} {when}, as `date_time` writes it
+    not_connected_since: str
     may_be_incomplete: str              # {missed}
     missed_sep: str
     permission_denied: str
@@ -205,6 +207,8 @@ EN = BriefText(
     not_read="{source} not read ({reason})",
     partly_read="{source} partly read ({reason})",
     not_read_since="{source} not read since {when} ({reason})",
+    not_connected_since="{source} hasn't connected since {when}, so class group messages may be missing "
+                        "(update Parent Recap, or ask us through Parent Recap Check)",
     may_be_incomplete="⚠️ {missed}. Tonight's Brief may be incomplete.",
     missed_sep=", ",
     permission_denied="macOS permission denied",
@@ -326,6 +330,8 @@ ZH = BriefText(
     not_read="{source} 没读到（{reason}）",
     partly_read="{source} 部分没读到（{reason}）",
     not_read_since="{source} 自 {when} 起没读到（{reason}）",
+    not_connected_since="{source} 自 {when} 起一直没连上，可能漏了班级群的消息（请更新 Parent Recap，"
+                        "或通过 Parent Recap Check 联系我们）",
     may_be_incomplete="⚠️ {missed}，今天的日报可能缺这一块。",
     missed_sep="，",
     permission_denied="macOS 权限被拒绝",
@@ -429,6 +435,8 @@ FI = BriefText(
     not_read="{source} jäi lukematta ({reason})",
     partly_read="{source} luettiin vain osittain ({reason})",
     not_read_since="{source} on jäänyt lukematta {when} lähtien ({reason})",
+    not_connected_since="{source} ei ole saanut yhteyttä {when} jälkeen, joten luokan ryhmien viestejä voi "
+                        "puuttua (päivitä Parent Recap tai kysy meiltä Parent Recap Checkin kautta)",
     may_be_incomplete="⚠️ {missed}. Tämäniltaisesta koosteesta voi puuttua jotain.",
     missed_sep=", ",
     permission_denied="macOS ei antanut käyttöoikeutta",

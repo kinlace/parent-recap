@@ -48,6 +48,7 @@ You translate the fixed text of a program that emails a Household a daily Brief 
   "not_read": "{source} not read ({reason})",
   "partly_read": "{source} partly read ({reason})",
   "not_read_since": "{source} not read since {when} ({reason})",
+  "not_connected_since": "{source} hasn't connected since {when}, so class group messages may be missing (update Parent Recap, or ask us through Parent Recap Check)",
   "may_be_incomplete": "⚠️ {missed}. Tonight's Brief may be incomplete.",
   "missed_sep": ", ",
   "permission_denied": "macOS permission denied",

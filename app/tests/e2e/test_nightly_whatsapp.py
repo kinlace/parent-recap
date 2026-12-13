@@ -1,6 +1,7 @@
 """The evening run reads WhatsApp from the Linked Device's message store (ADR 0027): the picked
 groups' messages reach the Brief once, the store is pruned, the picked groups' ids are written for
-the always-running job, and a link that needs a new pairing is in the coverage line. A group marked
+the always-running job, and a link that needs a new pairing, or hasn't connected for a day (#1139), is
+in the coverage line. A group marked
 for a digest gets a few lines of its other talk in the Brief (#841). The Linked Device is faked as
 the files it leaves (fake_sources.WhatsApp)."""
 from __future__ import annotations
@@ -272,6 +273,76 @@ def test_groups_picked_without_a_pairing_are_not_read_since_whatsapp_last_was(ha
         "\n⚠️ WhatsApp not read since Sat 26 Sep 21:00 (needs a new pairing). Tonight's Brief may be incomplete.")
     # Still behind, so the first run after the pairing reaches back to then.
     assert harness.state()["source_caught_up_at"]["whatsapp"] == (NOW - timedelta(days=1)).isoformat()
+
+
+# ── A paired link that hasn't connected for a day or more (#1139)
+
+def not_connected_for(harness, hours: int | None) -> None:
+    """The Linked Device paired and not connected now, last connected `hours` ago, or never since
+    it was paired with None."""
+    last = None if hours is None else (NOW - timedelta(hours=hours)).isoformat()
+    harness.source_fakes["whatsapp"].status(paired=True, connected_since=None, last_connected=last,
+                                            link_ended_at=None)
+
+
+@pytest.mark.parametrize("language, line", [
+    ("en", "⚠️ WhatsApp hasn't connected since Sat 26 Sep 15:00, so class group messages may be missing "
+           "(update Parent Recap, or ask us through Parent Recap Check). Tonight's Brief may be incomplete."),
+    ("zh", "⚠️ WhatsApp 自 9月26日 周六 15:00 起一直没连上，可能漏了班级群的消息（请更新 Parent Recap，"
+           "或通过 Parent Recap Check 联系我们），今天的日报可能缺这一块。"),
+    ("fi", "⚠️ WhatsApp ei ole saanut yhteyttä la 26.9. klo 15.00 jälkeen, joten luokan ryhmien viestejä voi "
+           "puuttua (päivitä Parent Recap tai kysy meiltä Parent Recap Checkin kautta). "
+           "Tämäniltaisesta koosteesta voi puuttua jotain."),
+])
+def test_a_link_a_day_without_a_connection_says_so_in_the_brief(harness, whatsapp_only, language, line):
+    harness.config["summary_language"] = language
+    not_connected_for(harness, 30)
+
+    assert harness.run() == 0
+
+    [email] = harness.sent
+    assert coverage_line(harness).endswith("\n" + line)
+    assert without_unread_note(email.text).count("⚠️") == 1
+    # Still read, so the Run Report keeps its count and the hours as before.
+    report = json.loads(harness.state_path.with_name("last-run.json").read_text())
+    assert report["sources"]["whatsapp"] == {"read": 3, "not_connected_hours": 30}
+
+
+@pytest.mark.parametrize("hours", [5, 0, None], ids=["five-hours", "connected", "never-connected"])
+def test_a_link_less_than_a_day_without_a_connection_says_nothing(harness, whatsapp_only, hours):
+    if hours != 0:  # else the fake's own status: connected now
+        not_connected_for(harness, hours)
+
+    assert harness.run() == 0
+
+    assert coverage_line(harness).endswith("WhatsApp 3 messages")
+
+
+def test_a_link_whatsapp_ended_says_only_that_it_needs_a_new_pairing(harness):
+    harness.config["summary_language"] = "en"
+    harness.model_reply = SAYS_SOMETHING
+    one_gmail_message(harness)
+    harness.sources["whatsapp"] = list(TONIGHT)
+    harness.source_fakes["whatsapp"].status(paired=False, connected_since=None,
+                                            last_connected="2026-09-25T05:30:00.000Z",
+                                            link_ended_at="2026-09-26T05:30:00.000Z")
+
+    assert harness.run() == 0
+
+    assert coverage_line(harness).endswith(
+        "\n⚠️ WhatsApp not read since Sat 26 Sep 08:30 (needs a new pairing). Tonight's Brief may be incomplete.")
+    assert "connected" not in coverage_line(harness)
+
+
+@pytest.mark.parametrize("change", [{"enabled": False}, {"chats": []}], ids=["turned-off", "no-groups-picked"])
+def test_whatsapp_not_read_says_nothing_of_its_link(harness, whatsapp_only, change):
+    one_gmail_message(harness)
+    harness.config["whatsapp"].update(change)
+    not_connected_for(harness, 30)
+
+    assert harness.run() == 0
+
+    assert "connected" not in coverage_line(harness)
 
 
 def _mode(p: Path) -> int:
