@@ -53,6 +53,17 @@ jobs:
           echo "Changed outside the docs no test reads:"; echo "${others:-(nothing)}"
           echo "code=$([ -n "$others" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
+  format:
+    # Every file in Prettier's languages is in Prettier's format, with the version the shared
+    # Claude Code hook uses (.claude/settings.json, CONTRIBUTING.md). Not path-filtered, so it
+    # can be a required check (#544).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Prettier
+        run: npx --yes prettier@3.9.6 --check .
+
   test:
     needs: changes
     if: needs.changes.outputs.code == 'true'

@@ -1,5 +1,7 @@
-# The setup page's hand-formatted files: the editor's format-on-save hook would otherwise
-# reformat the whole file on every edit and bury the change in the diff.
-app/src/family_brief/page/index.html
-app/src/family_brief/page/page.css
-app/src/family_brief/page/page.js
+# Byte-for-byte test fixtures: the tests compare the program's output with these files exactly,
+# so a reformat would fail them (.ics, .txt, .md and .html alike).
+app/tests/golden/
+
+# Matt Pocock's vendored skills, kept as upstream wrote them (CONTRIBUTING.md, "Three kinds of
+# skills"): an update replaces them whole.
+.agents/
