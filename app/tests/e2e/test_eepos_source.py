@@ -12,7 +12,7 @@ import time_machine
 from conftest import NOW, SAYS_SOMETHING, eepos_entry, eepos_student, without_unread_note
 from fake_sources import EEPOS_PASSWORD
 from fake_system import LINUX
-from nights import normal_night
+from nights import archived_summary, normal_night
 
 from family_brief.sources.fi.eepos import collector as eepos
 
@@ -147,8 +147,22 @@ def cancelled_night(h) -> None:
         eepos_entry("Virtanen Mia, Viulu", "2026-09-30", "15:15:00", "16:00:00", students=(11,), canceled=True),
     ]}
     with_eepos(h)
-    h.model_reply = {"per_kid": [], "calendar_events": [],
-                     "message_digest": "**Mia**\n- Wed 30.9. 15:15 violin lesson cancelled"}
+    h.model_reply = told_under_its_kid
+
+
+def eepos_messages(prompt: str) -> list[dict]:
+    return [m for m in json.loads(prompt[prompt.index("{"):])["messages"] if m.get("source") == "eepos"]
+
+
+def told_under_its_kid(prompt: str) -> dict:
+    """The model's reply that tells the cancelled lesson as a notice under Mia, citing it by the
+    id the payload gives it."""
+    ids = [m["external_id"] for m in eepos_messages(prompt)]
+    return {"per_kid": [{"kid": "Mia", "notices": [{"text": "Wed 30.9. 15:15 violin lesson cancelled",
+                                                     "refs": ids}],
+                         "action_items": []}],
+            "calendar_events": [],
+            "message_digest": "**Mia**\n- Wed 30.9. 15:15 violin lesson cancelled"}
 
 
 def test_a_cancelled_lesson_is_told_under_its_kid_once_and_is_no_calendar_event(harness):
@@ -157,9 +171,13 @@ def test_a_cancelled_lesson_is_told_under_its_kid_once_and_is_no_calendar_event(
     assert harness.run() == 0
 
     [call] = harness.model_calls
-    [message] = [m for m in json.loads(call.prompt[call.prompt.index("{"):])["messages"]
-                 if m.get("source") == "eepos"]
+    [message] = eepos_messages(call.prompt)
     assert message["kid_hint"] == "Kid A" and "Cancelled at Eepos" in message["body"]
+    assert message["external_id"].startswith("eepos-cancelled:")
+    # The Brief's entry cites it, with a verified Source (ADR 0001).
+    [mia] = archived_summary(harness)["per_kid"]
+    assert mia["kid"] == "Mia"
+    assert [(n["source"], n["verified"]) for n in mia["notices"]] == [(["eepos"], True)]
     [email] = harness.sent
     assert "Wed 30.9. 15:15 violin lesson cancelled" in email.text
     assert coverage(harness).endswith("Eepos 1 message and 1 event")
