@@ -265,6 +265,7 @@ slowest tests, so add one for a main path, not for each result.
 | `test_wake_linux.py`            | Linux wake: a server never sleeps, so no wake-up line     |
 | `test_household_host_linux.py`  | The household host: sudo, `signup.sudoers`, Bifrost's API |
 | `test_brief_by_hand_windows.py` | A Brief started by hand on Windows                        |
+| `test_network_wait.py`          | The run's wait for the network after a wake, 5 minutes at most (#1207) |
 | `test_setup_page_windows.py`    | The setup page from a fresh install to Finish, on Windows |
 | `test_setup_wilma_windows.py`   | The Wilma sign-in window on Windows                       |
 | `test_model_process.py`         | The model's program run for real; a try slept through stopped |

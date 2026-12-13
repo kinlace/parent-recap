@@ -233,9 +233,13 @@ def catch_up_lookback(cfg: Config, state: State) -> None:
             log.info("%s lookback widened to %d hours to cover undelivered nights", source, hours)
 
 
-def wait_for_network(timeout_seconds: int = 60, probe_host: str = "api.anthropic.com") -> None:
-    """Block briefly until DNS+TCP to a key host works. Catches the wake-from-sleep case
-    where launchd fires before Wi-Fi has reconnected."""
+NETWORK_WAIT = 5 * 60  # a Mac's Wi-Fi can take minutes to come back after a wake (#1207)
+
+
+def wait_for_network(timeout_seconds: int = NETWORK_WAIT, probe_host: str = "api.anthropic.com") -> None:
+    """Block until DNS+TCP to a key host works, at most `timeout_seconds`. Catches the
+    wake-from-sleep case where launchd fires before Wi-Fi has reconnected: every networked
+    Source read then fails. With no network at all, the Brief comes that much later."""
     import socket
     deadline = time.time() + timeout_seconds
     delay = 1
