@@ -409,6 +409,10 @@ def _student(m: Message) -> tuple[str, str | None]:
 
 
 def _listed(m: Message) -> dict[str, Any]:
+    """`m` as the pinned CLI lists it: wilma-client's Message, or its NewsItem for a news item."""
+    if _wilma_kind(m) == "news":
+        return {"wilmaId": _raw_id(m), "title": m.subject or "", "published": m.timestamp.isoformat(),
+                "author": m.sender or ""}
     return {"wilmaId": _raw_id(m), "subject": m.subject or "", "sentAt": m.timestamp.isoformat(),
             "senderName": m.sender or "", "folder": "inbox", "unread": True, "replyCount": 0}
 

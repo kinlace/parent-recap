@@ -248,6 +248,30 @@ def test_doctor_says_what_to_do_when_the_keychain_doesn_t_hand_the_password_over
     assert line.startswith(ops.FAIL) and says in line
 
 
+def test_doctor_shows_the_reason_the_cli_gives_when_it_fails(harness, cli, capsys):
+    del harness.config["kids"][0]["myclub_ical_url"]  # no network in tests
+    signed_in_on_the_page()
+    cli.answers = {("kids", "list"): (3, {"status": "error", "code": "mfa_required",
+                                          "message": "Wilma asks for a one-time code."})}
+
+    harness.cli("doctor", "--skip-llm")
+
+    [line] = wilma_lines(capsys)
+    assert line.startswith(ops.FAIL)
+    assert "mfa_required: Wilma asks for a one-time code." in line
+    assert "not signed in yet" not in line
+
+
+def test_doctor_lists_the_students_kids_list_prints(harness, cli, capsys):
+    del harness.config["kids"][0]["myclub_ical_url"]  # no network in tests
+    signed_in_on_the_page()
+    cli.answers = {("kids", "list"): {"students": [MIA, LEO]}}
+
+    harness.cli("doctor", "--skip-llm")
+
+    assert any(f"students in Wilma: {MIA['name']}, {LEO['name']}" in l for l in wilma_lines(capsys))
+
+
 def test_a_check_s_folder_left_by_one_killed_outright_goes_with_the_next_reading(harness, cli):
     signed_in_on_the_page()
     killed = setup_wilma.runs_folder() / "run-killed"  # its lock went with the check
