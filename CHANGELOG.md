@@ -2,6 +2,28 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
+## 0.27.0 · 2026-12-13
+
+### Added
+
+- A parent in a Hosted Household can connect their own AI, such as ChatGPT or Claude, to Parent Recap: they type an address that gets their Brief, enter the 6-digit code mailed to it, and get a mail with a link to disconnect it. The maintainers can also disconnect it on request, and removing a Household or a Recipient disconnects the AIs it connected.
+- When one Recipient hasn't pressed the link in Parent Recap's confirmation email, the Brief the others get says so at the top, names that address and says what to do. Before, that Recipient silently got nothing.
+- One Invite Link can now sign up several families, each with its own Household; once it is full or expired it shows a page saying sign-up through it is closed and to write to hello@parentrecap.com.
+- Any family in Finland can now sign up for the hosted version through one public link, while there is room: it takes up to 25 families, and after that the link shows a page saying sign-up is closed for now.
+- A parent's own AI connected to the hosted version can ask for the latest Wilma messages without waiting for the evening Brief, at most once every 15 minutes. If the evening run is reading Wilma at that moment, it says so instead of reading it twice.
+
+### Changed
+
+- Messages held back from the AI as sensitive are now listed at the very top of the Brief, right under its warnings, instead of after the kids' sections.
+- A parent's own AI (ChatGPT, Muse, Claude) is told in parents' own words what Parent Recap can answer, such as what to bring tomorrow, homework, permission slips and exams (koe, läksyt, Wilma-viesti, tiedote), so it is more likely to ask Parent Recap.
+- The README now says that Wilma messages Parent Recap reads show as read in Wilma the next morning, and that this can't be undone.
+- On the hosted version, a parent's own AI no longer suggests connecting WhatsApp or Gmail there; it says those are only on the version that runs on the family's own computer.
+
+### Fixed
+
+- In a Finnish Brief, a compound surname whose last part has front vowels takes the right ending (Ahomäkillä, not Ahomäkilla), and a name the message already had in a case comes back exactly as written.
+- Claude Code can sign in to the hosted Agent Connector: its sign-in comes back on a different port each time, which was refused.
+
 ## 0.26.0 · 2026-12-10
 
 ### Added
