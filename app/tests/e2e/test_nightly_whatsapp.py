@@ -1,9 +1,8 @@
 """The evening run reads WhatsApp from the Linked Device's message store (ADR 0027): the picked
 groups' messages reach the Brief once, the store is pruned, the picked groups' ids are written for
 the always-running job, and a link that needs a new pairing, or hasn't connected for a day (#1139), is
-in the coverage line. A group marked
-for a digest gets a few lines of its other talk in the Brief (#841). The Linked Device is faked as
-the files it leaves (fake_sources.WhatsApp)."""
+in the coverage line. A group marked for a digest gets a few lines of its other talk in the Brief
+(#841). The Linked Device is faked as the files it leaves (fake_sources.WhatsApp)."""
 from __future__ import annotations
 
 import json
@@ -295,6 +294,7 @@ def not_connected_for(harness, hours: int | None) -> None:
            "Tämäniltaisesta koosteesta voi puuttua jotain."),
 ])
 def test_a_link_a_day_without_a_connection_says_so_in_the_brief(harness, whatsapp_only, language, line):
+    caught_up_last_night(harness)
     harness.config["summary_language"] = language
     not_connected_for(harness, 30)
 
@@ -303,6 +303,8 @@ def test_a_link_a_day_without_a_connection_says_so_in_the_brief(harness, whatsap
     [email] = harness.sent
     assert coverage_line(harness).endswith("\n" + line)
     assert without_unread_note(email.text).count("⚠️") == 1
+    # Behind, as a Source partly read is: the run after it connects again reaches back to then.
+    assert harness.state()["source_caught_up_at"]["whatsapp"] == (NOW - timedelta(days=1)).isoformat()
     # Still read, so the Run Report keeps its count and the hours as before.
     report = json.loads(harness.state_path.with_name("last-run.json").read_text())
     assert report["sources"]["whatsapp"] == {"read": 3, "not_connected_hours": 30}

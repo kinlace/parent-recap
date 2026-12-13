@@ -208,8 +208,10 @@ MAX_CATCH_UP_HOURS = 7 * 24
 
 
 def _behind(coverage: dict[str, dict]) -> list[str]:
-    """The Sources tonight's run didn't fully read, whose Messages may still be waiting."""
-    return [source for source, c in coverage.items() if c["error"]]
+    """The Sources tonight's run didn't fully read, whose Messages may still be waiting: one that
+    failed, or a Linked Device a day without a connection, whose groups' Messages come when it
+    connects again (#1139)."""
+    return [source for source, c in coverage.items() if c["error"] or c.get("not_connected_since")]
 
 
 def _windows(cfg: Config) -> list[tuple[str, source_registry.Window]]:
@@ -307,7 +309,7 @@ def _read(cfg: Config, options: Options, io: IO, state: State, started: datetime
         since = why.since.astimezone(ZoneInfo(cfg.timezone)).isoformat() if why.since else None
         coverage[source] = {"count": 0, "error": why.reason, "since": since}
     _not_connected(cfg, coverage)
-    today =started.strftime("%Y-%m-%d")
+    today = started.strftime("%Y-%m-%d")
     earlier = io.recent_points(cfg, today)
     tomorrow = started.date() + timedelta(days=1)
     read = _Read(started, messages, direct_events, coverage, earlier,
