@@ -14,7 +14,7 @@ Joka ilta yksi lyhyt sähköposti vanhemmille Suomessa ja Alankomaissa: Parent R
 
 Joka ilta Parent Recap lukee paikat, joista lastesi asiat tulevat, antaa oman Claudesi tai ChatGPT:si kirjoittaa lyhyen koosteen ja lähettää sen sähköpostilla sinulle ja kumppanillesi, kummallekin omalla kielellään:
 
-- **Wilma**: koulun viestit, tiedotteet ja seuraavan koulupäivän lukujärjestys ja tavalliset koulutunnit, kun päivä alkaa tai päättyy eri aikaan kuin yleensä
+- **Wilma**: koulun viestit, tiedotteet, tulevat kokeet, läksyt, opettajien tuntimerkinnät, kuten selvittämätön poissaolo, ja seuraavan koulupäivän lukujärjestys ja tavalliset koulutunnit, kun päivä alkaa tai päättyy eri aikaan kuin yleensä
 - **WhatsApp**: valitsemasi vanhempien, joukkueiden ja harrastusten ryhmät, ja haluamistasi ryhmistä muutaman rivin yhteenveto muusta keskustelusta
 - **MyClub**: seuran harjoitusten ja otteluiden kalenteri
 - **Kalenterilinkit**: joukkueen tai seuran sovelluksen kalenteri, kuten Nimenhuuto, laget.se, Holdsport, SpielerPlus, TeamSnap tai Vklass, sovelluksen antamasta iCal-linkistä

@@ -9,6 +9,7 @@ names, Wilmas and messages are made up."""
 from __future__ import annotations
 
 import json
+import re
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -17,8 +18,8 @@ import pytest
 import time_machine
 
 import fake_sources
-from conftest import NOW
-from nights import caught_up_last_night
+from conftest import NOW, without_unread_note
+from nights import archived_summary, caught_up_last_night
 from test_source_failures import (one_new_message, payload_ids, seen,  # noqa: F401 (autouse)
                                   the_model_says_something)
 
@@ -465,6 +466,81 @@ def test_in_google_mode_a_moved_exam_is_moved_not_written_again(harness, cli):
     [exam] = harness.calendar.inserted
     assert (exam["summary"], exam["start"], exam["end"]) == \
         ("Koe: Historia – Luvut 3–5", {"date": "2026-10-23"}, {"date": "2026-10-24"})
+
+
+# ── Exams, homework and the last school days' lesson notes in the Brief (#5)
+
+ABSENCE = {"date": "2026-09-25", "start": "09:00", "end": "09:45", "subject": "Englanti",
+           "typeLabel": "Selvittämätön poissaolo", "typeClass": "at-tp1", "teacher": "Korhonen Liisa",
+           "note": None}
+PRAISE = {**ABSENCE, "start": "10:00", "end": "10:45", "subject": "Matematiikka",
+          "typeLabel": "Positiivinen palaute", "typeClass": "at-tp9", "note": "Erinomaista työskentelyä!"}
+HOMEWORK = {"date": "2026-09-25", "subject": "Englanti", "subjectCode": "EN", "teacher": "Korhonen Liisa",
+            "teacherCode": "KOR", "homework": "Kirja s. 24–25, tehtävät 3 ja 4."}
+
+
+def school_items(cli) -> None:
+    """Mia's upcoming exam, Friday's unexplained absence and praise, and Friday's homework, as the
+    pinned CLI prints them."""
+    cli.answers = {("exams",): exams(EXAM),
+                   ("notes",): {"from": "2026-09-25", "to": "2026-09-27",
+                                "students": [{"student": STUDENT, "notes": [ABSENCE, PRAISE]}]},
+                   ("homework",): {"students": [{"student": STUDENT, "homework": [HOMEWORK]}]}}
+
+
+def told_by_the_rules(prompt: str) -> dict[str, Any]:
+    """The model's reply when it follows the prompt's rules for Wilma's school items: the exam and
+    the absence under Mia, the homework as her action item, the praise left out. It cites each by
+    the id the payload gives it."""
+    ids = {kind: sorted(set(re.findall(rf'"({kind}:[\w:]+)"', prompt)))
+           for kind in ("exam", "note", "homework")}
+    praise, = [i for i in ids["note"] if PRAISE["typeLabel"] in prompt.split(f'"{i}"', 1)[1].split("}", 1)[0]]
+    [absence] = [i for i in ids["note"] if i != praise]
+    return {"per_kid": [{"kid": "Mia",
+                         "notices": [{"text": "History exam on Thu 22 Oct: chapters 3–5", "refs": ids["exam"]},
+                                     {"text": "Unexplained absence from English on Fri 25 Sep, 9:00–9:45",
+                                      "refs": [absence]}],
+                         "action_items": [{"what": "English homework: book pp. 24–25, exercises 3 and 4",
+                                           "who": "Mia", "refs": ids["homework"]}]}],
+            "calendar_events": [],
+            "message_digest": "**Mia**\n- History exam on Thu 22 Oct\n- Unexplained absence from English on Fri"}
+
+
+def test_an_exam_and_an_unexplained_absence_are_told_under_their_kid_with_a_verified_source(
+        harness, cli, golden):
+    harness.config["summary_language"] = "en"
+    school_items(cli)
+    harness.model_reply = told_by_the_rules
+
+    assert harness.run() == 0
+
+    # Each reaches the model as a Message of its own, under Mia's student name.
+    told = [m for m in harness.model_payload()["messages"] if m["chat_name"] in ("exams", "notes", "homework")]
+    assert sorted(m["chat_name"] for m in told) == ["exams", "homework", "notes", "notes"]
+    assert {m["kid_hint"] for m in told} == {"Virtanen Kid A"}
+    [mia] = archived_summary(harness)["per_kid"]
+    assert [(n["source"], n["verified"]) for n in mia["notices"]] == [(["wilma"], True)] * 2
+    assert [(a["source"], a["verified"]) for a in mia["action_items"]] == [(["wilma"], True)]
+    [email] = harness.sent
+    assert "Erinomaista" not in email.text and "praise" not in email.text.casefold()
+    golden("wilma_school_items.en.txt", without_unread_note(email.text))
+
+
+def test_the_coverage_line_counts_exams_homework_and_lesson_notes(harness, cli):
+    harness.config["summary_language"] = "en"
+    school_items(cli)
+    harness.model_reply = told_by_the_rules
+
+    assert harness.run() == 0
+
+    # The test's own Gmail message, and Wilma's exam, two notes and homework.
+    [email] = harness.sent
+    assert "Wilma 4 messages" in email.text
+    # Sent once: the next evening, which still reads Friday's notes and homework, has nothing new
+    # to ask the model about.
+    with time_machine.travel(NOW + timedelta(days=1), tick=False):
+        assert harness.run() == 0
+    assert len(harness.model_calls) == 1
 
 
 # ── A Kid's school hours when they differ from the usual ones (#1036, ADR 0054)
