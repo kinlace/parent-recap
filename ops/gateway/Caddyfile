@@ -27,6 +27,11 @@
 	handle @agents {
 		reverse_proxy 127.0.0.1:8083
 	}
+	# Muse's proof that we run this host, for its connector directory's review: one plain-text
+	# file, nothing secret in it.
+	handle /.well-known/muse-challenge/8f453353a80ceb046d98fcf8d40d7a7075953b3961360a453454c3ef6b7b1d8d {
+		respond "muse-challenge=8f453353a80ceb046d98fcf8d40d7a7075953b3961360a453454c3ef6b7b1d8d" 200
+	}
 	# The Brief's List-Unsubscribe page: how a Household stops the Brief.
 	handle /brief/stop {
 		root * /usr/local/share/brief-relay
