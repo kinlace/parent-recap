@@ -47,7 +47,7 @@ A key, such as `/etc/parent-recap/secrets.key`, readable by the `parent-recap-ho
 
 ## Option B: systemd-creds
 
-`systemd-creds encrypt` seals a secret with the host key `/var/lib/systemd/credential.secret`, the TPM2, or both. A unit gets it back decrypted with `LoadCredentialEncrypted=`, in `$CREDENTIALS_DIRECTORY`. systemd.exec(5) says this directory "is only accessible to the user associated with the unit", and to root. ADR 0030 already names this option as "the step up" ([ADR 0030](../adr/0030-on-linux-secrets-are-owner-only-files.md), Considered Options). Docs: [systemd-creds(1)](https://www.freedesktop.org/software/systemd/man/latest/systemd-creds.html), [systemd.exec(5), Credentials](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Credentials).
+`systemd-creds encrypt` seals a secret with the host key `/var/lib/systemd/credential.secret`, the TPM2, or both. A unit gets it back decrypted with `LoadCredentialEncrypted=`, in `$CREDENTIALS_DIRECTORY`. systemd.exec(5) says this directory "is only accessible to the user associated with the unit", and to root. The decision to keep secrets on Linux as owner-only files, which ADR 0061 replaces on the server, already named this option as "the step up". Docs: [systemd-creds(1)](https://www.freedesktop.org/software/systemd/man/latest/systemd-creds.html), [systemd.exec(5), Credentials](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Credentials).
 
 - **Protects against:**
   - with a TPM2: a stolen backup or snapshot, because the key is derived from the TPM2 chip and isn't stored on the disk ([systemd.exec(5), Credentials](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Credentials)).
@@ -112,7 +112,7 @@ Every option also needs the v1 session-key scrub (or the upstream change), or a 
 
 ## Recommendation
 
-**Option C, OCI Vault through a root-owned decrypt service**, for every secret a Hosted Household holds, not only Wilma's: the Eepos and eVaka passwords and the Gateway Key in `~/.family/secrets` ([`secrets_linux.py`](../../app/src/family_brief/system/secrets_linux.py)). The secrets interface stays as it is (ADR 0020, ADR 0030): this is its Linux adapter, used when hosted. Together with:
+**Option C, OCI Vault through a root-owned decrypt service**, for every secret a Hosted Household holds, not only Wilma's: the Eepos and eVaka passwords and the Gateway Key in `~/.family/secrets` ([`secrets_linux.py`](../../app/src/family_brief/system/secrets_linux.py)). The secrets interface stays as it is (ADR 0020, ADR 0061): this is its Linux adapter, used when hosted. Together with:
 
 1. the wilma CLI given the password in `WILMA_*` for each call, and the Households' CLI profiles without a password, and
 2. the v1 session keys removed from `wilmai-sessions.json` after each call, plus an upstream request for v2-only environment logins.

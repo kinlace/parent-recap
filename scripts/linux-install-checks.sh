@@ -107,7 +107,7 @@ check_wilma() {
     "wilma --help failed"
 }
 
-# ADR 0030: the file is the Household user's alone.
+# On a Linux machine that isn't a Hosted Household's the file is its user's alone (ADR 0061).
 check_secret_file() {
   local where mode folder
   where="$("$PY" -c "from family_brief import gateway; from family_brief.system import secrets; secrets.put(gateway.ACCOUNT, 'sk-ci-not-a-real-key'); print(secrets.where(gateway.ACCOUNT))")" ||
