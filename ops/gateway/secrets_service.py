@@ -71,7 +71,8 @@ class Vault(Protocol):
 def peer_uid(conn: socket.socket) -> int:
     """The uid of the process on the other end, as the kernel recorded it when it connected."""
     creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-    return struct.unpack("3i", creds)[0]
+    _pid, uid, _gid = struct.unpack("3i", creds)  # struct ucred, unix(7): pid, uid, gid
+    return uid
 
 
 def household_of(uid: int) -> str | None:

@@ -19,6 +19,8 @@ from types import SimpleNamespace
 
 import pytest
 
+pytest.importorskip("grp", reason="the decrypt service runs on the Linux gateway only")
+
 GATEWAY = Path(__file__).resolve().parents[3] / "ops" / "gateway"
 
 
@@ -168,6 +170,15 @@ def test_an_unknown_uid_or_a_missing_group_is_none(monkeypatch):
     monkeypatch.setattr(svc.pwd, "getpwuid", lambda uid: SimpleNamespace(pw_name=MIA, pw_gid=1))
     monkeypatch.setattr(svc.grp, "getgrnam", unknown)
     assert svc.household_of(1001) is None
+
+
+def test_peer_uid_takes_the_uid_of_struct_ucred_not_its_pid(monkeypatch):
+    # struct ucred is pid, uid, gid (unix(7)); runs on any OS, unlike the real socket below.
+    import struct
+
+    monkeypatch.setattr(socket, "SO_PEERCRED", 17, raising=False)
+    conn = SimpleNamespace(getsockopt=lambda *_: struct.pack("3i", 2637, 1001, 1002))
+    assert svc.peer_uid(conn) == 1001
 
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="SO_PEERCRED is Linux's")

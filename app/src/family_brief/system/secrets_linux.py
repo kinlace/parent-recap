@@ -13,10 +13,8 @@ from __future__ import annotations
 
 import contextlib
 import getpass
-import grp
 import json
 import os
-import pwd
 import re
 import socket
 from base64 import b64decode, b64encode
@@ -36,6 +34,8 @@ def hosted() -> bool:
     Households' group, the test the decrypt service itself applies to a caller. The user, not the
     config's `hosted`, so that a secret is never written plain on the server for want of a config
     (ADR 0061)."""
+    import grp  # Unix only: the module is imported on Windows too, through `secrets`' tests
+    import pwd
     try:
         user = pwd.getpwuid(os.geteuid())
         group = grp.getgrnam(HOUSEHOLDS_GROUP)
