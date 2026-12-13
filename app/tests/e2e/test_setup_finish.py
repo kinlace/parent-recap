@@ -18,7 +18,7 @@ from family_brief import ops, setup_server, setup_status
 from family_brief.system import jobs, wake
 from fake_system import LINUX, MACOS, WINDOWS, FakeWake
 from setup_page import (PAGE_DIR, Response, at_finish, call, finish, finished, install_program,
-                        more_progress, new_server, refused, wait_for)
+                        more_progress, new_server, one_line, refused, wait_for)
 from setup_page import clock, health, page, schedule  # noqa: F401
 from test_setup_back_to_connect import back_to_connect
 from test_setup_first_brief import at_the_first_brief, brief_made, make_brief, send_it_to_me
@@ -173,7 +173,7 @@ def test_finish_takes_no_password(page):
                  ["replace_wake"]]:
         r = call(page.url, "api/finish", method="POST", body=body)
         assert r.status == 400 and r.json()["result"] == "invalid-answers", body
-    html_text = (PAGE_DIR / "index.html").read_text()
+    html_text = one_line((PAGE_DIR / "index.html").read_text())
     finish_section = html_text.split('<section id="finish"', 1)[1].split("</section>", 1)[0]
     # Only the choice of AI, whose sign-ins are Connect's own, the updates' switch and the Run
     # Report's.
@@ -565,7 +565,7 @@ def test_check_again_before_turning_it_on_says_what_s_missing_without_installing
 
 
 def test_finish_offers_check_again_in_every_language():
-    html_text = (PAGE_DIR / "index.html").read_text()
+    html_text = one_line((PAGE_DIR / "index.html").read_text())
     finish_section = html_text.split('<section id="finish"', 1)[1].split("</section>", 1)[0]
     text = json.loads((PAGE_DIR / "text.json").read_text())
 
@@ -580,7 +580,7 @@ def test_finish_offers_check_again_in_every_language():
 
 
 def test_the_finish_page_shows_the_checklist_the_restart_reminder_and_where_changes_go(page):
-    html_text = (PAGE_DIR / "index.html").read_text()
+    html_text = one_line((PAGE_DIR / "index.html").read_text())
     finish_section = html_text.split('<section id="finish"', 1)[1].split("</section>", 1)[0]
 
     for needed in ['id="finish-checklist"', 'data-text="finish.restart"', 'id="finish-changes"',

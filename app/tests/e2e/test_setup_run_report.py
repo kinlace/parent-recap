@@ -18,7 +18,7 @@ import yaml
 
 from family_brief import setup_save
 from nights import normal_night
-from setup_page import APP_PASSWORD, PAGE_DIR, at_finish, call, config_file, connect_done, inside
+from setup_page import APP_PASSWORD, PAGE_DIR, at_finish, call, config_file, connect_done, inside, one_line
 from setup_page import clock, health, page, schedule  # noqa: F401
 from test_gmail_sends import ASKED, PARENT, REPORTING, sending
 
@@ -142,7 +142,7 @@ def test_a_hosted_household_s_page_has_no_switch_and_saves_nothing(harness, page
 
 
 def test_finish_has_the_switch_its_sentence_its_question_and_the_link():
-    html = (PAGE_DIR / "index.html").read_text()
+    html = one_line((PAGE_DIR / "index.html").read_text())
     block = inside(html, "finish-report")
 
     for needed in ['type="checkbox" id="finish-report-on"', 'data-text="finish.report.about"',

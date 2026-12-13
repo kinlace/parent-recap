@@ -27,7 +27,7 @@ import yaml
 
 from family_brief import ical_feed, setup_server
 from family_brief.config import Config
-from setup_page import PAGE_DIR, call, progress_file, save_progress, source, statuses
+from setup_page import PAGE_DIR, call, inside, one_line, progress_file, save_progress, source, statuses
 from setup_page import clock, page  # noqa: F401
 from setup_page import assert_never_leaked as assert_never_leaked_by_page
 
@@ -615,7 +615,7 @@ STEPS = ("name", "members", "indication", "create", "copy")  # "Where to find th
 def test_the_myclub_step_shows_where_the_link_is_and_takes_it_in_the_page_s_own_field(page):
     html = call(page.url).body.decode()
 
-    step = re.search(r'<div id="source-myclub".*?\n    </div>\n', html, re.S).group(0)
+    step = inside(one_line(html), "source-myclub")
     # MyClub's New calendar subscription form (#678), served by the page itself, what to fill
     # in numbered 1-4 on it.
     figure = re.search(r'<figure class="screenshot">.*?</figure>', step, re.S).group(0)

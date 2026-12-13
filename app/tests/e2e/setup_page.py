@@ -299,6 +299,12 @@ def inside(markup: str, element_id: str) -> str:
     raise AssertionError(f"{element_id} isn't closed")
 
 
+def one_line(markup: str) -> str:
+    """The markup as the tests write it, whatever Prettier's layout (#544): each run of whitespace
+    one space, none before a tag's `>`, and no `/` closing a void element."""
+    return re.sub(r" ?/?>", ">", re.sub(r"\s+", " ", markup))
+
+
 def connect_done(harness, **config: Any) -> None:
     """Every Source done or skipped, with the config as Connect left it."""
     harness.config.update(city="Espoo", **config)

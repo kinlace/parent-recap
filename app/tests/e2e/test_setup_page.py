@@ -281,7 +281,7 @@ def test_the_page_has_the_setup_proposal_look_in_the_system_font():
     for token in ["--bg: #EDF0F3", "--panel: #FFFFFF", "--ink: #12161B", "--muted: #6A7380",
                   "--accent: #C8731A", "--accent-soft: #FBEAD5", "--good: #2C7A57",
                   "--chip-on: #12161B"]:
-        assert token in css, token
+        assert token.lower() in css.lower(), token  # Prettier writes hex colours in lower case
     assert "@font-face" not in css and "@import" not in css and "url(" not in css
     assert "var(--sys)" in re.search(r"^body\s*\{[^}]*\}", css, re.M).group(0)
     # Six phases in a row, and two rows of three at phone width.

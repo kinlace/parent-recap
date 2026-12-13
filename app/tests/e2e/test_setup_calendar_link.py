@@ -23,7 +23,7 @@ import yaml
 
 from family_brief import ical_feed
 from family_brief.config import Config
-from setup_page import PAGE_DIR, call, progress_file, save_progress, source, statuses
+from setup_page import PAGE_DIR, call, one_line, progress_file, save_progress, source, statuses
 from setup_page import clock, page  # noqa: F401
 
 TOKEN = "s3cr3t-t0ken"
@@ -558,7 +558,7 @@ def test_the_hosted_version_s_page_has_no_step_for_them(harness, page):
 
 def test_the_page_has_the_step_s_panel_texts_in_every_language():
     text = json.loads((PAGE_DIR / "text.json").read_text(encoding="utf-8"))
-    markup = (PAGE_DIR / "index.html").read_text(encoding="utf-8")
+    markup = one_line((PAGE_DIR / "index.html").read_text(encoding="utf-8"))
     assert 'id="source-calendar_link"' in markup
     keys = {key for key in text["en"] if key.startswith(("calendar_link.", "source.calendar_link",
                                                             "working.calendar_link",
