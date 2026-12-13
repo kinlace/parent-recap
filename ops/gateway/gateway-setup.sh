@@ -29,9 +29,6 @@ here=$(cd "$(dirname "$0")" && pwd)
 BIFROST_VERSION=v2.2.6
 SHA256_arm64=29a0efb60ab7579708ea1e659134c18eacf0ff33bd4e136c12a519854f59589b
 SHA256_amd64=d6aea755654e5c92d1f68f2d1ee27a6e14776e1cb8b888813073e2853407c645
-# The decrypt service's OCI SDK, in a venv of its own (below). Only this version is pinned; its
-# own requirements are pip's to choose.
-OCI_SDK_VERSION=2.190.0
 
 case "$(uname -m)" in
   aarch64) arch=arm64 ;;
@@ -173,7 +170,10 @@ python3 -c 'import ensurepip, venv' 2>/dev/null ||
   { echo "python3-venv is missing: apt-get install python3-venv (host-setup.sh does)" >&2; exit 1; }
 install -d -m 0755 "$secrets_lib"
 [ -x "$secrets_lib/venv/bin/python" ] || python3 -m venv "$secrets_lib/venv"
-"$secrets_lib/venv/bin/pip" install -q "oci==$OCI_SDK_VERSION"
+# Root runs it, so only prebuilt packages at the versions and checksums of secrets-requirements.txt
+# (the OCI SDK and everything it needs), as the program's own install is pinned.
+install -m 0644 "$here/secrets-requirements.txt" "$secrets_lib/requirements.txt"
+"$secrets_lib/venv/bin/pip" install -q --only-binary :all: --require-hashes -r "$secrets_lib/requirements.txt"
 install -o root -g root -m 0755 "$here/secrets_service.py" "$secrets_lib/secrets_service.py"
 install -d -m 0700 /etc/parent-recap-secrets
 if [ -n "${VAULT_KEY_ID:-}" ] || [ -n "${VAULT_CRYPTO_ENDPOINT:-}" ]; then
@@ -198,6 +198,12 @@ systemctl try-restart parent-recap-secrets.service
 metadata_rule=(OUTPUT -d 169.254.169.254 -m owner --gid-owner parent-recap-households --suppl-groups -j REJECT)
 if ! iptables -C "${metadata_rule[@]}" 2>/dev/null; then
   iptables -I "${metadata_rule[0]}" 1 "${metadata_rule[@]:1}"
+fi
+# The same on IPv6, where Oracle's metadata service answers at fd00:c1::a9fe:a9fe (on an IPv6-only
+# VNIC; ours has an IPv4 address, so this is only for the day that changes).
+metadata_rule6=(OUTPUT -d fd00:c1::a9fe:a9fe -m owner --gid-owner parent-recap-households --suppl-groups -j REJECT)
+if ! ip6tables -C "${metadata_rule6[@]}" 2>/dev/null; then
+  ip6tables -I "${metadata_rule6[0]}" 1 "${metadata_rule6[@]:1}"
 fi
 if command -v netfilter-persistent >/dev/null; then
   netfilter-persistent save
