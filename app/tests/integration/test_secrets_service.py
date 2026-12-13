@@ -10,6 +10,7 @@ import importlib.machinery
 import importlib.util
 import json
 import logging
+import re
 import socket
 import sys
 import threading
@@ -326,6 +327,24 @@ def test_the_metadata_endpoint_is_closed_to_the_households_group_and_kept_across
     assert insert in SETUP
     assert SETUP.index(insert) < SETUP.index("netfilter-persistent save")
     assert "--uid-owner" not in SETUP and "root" not in rule
+
+
+def test_the_metadata_endpoint_is_closed_on_ipv6_too():
+    rule = ("metadata_rule6=(OUTPUT -d fd00:c1::a9fe:a9fe -m owner --gid-owner "
+            "parent-recap-households --suppl-groups -j REJECT)")
+    assert rule in SETUP
+    assert 'ip6tables -C "${metadata_rule6[@]}"' in SETUP
+    insert = 'ip6tables -I "${metadata_rule6[0]}" 1 "${metadata_rule6[@]:1}"'
+    assert SETUP.index(insert) < SETUP.index("netfilter-persistent save")
+
+
+def test_the_services_packages_are_installed_only_prebuilt_and_by_hash():
+    assert "--only-binary :all: --require-hashes -r" in SETUP and "secrets-requirements.txt" in SETUP
+    lines = (GATEWAY / "secrets-requirements.txt").read_text().replace("\\\n", " ").splitlines()
+    pins = [line for line in lines if line and not line.startswith("#")]
+    assert any(line.startswith("oci==2.190.0 ") for line in pins)
+    for line in pins:  # every package, the SDK's own requirements included
+        assert re.fullmatch(r"[A-Za-z0-9._-]+==[0-9A-Za-z.+!-]+( +--hash=sha256:[0-9a-f]{64})+", line.strip()), line
 
 
 def test_only_the_households_group_can_connect_to_the_socket():
