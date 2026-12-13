@@ -23,7 +23,7 @@ email; the MyClub links of each Kid in `myclub`, one per club (#810), which the 
 saved as `setup myclub` saves them; the Eepos sign-in the service checked (#769), its password in the secrets store and the
 rest in the config, as `setup eepos` saves one; the eVaka sign-in the service checked (#790), saved
 as `setup evaka` saves one, with the device cookie eVaka set on that check; the Gateway Key in the
-secrets store; the wilma CLI's sign-in the service checked, for the shared copy's CLI (installed with it, so only a copy without one installs it here); and the
+secrets store; the Wilma sign-in the service checked: its address, username and Kids in the config and its password in the secrets store, encrypted, with no profile in the wilma CLI's own config (ADR 0061, #1231), for the shared copy's CLI (installed with it, so only a copy without one installs it here); and the
 evening jobs at `evening`, which run the shared copy too. It prints one line of
 JSON, `{"result": "created"}` or why not, which never holds the password, a link or the key.
 
@@ -44,7 +44,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 import yaml
 
-from .. import gateway, ops, setup_save, setup_wilma, sources
+from .. import gateway, ops, setup_save, setup_wilma, sources, wilma_hosted
 from ..config import Config
 from ..setup_report import outcome
 from ..system import jobs, secrets
@@ -148,7 +148,7 @@ def create(config: Path, h: Household) -> dict[str, Any]:
     except secrets.SecretsError as e:
         return outcome("key-not-stored", reason=str(e))
     if h.wilma is not None:
-        stored = _store_wilma(h.wilma)
+        stored = _store_wilma(config, h.wilma)
         if stored is not None:
             return stored
     if h.eepos is not None:
@@ -166,11 +166,23 @@ def create(config: Path, h: Household) -> dict[str, Any]:
     return outcome("created")
 
 
-def _store_wilma(w: WilmaSignIn) -> dict[str, Any] | None:
-    """The wilma CLI's sign-in the service checked, or why it wasn't stored."""
+def _store_wilma(config: Path, w: WilmaSignIn) -> dict[str, Any] | None:
+    """The sign-in the service checked, or why it wasn't stored. On a Hosted Household's user it is
+    the sign-in's address, username and Kids in the config and the password in the secrets store,
+    encrypted, with no profile in the wilma CLI's config, which gets them in its environment for
+    each call (ADR 0061, #1231); elsewhere the CLI's own profile."""
     got = setup_wilma.install()
     if got["result"] != "installed":
         return outcome("wilma-not-installed", reason=got.get("reason") or got["result"])
+    if secrets.hosted():
+        try:
+            signin = wilma_hosted.signin_of(w.tenant.model_dump(), w.username, w.students)
+            wilma_hosted.save(config, signin, w.password)
+        except secrets.SecretsError as e:
+            return outcome("wilma-not-stored", reason=str(e))
+        except (OSError, ValueError, yaml.YAMLError) as e:  # the config's, never the password
+            return outcome("wilma-not-stored", reason=str(e)[:300])
+        return None
     before = [p["id"] for p in setup_wilma.signins() if isinstance(p.get("id"), str)]
     try:
         profile_id = setup_wilma.save_signin(w.tenant.model_dump(), w.username, w.password,

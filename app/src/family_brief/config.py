@@ -76,9 +76,27 @@ class GmailConfig(BaseModel):
     extra_keywords: list[str] = Field(default_factory=list)
 
 
+class WilmaStudent(BaseModel):
+    """A student the wilma CLI listed for a sign-in when it was checked, as it names them."""
+    student_number: str
+    name: str
+
+
+class WilmaSignin(BaseModel):
+    """A guardian's sign-in at one Wilma on a Hosted Household (ADR 0061, #1231): what the wilma CLI
+    would keep in its own profile, less the password, which is in the secrets store (never here,
+    `wilma_hosted.password_name`) and which the CLI gets in its environment for each call."""
+    tenant_url: str
+    tenant_name: str
+    username: str
+    students: list[WilmaStudent] = Field(default_factory=list)
+
+
 class WilmaConfig(BaseModel):
     enabled: bool = False
     lookback_hours: int = 26  # older messages are marked seen without being summarized
+    # Only on a Hosted Household: its sign-ins, in place of profiles in the wilma CLI's own config.
+    signins: list[WilmaSignin] = Field(default_factory=list)
 
 
 class WhatsAppChat(BaseModel):

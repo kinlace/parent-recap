@@ -1,5 +1,5 @@
 """The Linux adapter of `family_brief.system.secrets`: one owner-only file per secret under the
-Household's config folder (ADR 0030). Callers' tests use fake_system.FakeSecrets instead.
+Household's config folder (ADR 0061). Callers' tests use fake_system.FakeSecrets instead.
 
 Nothing is faked: the files are written for real, in the test's temporary home."""
 from __future__ import annotations
@@ -322,7 +322,7 @@ def test_the_signup_command_prints_counts_and_no_secret(hosted, store, capsys):
     assert cmd_encrypt_secrets(None) == 0
 
     out = capsys.readouterr()
-    assert out.out.strip() == "encrypted 1, already encrypted 0"
+    assert out.out.strip() == "encrypted 1, already encrypted 0; Wilma sign-ins moved 0, already moved 0"
     assert "plain-a" not in out.out + out.err
     hosted.vault.down = True
     (store / "b").write_text("plain-b\n")

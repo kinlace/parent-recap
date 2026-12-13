@@ -1,7 +1,7 @@
 """Reading, storing and deleting Parent Recap's secrets: the Gmail App Password, the Claude token,
 the Gateway Key, the Eepos, eVaka and Konnect passwords, and setup's Wilma passwords from 0.11 to 0.15 until
 they move to the wilma CLI's own keychain items (ADR 0020, #710, #849). Each system has its adapter: the Keychain on macOS, Credential
-Manager on Windows, owner-only files on Linux (ADR 0030), which on a Hosted Household hold only
+Manager on Windows, owner-only files on Linux, which on a Hosted Household hold only
 a token of the server's decrypt service (ADR 0061, #1230)."""
 from __future__ import annotations
 
@@ -57,6 +57,12 @@ def encrypt_plain() -> tuple[int, int]:
     if not hasattr(_adapter, "encrypt_plain"):
         raise SecretsError(f"the {STORE} keeps secrets as the system does: nothing to encrypt")
     return _adapter.encrypt_plain()
+
+
+def hosted() -> bool:
+    """Whether this process runs as a Hosted Household's Linux user, whose secrets the server's
+    decrypt service encrypts (ADR 0061); False on every other system and user."""
+    return bool(getattr(_adapter, "hosted", lambda: False)())
 
 
 def reachable() -> bool:

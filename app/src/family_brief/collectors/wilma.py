@@ -11,9 +11,10 @@ from pathlib import Path
 from typing import Any, Iterator
 from zoneinfo import ZoneInfo
 
-from .. import own_node, school_hours, wilma_egress
+from .. import own_node, school_hours, wilma_egress, wilma_hosted
 from ..config import Config, Kid
 from ..state import State
+from ..system import secrets
 from .base import CalendarEvent, Collected, Message, retry_once_on_timeout, sign_in_failed, unreadable
 
 log = logging.getLogger(__name__)
@@ -22,6 +23,9 @@ MAX_BODY_CHARS = 8000
 NOT_INSTALLED = "the wilma CLI isn't installed (connect Wilma again: parent-recap setup wilma)"
 # Whether a reading of Wilma is in progress (`signed_in`), whose commands share the CLI's session.
 _reading: ContextVar[bool] = ContextVar("wilma_reading", default=False)
+# The Hosted Household's sign-ins during that reading, whose passwords each command gets in its
+# environment (ADR 0061, `wilma_hosted`); None on a family's own computer.
+_hosted: ContextVar[wilma_hosted.Reading | None] = ContextVar("wilma_hosted", default=None)
 
 
 class WilmaError(Exception):
@@ -43,40 +47,54 @@ class WilmaError(Exception):
 
 
 @contextmanager
-def signed_in() -> Iterator[None]:
+def signed_in(cfg: Config | None = None) -> Iterator[None]:
     """A reading of Wilma, whose commands carry on with the one Wilma session the CLI keeps beside
-    its own config. It starts by making setup's sign-ins ready for the CLI
-    (`setup_wilma.prepare`): one from 0.11 to 0.15 moved into its config, and the passwords into
-    the keychain (#849). Inside another, that one."""
+    its own config. On a family's own computer it starts by making setup's sign-ins ready for the
+    CLI (`setup_wilma.prepare`): one from 0.11 to 0.15 moved into its config, and the passwords into
+    the keychain (#849). On a Hosted Household whose sign-ins are in its config, the CLI has no
+    profile: each command gets one sign-in in its environment (`wilma_hosted`, ADR 0061). Inside
+    another reading, that one."""
     if _reading.get():
         yield
         return
-    from .. import setup_wilma  # it reads this module's Kid list, so it is imported only here
-    try:
-        setup_wilma.prepare()
-    except Exception as e:  # noqa: BLE001 - the CLI still reads what its config has
-        log.warning("The Wilma sign-ins weren't made ready for the wilma CLI: %s", e)
-    token = _reading.set(True)
+    hosted = wilma_hosted.reading(cfg)
+    if hosted is None:
+        from .. import setup_wilma  # it reads this module's Kid list, so it is imported only here
+        try:
+            setup_wilma.prepare()
+        except Exception as e:  # noqa: BLE001 - the CLI still reads what its config has
+            log.warning("The Wilma sign-ins weren't made ready for the wilma CLI: %s", e)
+    token, kept = _reading.set(True), _hosted.set(hosted)
     try:
         yield
     finally:
         _reading.reset(token)
+        _hosted.reset(kept)
 
 
 def _run(args: list[str], config: Path | None = None) -> Any:
     """`wilma <args> --json` on Parent Recap's own Node (ADR 0011), as JSON. `config` is a config
     file of its own for the CLI to read, such as a sign-in's checked alone; without one, the CLI's
-    own, in the reading in progress (`signed_in`), or one of its own."""
+    own, in the reading in progress (`signed_in`), or one of its own. On a Hosted Household, once
+    per sign-in with its password in the environment, the answers put together."""
     command = own_node.wilma()
     if command is None:
         raise WilmaError(NOT_INSTALLED)
     if config is None and not _reading.get():
         with signed_in():
             return _run(args)
+    hosted = _hosted.get() if config is None else None
+    if hosted is not None:
+        return _run_hosted(command, args, hosted)
+    return _call(command, args, own_node.wilma_env(config))
+
+
+def _call(command: list[str], args: list[str], env: dict[str, str]) -> Any:
+    """One `wilma <args> --json` in the environment `env`, as JSON."""
     try:
         proc = retry_once_on_timeout(
             lambda: subprocess.run([*command, *args, "--json"], capture_output=True, text=True, encoding="utf-8",
-                                   timeout=60, env=own_node.wilma_env(config)),
+                                   timeout=60, env=env),
             (subprocess.TimeoutExpired,), f"wilma {' '.join(args)}")
     except FileNotFoundError:
         raise WilmaError(NOT_INSTALLED) from None
@@ -88,6 +106,63 @@ def _run(args: list[str], config: Path | None = None) -> Any:
         return json.loads(proc.stdout)
     except json.JSONDecodeError as e:
         raise WilmaError(f"wilma JSON parse failed: {e}; head: {proc.stdout[:200]}") from None
+
+
+def _run_hosted(command: list[str], args: list[str], reading: wilma_hosted.Reading) -> Any:
+    """`_run` on a Hosted Household: the CLI takes one account per process from its environment, so
+    a command that lists runs once for each sign-in and the answers are put together as the CLI
+    puts those of several profiles together, a sign-in that failed while another answered listed
+    under `problems`. A command about one student (`--student`) runs for the sign-ins that have
+    that student, first to answer wins. Raises the first sign-in's WilmaError when none answered."""
+    signins = reading.signins
+    one = args[args.index("--student") + 1] if "--student" in args[:-1] else None
+    candidates = [s for s in signins if any(k.student_number == one for k in s.students)] or signins
+    answered: list[tuple[Any, Any]] = []
+    failed: list[tuple[Any, WilmaError]] = []
+    for signin in candidates:
+        try:
+            with reading.environment(signin, own_node.wilma_env()) as env:
+                answered.append((signin, _call(command, args, env)))
+        except secrets.SecretsError as e:
+            failed.append((signin, WilmaError(
+                f"the Wilma password couldn't be read ({e})",
+                wilma_hosted.SECRET_UNREADABLE)))
+        except LookupError as e:
+            failed.append((signin, WilmaError(str(e), wilma_hosted.SECRET_MISSING)))
+        except WilmaError as e:
+            failed.append((signin, e))
+        if answered and one:
+            break
+    if not answered:
+        raise failed[0][1]
+    return _put_together(answered, failed, labelled=len(signins) > 1 and not one)
+
+
+def _put_together(answered: list[tuple[Any, Any]], failed: list[tuple[Any, WilmaError]],
+                  labelled: bool) -> Any:
+    """The answers of the sign-ins that gave one, as one: their students after each other, each
+    labelled with its Wilma's name when there are several sign-ins, as the CLI labels them, and
+    each failed sign-in under `problems`. A lone answer is as the CLI gave it."""
+    if not labelled and not failed:
+        return answered[0][1]
+    out: dict[str, Any] = {}
+    students: list[Any] = []
+    problems: list[Any] = []
+    for signin, data in answered:
+        if not isinstance(data, dict):
+            continue
+        for key, value in data.items():
+            if key not in ("students", "problems"):
+                out.setdefault(key, value)
+        for entry in data.get("students") or []:
+            if labelled and isinstance(entry, dict):
+                target = entry["student"] if isinstance(entry.get("student"), dict) else entry
+                target.setdefault("wilma", signin.tenant_name)
+            students.append(entry)
+        problems.extend(data.get("problems") or [])
+    problems.extend({"wilma": signin.tenant_name, "code": e.code, "message": str(e)}
+                    for signin, e in failed)
+    return {**out, "students": students, **({"problems": problems} if problems else {})}
 
 
 def _failed(args: list[str], proc: subprocess.CompletedProcess) -> WilmaError:
@@ -186,8 +261,9 @@ class _Wilmas:
     def __init__(self, kids: set[str]) -> None:
         from .. import setup_wilma  # it reads this module's Kid list, so it is imported only here
         self._setup = setup_wilma
-        self.profiles = setup_wilma.signins()
-        last = setup_wilma.last_signin_id()
+        hosted = _hosted.get()
+        self.profiles = wilma_hosted.profiles(hosted.signins) if hosted else setup_wilma.signins()
+        last = None if hosted else setup_wilma.last_signin_id()
         first = next((p for p in self.profiles if p.get("id") == last),
                      self.profiles[0] if len(self.profiles) == 1 else None)
         # The Wilma the CLI's commands sign in to first: before 2.0, the only one.
@@ -729,7 +805,7 @@ def link(m: Message) -> str | None:
 
 
 def collect(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
-    with signed_in():  # one Wilma session for the evening's commands
+    with signed_in(cfg):  # one Wilma session for the evening's commands
         return _collect(cfg, state)
 
 

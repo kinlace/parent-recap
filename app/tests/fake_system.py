@@ -57,6 +57,10 @@ class FakeSecrets(dict):
         self.refuses: SecretsError | None = None  # raised by every write and delete
         self.reachable_here = True                # False: as in tmux or over SSH on macOS
         self.typed: str | None = None             # what the family types at put_typed's prompt
+        self.on_hosted_household = False          # True: as a Hosted Household's Linux user (ADR 0061)
+
+    def hosted(self) -> bool:
+        return self.on_hosted_household
 
     def get(self, name: str, default: str | None = None) -> str | None:  # type: ignore[override]
         if name in self.asks:

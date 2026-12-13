@@ -1,6 +1,7 @@
 """The Linux adapter of `secrets`: one file per secret in `~/.family/secrets`, the Household's
-config folder, which only its own user may read (ADR 0030). A server has no Keychain or Credential
-Manager, and libsecret needs a desktop session the evening job's user doesn't have.
+config folder, which only its own user may read. A server has no Keychain or Credential
+Manager, and libsecret needs a desktop session and a daemon the evening job's user doesn't have
+(ADR 0061).
 
 On a family's own Linux machine the files hold the secret itself and get the protection of a file
 only its owner can read, as the wilma CLI's own sign-in has, no more: whoever reads the disk as
