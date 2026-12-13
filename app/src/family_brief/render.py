@@ -101,6 +101,9 @@ def _coverage_note(coverage: dict[str, dict], t: BriefText, hosted: bool) -> str
         elif c["error"]:
             missed.append((t.partly_read if c["count"] or c.get("messages") else t.not_read)
                           .format(source=name, reason=_short_reason(c["error"], t)))
+        elif c.get("not_connected_since"):  # a Linked Device a day or more without a connection (#1139)
+            missed.append(t.not_connected_since.format(
+                source=name, when=t.at(datetime.fromisoformat(c["not_connected_since"]))))
     note = t.read_tonight.format(counts=" · ".join(read))
     if missed:
         note += "\n" + t.may_be_incomplete.format(missed=t.missed_sep.join(missed))

@@ -306,7 +306,8 @@ def _read(cfg: Config, options: Options, io: IO, state: State, started: datetime
         log.warning("%s not read: %s", source, why.reason)
         since = why.since.astimezone(ZoneInfo(cfg.timezone)).isoformat() if why.since else None
         coverage[source] = {"count": 0, "error": why.reason, "since": since}
-    today = started.strftime("%Y-%m-%d")
+    _not_connected(cfg, coverage)
+    today =started.strftime("%Y-%m-%d")
     earlier = io.recent_points(cfg, today)
     tomorrow = started.date() + timedelta(days=1)
     read = _Read(started, messages, direct_events, coverage, earlier,
@@ -317,6 +318,18 @@ def _read(cfg: Config, options: Options, io: IO, state: State, started: datetime
         read.week_nights = io.earlier_nights(cfg, today)
         read.week = _week(cfg, read, Brief(), [])
     return read
+
+
+def _not_connected(cfg: Config, coverage: dict[str, dict]) -> None:
+    """Marks WhatsApp's coverage with when its Linked Device last connected, in the Household's
+    time, once it has been a day without a connection, so the Brief says it may miss the groups'
+    messages (#1139). Not an error: the Source was read, and the Run Report keeps its count."""
+    c = coverage.get("whatsapp")
+    if c is None or c["error"]:
+        return
+    from .collectors import whatsapp
+    if since := whatsapp.not_connected_since(cfg, datetime.now(timezone.utc)):
+        c["not_connected_since"] = since.astimezone(ZoneInfo(cfg.timezone)).isoformat()
 
 
 def _listed(cfg: Config, events: list[CalendarEvent]) -> list[CalendarEvent]:

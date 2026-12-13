@@ -26,6 +26,21 @@ def connected(cfg: Config) -> bool:
     return cfg.whatsapp.enabled and bool(cfg.whatsapp.picked_ids()) and linked_device.link().paired
 
 
+NOT_CONNECTED_HOURS = 24  # from the second evening: one after a morning's disconnect is under a day
+
+
+def not_connected_since(cfg: Config, now: datetime) -> datetime | None:
+    """When the paired link last connected, while it has been without a connection for a day or
+    more by `now`, so the Brief says its picked groups may be missing (#1139). None when WhatsApp
+    isn't read from a paired link, the link ended, it is connected, or it never connected since
+    it was paired, so there is no time to give."""
+    if not connected(cfg):
+        return None
+    link = linked_device.link()
+    hours = link.hours_not_connected(now)
+    return link.last_connected if hours is not None and hours >= NOT_CONNECTED_HOURS else None
+
+
 def unread(cfg: Config, state: State) -> Unread | None:
     """Why picked groups aren't read tonight: they need a new pairing. Since WhatsApp ended the
     link, or, with no pairing at all, as for groups picked when WhatsApp for Mac was read, since
