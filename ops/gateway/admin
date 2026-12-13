@@ -20,7 +20,8 @@ maintainers how it went; `autodeploy pause` stops it.
 runs: the Households' status, the gateway's services and a pending reboot, mailed to the
 maintainers from the Brief's address through Email Delivery, as the relay sends, only when
 something is wrong. The mail holds only the status lines of the Households marked ❌, ⚠️ or ❓,
-the services' names, the reboot, the Finnish egress for Wilma (ADR 0046) when it doesn't
+the services' names, the reboot, the decrypt service for the Households' secrets (ADR 0061)
+when it doesn't answer, the Finnish egress for Wilma (ADR 0046) when it doesn't
 answer, never its address, and the labels `admin reports` gives the Households whose last two Run
 Reports both say WhatsApp's Linked Device was without a connection for over a day (#1130).
 `signed-up LABEL` (#814), which the sign-up service runs through sudo once it has made a
@@ -202,7 +203,8 @@ class Paths:
     state: tuple[Path, ...] = (Path("/var/lib/bifrost"), Path("/var/lib/private/brief-relay"),
                                Path("/var/lib/parent-recap-signup"),
                                Path("/var/lib/parent-recap-agents"), Path("/etc/bifrost"),
-                               Path("/etc/brief-relay"), Path("/etc/parent-recap-signup"))
+                               Path("/etc/brief-relay"), Path("/etc/parent-recap-signup"),
+                               Path("/etc/parent-recap-secrets"))
     # The SMTP credentials set-smtp-credentials.sh writes, and the address the nightly check
     # mails, which gateway-setup.sh asks for.
     smtp_env: Path = Path("/etc/brief-relay/brief-relay.env")
@@ -213,6 +215,9 @@ class Paths:
     # Exists when a reboot is needed after updates (as `signup status` reads it), per
     # https://ubuntu.com/server/docs/how-to/software/upgrade-your-release/
     reboot_required: Path = Path("/run/reboot-required")
+    # The decrypt service's socket (ADR 0061, #1229) and its settings, which gateway-setup.sh
+    # writes. The nightly check asks the socket whether the service answers.
+    secrets_socket: Path = Path("/run/parent-recap-secrets.sock")
     # The hosted Agent Connector's grants (ADR 0058) in its service's state, and the shared
     # program's module that reads and changes them.
     agents_state: Path = Path("/var/lib/parent-recap-agents/grants.json")
@@ -234,7 +239,8 @@ def main(argv: list[str], paths: Paths | None = None,
          ask: Callable[[str], str] | None = None,
          answers: Callable[[str, int], bool] | None = None,
          call: Callable[[list[str], dict], int] | None = None,
-         secret: Callable[[str], str] | None = None) -> int:
+         secret: Callable[[str], str] | None = None,
+         ping: Callable[[Path], bool] | None = None) -> int:
     paths = paths or Paths()
     exec_as = exec_as or _exec
     if not is_root():
@@ -336,7 +342,8 @@ def main(argv: list[str], paths: Paths | None = None,
             if args not in ([], ["--mail"]):
                 raise Usage("check [--mail]")
             return _check(paths, run or _run, mail=bool(args), smtp=smtp,
-                          today=today or _today(), answers=answers or _answers, fetch=fetch)
+                          today=today or _today(), answers=answers or _answers, fetch=fetch,
+                          ping=ping or _ping)
         if task == "signed-up":
             if len(args) != 1 or not LABEL.fullmatch(args[0]):
                 raise Usage("signed-up ph-XXXXXXXX")
@@ -1959,7 +1966,8 @@ def _changelog(paths: Paths, commit: str, tag: str) -> str:
 def _check(paths: Paths, run: Callable[[list[str], dict], tuple[int, str]], mail: bool,
            smtp: Callable[..., Any] | None, today: str,
            answers: Callable[[str, int], bool] | None = None,
-           fetch: Callable[..., dict] | None = None) -> int:
+           fetch: Callable[..., dict] | None = None,
+           ping: Callable[[Path], bool] | None = None) -> int:
     """Prints what is wrong, or that nothing is; with `mail`, mails it to the maintainers when
     something is, and fails only when that mail couldn't go. Without, 1 when something is. When
     the server has a Finnish egress for Wilma, it first says whether that answers."""
@@ -1970,6 +1978,9 @@ def _check(paths: Paths, run: Callable[[list[str], dict], tuple[int, str]], mail
     egress = _egress(paths, answers or _answers)
     if egress:
         found.append(egress)
+    decrypt = _decrypt_service(paths, run, ping or _ping)
+    if decrypt:
+        found.append(decrypt)
     if not found:
         print("nothing wrong")
         return 0
@@ -2097,6 +2108,40 @@ def _egress(paths: Paths, answers: Callable[[str, int], bool]) -> str | None:
     return ("The Finnish egress for Wilma doesn't answer (ADR 0046): the wilma CLI goes direct, "
             "which Wilmas that check for Finland, such as Helsinki's and Vantaa's, turn away. "
             f"Its address is in {paths.wilma_egress_env}.")
+
+
+SECRETS_UNIT = "parent-recap-secrets.socket"
+
+
+def _decrypt_service(paths: Paths, run: Callable[[list[str], dict], tuple[int, str]],
+                     ping: Callable[[Path], bool]) -> str | None:
+    """Prints whether the decrypt service for the Households' secrets (ADR 0061) answers, when
+    the server has it, and gives what is wrong with it, if anything: without it no Household's
+    evening run can sign in to a Source."""
+    if run(["systemctl", "is-enabled", "--quiet", SECRETS_UNIT], {})[0] != 0:
+        return None
+    if ping(paths.secrets_socket):
+        print("✅ the decrypt service answers", flush=True)
+        return None
+    print("❌ the decrypt service doesn't answer", flush=True)
+    return ("The decrypt service doesn't answer (ADR 0061): no Hosted Household can sign in to a "
+            "Source until it does, and its Brief leaves the Sources out. systemctl status "
+            "parent-recap-secrets and journalctl -u parent-recap-secrets say why; "
+            "/etc/parent-recap-secrets/vault.env must hold the key's OCID and the vault's "
+            "crypto endpoint.")
+
+
+def _ping(socket_path: Path) -> bool:
+    """Whether the decrypt service answers a ping on its socket within a few seconds. A ping asks
+    for nothing and reaches no Vault: it says the service is up and its settings are there."""
+    try:
+        with socket.socket(socket.AF_UNIX) as conn:
+            conn.settimeout(5)
+            conn.connect(str(socket_path))
+            conn.sendall(b'{"op": "ping"}\n')
+            return json.loads(conn.recv(4096)).get("ok") is True
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def _answers(host: str, port: int) -> bool:

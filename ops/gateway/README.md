@@ -5,14 +5,15 @@ The server that the Gateway Keys the maintainers hand out go through (ADR 0014),
 - `host-setup.sh` sets up the VM (Ubuntu/Debian): system updates, SSH with keys only, a firewall that lets in only HTTPS from the internet (logins come over Tailscale SSH, see "Logging in"), Caddy, and a login for the AI assistant that can read logs but has no sudo.
 - `gateway-setup.sh` installs and upgrades Bifrost (ADR 0016), the Brief relay and, given a release of the program, the program every Hosted Household runs (ADR 0035) and the hosted version's sign-up service (ADR 0031) behind Caddy. It works on any systemd Linux with Caddy and `python3` installed.
 - `config.json`, `bifrost.service`, `brief_relay.py`, `brief-relay.service`, `brief-stop.html`, `Caddyfile`, `bifrost.env.example`, `admin` (the maintainers' one command, see "Runbook") and `parent-recap-check.service` and `.timer` with `maintainers.env.example` (see "The nightly check"), `parent-recap-autodeploy.service` and `.timer` (see "Upgrade, check, switch back") are what it installs, and for the Hosted Households `parent-recap` (the shared program's command), `parent-recap-signup.service`, `signup.env.example`, `signup.sudoers` and `household-user`. The env examples hold only variable names.
+- `secrets_service.py`, `parent-recap-secrets.socket`, `parent-recap-secrets.service` and `vault.env.example` are the decrypt service for the Hosted Households' secrets (see "The hosted secrets service"), which `gateway-setup.sh` installs.
 - `oci-quota.json` is the Oracle Cloud quota policy that lets the account create only Always Free resources.
 - `set-smtp-credentials.sh` puts the sending domain's SMTP credentials into their own env file, whose names are in `brief-relay.env.example` (see "The sending domain").
 
-This is how we run it. Take as much as fits your own setup. `host-setup.sh` works on any Ubuntu 24.04 server; on another Linux, do its steps yourself (updates, SSH keys only, firewall, install Caddy) and go straight to `gateway-setup.sh`. On a cloud other than Oracle's, use that cloud's own firewall too: the script only opens port 443 in front of the reject-all rule Oracle's image ships, and takes out the image's port 22 rule once Tailscale is up; on an image without those rules it adds none of its own. Steps 1–4 and 9 below are Oracle's.
+This is how we run it. Take as much as fits your own setup. `host-setup.sh` works on any Ubuntu 24.04 server; on another Linux, do its steps yourself (updates, SSH keys only, firewall, install Caddy) and go straight to `gateway-setup.sh`. On a cloud other than Oracle's, use that cloud's own firewall too: the script only opens port 443 in front of the reject-all rule Oracle's image ships, and takes out the image's port 22 rule once Tailscale is up; on an image without those rules it adds none of its own. Steps 1–4, 9 and 12 below are Oracle's.
 
 ## Building the server
 
-Our VM is an Oracle Cloud Always Free Ampere A1 in Stockholm (`eu-stockholm-1`). Steps 1–4 and 9 are in Oracle's console.
+Our VM is an Oracle Cloud Always Free Ampere A1 in Stockholm (`eu-stockholm-1`). Steps 1–4, 9 and 12 are in Oracle's console or its `oci` CLI.
 
 1. **Pay-As-You-Go.** Upgrade the Oracle account to Pay-As-You-Go. Always Free resources stay free, and Oracle doesn't reclaim them as idle.
 2. **Spending guards.** In Billing, add a budget of $1 a month that emails the maintainers on any actual spend. Then add the quota policy, which makes anything not Always Free impossible to create:
@@ -22,6 +23,8 @@ Our VM is an Oracle Cloud Always Free Ampere A1 in Stockholm (`eu-stockholm-1`).
      --description "Only Always Free compute and storage" \
      --statements file://ops/gateway/oci-quota.json
    ```
+
+   It also zeroes `kms` `virtual-private-vault-count`, so a virtual private vault, which isn't free ([Vault quotas](https://docs.oracle.com/en-us/iaas/Content/Quotas/Concepts/resourcequotas_topic-Vault_Quotas.htm); [Always Free Resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm): "virtual private vaults are not included in the Always Free resources"), can't be created. The secrets key (step 12) is software-protected in a `DEFAULT` vault. No quota is set for an HSM-protected key: OCI documents none. The same page says the first 20 key versions protected by an HSM are free anyway, and the $1 budget above emails the maintainers on any charge past them, so HSM keys are left to that allowance and that alert (Xi, 2026-12-13).
 
 3. **Network.** Create a VCN with a public subnet. Give the subnet one security list of its own, whose only ingress rules are TCP 443 and ICMP type 3 code 4, both from `0.0.0.0/0`: no SSH, no port 80. Don't attach the VCN's default security list to the subnet, and give the VM's VNIC no network security group.
 4. **VM.** Shape `VM.Standard.A1.Flex`, 1 OCPU and 6 GB, image Ubuntu 24.04 (aarch64), public IP, your SSH public key (only for a rescue: port 22 stays closed). Under "Advanced options" → "Management", give the cloud-init script below as the "Initialization script" ([Oracle: Creating an Instance](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/launchinginstance.htm)), so the VM joins the maintainers' tailnet with Tailscale SSH on at its first boot: nothing else can log in to it (see "Logging in"). Stockholm often has no A1 capacity ("Out of host capacity"). Keep retrying, a few times an hour, until a launch succeeds; it can take a day.
@@ -62,6 +65,60 @@ Our VM is an Oracle Cloud Always Free Ampere A1 in Stockholm (`eu-stockholm-1`).
     - **Remove.** `sudo admin remove ph-…` removes a Household with its data (see "Remove a Household").
 
     A server built again from these steps has no Households: their homes, the Invite Links and `households.json` are on the old server and in its backups only. To keep them, make the new VM from a backup instead (see "Backups"). Otherwise invite each family again; its Wilma login and MyClub links come with the new sign-up, and deleting the old VM deletes the old Households with it.
+
+12. **The secrets key** (ADR 0061), once, before the first Hosted Household: a vault, one key, a dynamic group that matches only this VM and a policy that lets it use that one key. The decrypt service (see "The hosted secrets service") then encrypts and decrypts every Household's secrets with it. The commands below are from OCI's CLI reference and `oci <command> --help` (oci-cli 3.96.3, checked 2026-12-13); none has been run against our tenancy yet. `<tenancy OCID>` is the root compartment, and `--endpoint` is the vault's own, since Key Management has one per vault.
+
+    1. [The vault](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/kms/management/vault/create.html), of type `DEFAULT`: the shared one, which is free. Never `VIRTUAL_PRIVATE` (the quota refuses it). Its [`get`](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/kms/management/vault/get.html) gives the two endpoints:
+
+       ```sh
+       V=$(oci kms management vault create --compartment-id <tenancy OCID> \
+         --display-name gateway-secrets --vault-type DEFAULT \
+         --wait-for-state ACTIVE --query data.id --raw-output)
+       MGMT=$(oci kms management vault get --vault-id "$V" \
+         --query 'data."management-endpoint"' --raw-output)
+       oci kms management vault get --vault-id "$V" --query 'data."crypto-endpoint"' --raw-output
+       ```
+
+       The last line is the crypto endpoint for step 5.
+
+    2. [The key](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/kms/management/key/create.html), `--protection-mode SOFTWARE` (free for every key version: [Always Free Resources](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)), an AES key of 32 bytes. Never `HSM`. `oci kms management key create --generate-param-json-input key-shape` prints the shape's fields:
+
+       ```sh
+       K=$(oci kms management key create --endpoint "$MGMT" \
+         --compartment-id <tenancy OCID> --display-name gateway-secrets \
+         --protection-mode SOFTWARE --key-shape '{"algorithm":"AES","length":32}' \
+         --wait-for-state ENABLED --query data.id --raw-output)
+       ```
+
+       Never delete it while Hosted Households exist (ADR 0061).
+
+    3. [A dynamic group](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/iam/dynamic-group/create.html) that matches only `oci-a1`, by the instance's OCID (Compute → Instances, or `oci compute instance list`), not by compartment, so no other VM ever gets the key ([Writing matching rules](https://docs.oracle.com/en-us/iaas/Content/Identity/dynamicgroups/Writing_Matching_Rules_to_Define_Dynamic_Groups.htm)):
+
+       ```sh
+       oci iam dynamic-group create --compartment-id <tenancy OCID> --name gateway-vm \
+         --description "The gateway VM, for Vault" \
+         --matching-rule "Any {instance.id = '<oci-a1 instance OCID>'}"
+       ```
+
+       A tenancy with Identity Domains keeps dynamic groups in an identity domain (Console: Domains → the domain → Dynamic groups). Whether `oci iam dynamic-group create` makes the group in the Default domain, or a tenancy with domains needs [`oci identity-domains dynamic-resource-group create`](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/identity-domains/dynamic-resource-group/create.html) instead, is not confirmed from Oracle's pages: look in the console after the first command. That one takes the domain's own `--endpoint`, `--schemas` (a file from `--generate-param-json-input schemas`), `--display-name` and `--matching-rule`, and the policy then names the group with its domain, `'<domain>'/'gateway-vm'`, as Oracle's [policy syntax](https://docs.oracle.com/en-us/iaas/Content/Identity/Concepts/policysyntax.htm) says (`Default/` may be left out for the Default domain).
+
+    4. [A policy](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/iam/policy/create.html) that lets the group `use keys` on that one key ([Details for Vault](https://docs.oracle.com/en-us/iaas/Content/Identity/policyreference/keypolicyreference.htm)), and nothing else:
+
+       ```sh
+       cat >policy.json <<EOF
+       ["Allow dynamic-group gateway-vm to use keys in tenancy where target.key.id = '$K'"]
+       EOF
+       oci iam policy create --compartment-id <tenancy OCID> --name gateway-vm-secrets \
+         --description "The gateway VM uses the secrets key" --statements file://policy.json
+       ```
+
+    5. The server: run step 7 again with the key and the crypto endpoint, which it keeps in `/etc/parent-recap-secrets/vault.env`:
+
+       ```sh
+       ssh -t ubuntu@<server> "sudo GATEWAY_HOST=<hostname> VAULT_KEY_ID=<$K> VAULT_CRYPTO_ENDPOINT=<https://...> bash /tmp/gateway/gateway-setup.sh"
+       ```
+
+    A VM made again, such as from a backup (see "Backups"), has a new instance OCID: change the dynamic group's matching rule to it, or the restored server can't decrypt.
 
 Both scripts are safe to run again.
 
@@ -528,12 +585,35 @@ sudo admin demo password   # asks its password twice, at least 12 characters
 - **Its password.** Only the Demo Household's agent signs in with a password: on the authorize page, the address `demo@parentrecap.com` is asked for its password instead of a code, and only once one is set; every other address gets the code page as before, and a password posted for one is refused. `demo password` asks it on the terminal, never on the command line, which `sudo` logs, and keeps only its PBKDF2 hash in the grants file, so `rollback --restore` brings back the password the snapshot had. A new password disconnects the agents connected with the old one. Give the reviewers the address and the password in the app's submission, never in the repo. No connection mail is sent for it.
 - **Left out.** households.json marks it `"demo": true`. `admin households` names it on a line of its own without a mark, runs no `signup health` as it and leaves it out of its counts; so the nightly check never mails it. `deploy`, `rollback` and the morning's automatic deploy neither wait for its job nor run it, and it can't be `CHECK_HOUSEHOLD`. `household ph-…` shows it; `remove ph-…` removes it, with its password.
 
+## The hosted secrets service
+
+Every secret a Hosted Household holds is to be stored encrypted with one key in OCI Vault, which the VM never stores, so a copy of a backup or snapshot exposes none (ADR 0061, #1126). Nothing in the program uses the service yet (#1230, #1231); this is the service and what it needs on the server. The key, vault, dynamic group and policy are step 12 of "Building the server".
+
+**The service.** `secrets_service.py`, root's, listens on `/run/parent-recap-secrets.sock` (`parent-recap-secrets.socket`, mode 0660 for the group `parent-recap-households`, so only a Household's user, and root, can connect). `gateway-setup.sh` installs it with the OCI SDK pinned in a venv of its own, `/usr/local/lib/parent-recap-secrets/venv`, and starts it on the first call. It learns who is calling from the kernel (`SO_PEERCRED`), not from the request: the caller's uid must be that of a user named `ph-XXXXXXXX` in the group `parent-recap-households`, as `household-user` makes each Household's, and that name is the Household's label. Anyone else is refused every request but `ping`.
+
+**What it takes.** One JSON line a connection: `{"op":"encrypt","plaintext":<base64>}` answers `{"ok":true,"token":"pr1:ph-XXXXXXXX:<ciphertext>"}`; `{"op":"decrypt","token":…}` answers `{"ok":true,"plaintext":<base64>}`; `{"op":"ping"}` answers `{"ok":true}` without asking Vault. A token names its Household, and Vault gets that label as the associated data of both Encrypt and Decrypt. Decrypt refuses a token whose label isn't the caller's before Vault is asked: OCI's pages don't say whether Vault itself refuses a ciphertext asked for under other associated data, so the service doesn't rely on it. A plaintext may be up to 16 KB.
+
+**Its settings.** `/etc/parent-recap-secrets/vault.env` (root's, mode 0600, names in `vault.env.example`): `KEY_ID` and `CRYPTO_ENDPOINT`, which `gateway-setup.sh` writes from `VAULT_KEY_ID` and `VAULT_CRYPTO_ENDPOINT` (step 12). Without them the service exits 78 and every call fails: the nightly check says so.
+
+**The metadata endpoint.** The service asks Vault as the VM's instance principal, with the token the metadata endpoint at `169.254.169.254` gives. So no Household's user may reach it: `gateway-setup.sh` adds `iptables -I OUTPUT 1 -d 169.254.169.254 -m owner --gid-owner parent-recap-households --suppl-groups -j REJECT` and saves it with `netfilter-persistent` (the package host-setup.sh installs), so it survives a reboot. `--suppl-groups` makes it match a process that has the group as a supplementary one, as a Household's user does ([iptables-extensions(8)](https://man7.org/linux/man-pages/man8/iptables-extensions.8.html), `owner`). Root, which the service runs as, isn't in the group. Check it:
+
+```sh
+sudo iptables -S OUTPUT | grep 169.254.169.254                             # the rule is there
+sudo -g parent-recap-households curl -m 3 http://169.254.169.254/opc/v2/instance/   # refused at once
+sudo curl -m 3 -H 'Authorization: Bearer Oracle' http://169.254.169.254/opc/v2/instance/   # answers
+```
+
+**What it logs.** One line a call to `journalctl -u parent-recap-secrets`: the label (or `not a Household`), the operation and how it ended. Never a plaintext or a ciphertext, nor the message of a Vault error, which the SDK fills with the request.
+
+**Who can still decrypt.** Root on the running server, which can ask as any Household, and the programs that run as a Household while they run: both see the plaintext (ADR 0061). Each decrypt is in OCI's audit log.
+
 ## The nightly check
 
 Every night at 23:00 Finnish time, after the last evening slot (21:55) and the hour `admin households` gives a run before calling it overdue, `parent-recap-check.timer` runs `admin check --mail` as root (#745). It checks:
 
 - **Every Hosted Household**, by running `admin households`' status: each one marked ❌ (its last run failed), ⚠️ (overdue, or a cause named, such as `cause: wilma: Finnish egress unreachable`) or ❓ (its status couldn't be read). A status that couldn't be run at all is said too. Skipped when the sign-up service isn't installed.
 - **The gateway's services**: `caddy`, `bifrost`, `brief-relay` and `parent-recap-signup`, each one that is enabled and not running.
+- **The decrypt service** (see "The hosted secrets service"), when its socket unit is enabled: it prints `✅ the decrypt service answers` or `❌ … doesn't answer`, and one that doesn't answer goes in the mail. A `ping` on its socket tests it, so it also catches a missing `vault.env`; it doesn't ask Vault, so a key or policy Vault refuses shows only in `journalctl -u parent-recap-secrets` and the Households' runs.
 - **A pending reboot**: the file `/run/reboot-required`, which [Ubuntu's Server documentation](https://ubuntu.com/server/docs/how-to/software/upgrade-your-release/) says exists when a reboot is needed after updates.
 - **The Finnish egress for Wilma**, when one is set (see "The Finnish egress for Wilma"): it prints `✅ the Finnish egress for Wilma answers` or `❌ … doesn't answer`, and one that doesn't answer, or isn't an `http://HOST:PORT`, goes in the mail, without its address.
 - **A WhatsApp Linked Device not connected for long**, on a Household's own computer (#1130): each Household whose last two Run Reports (see "Run Reports") both say its paired Linked Device was without a connection for over 24 hours, by the label `admin reports` gives it. Two in a row, so one evening after a long sleep isn't mailed; the program keeps retrying such a link, so the Brief only lacks WhatsApp and the family isn't told. `sudo admin reports KEY-OR-ID` shows its runs.

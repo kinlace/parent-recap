@@ -11,5 +11,6 @@
   "set block-storage quota total-storage-gb to 200 in tenancy",
   "set block-storage quota backup-count to 5 in tenancy",
   "zero filesystem quotas in tenancy",
-  "set email-delivery quota max-emails-day to 100 in tenancy"
+  "set email-delivery quota max-emails-day to 100 in tenancy",
+  "zero kms quota virtual-private-vault-count in tenancy"
 ]

@@ -17,7 +17,7 @@ export DEBIAN_FRONTEND=noninteractive
 # ── Packages
 apt-get update -q
 apt-get upgrade -y -q
-apt-get install -y -q unattended-upgrades iptables-persistent caddy git
+apt-get install -y -q unattended-upgrades iptables-persistent caddy git python3-venv
 systemctl enable --now unattended-upgrades
 
 # ── SSH: keys only
