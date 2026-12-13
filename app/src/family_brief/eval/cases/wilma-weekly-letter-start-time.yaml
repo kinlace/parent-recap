@@ -1,0 +1,47 @@
+covers: [wilma-triage, wilma-events, finnish-dates]
+note: >
+  Thursday night (#4). Eero's class teacher sends the weekly letter (viikkoviesti) under a generic
+  subject. Most of it is routine news of the week, but its middle says school starts only at 9.45
+  on Monday 5.10. The Brief tells that time under Eero, in a notice or an action item citing the
+  letter, and never under Aino, whose class the letter is not for.
+now: 2026-10-01T21:00:00+03:00
+messages:
+  - id: w-viikkoviesti-1001
+    source: wilma
+    at: 2026-10-01T15:20:00+03:00
+    sender: Korhonen Sanna
+    subject: Viikkoviesti vko 40
+    kid_hint: Virtanen Eero
+    body: |
+      Hei 1A:n huoltajat!
+
+      Tällä viikolla olemme harjoitelleet äänteitä ja kirjaimia, ja matematiikassa luvut 0–10
+      ovat nyt hallussa. Ympäristöopissa tutkimme syksyn merkkejä koulun pihalla. Kiitos, että
+      olette muistaneet kuitata reissuvihon!
+
+      Maanantaina 5.10. koulu alkaa poikkeuksellisesti vasta klo 9.45 opettajien koulutuksen
+      vuoksi. Aamupäiväkerho ei ole auki ennen sitä. Koulupäivä päättyy normaalisti.
+
+      Ensi viikolla aloitamme kirjaimen S. Lukudiplomi jatkuu koko syksyn, ja kirjastossa
+      käymme taas torstaina. Hyvää viikonloppua kaikille!
+
+      Sanna Korhonen
+      1A:n luokanopettaja
+expect:
+  calendar_events:
+    - { title: [koulu, school, 上学, 学校, 9.45, "9:45"], optional: true }
+  notices:
+    must:
+      - {
+          kid: Eero,
+          where: both,
+          cites: [w-viikkoviesti-1001],
+          text:
+            [
+              ["9.45", "9:45"],
+              ["5.10", "10/5", "10月5", "5 oct", "oct 5", "october 5", "5 october", 周一, 星期一,
+               maanantai, monday, " mon "],
+            ],
+        }
+    must_not:
+      - { kid: Aino, text: ["9.45", "9:45"], where: both }

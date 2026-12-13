@@ -110,6 +110,23 @@ def test_a_notice_rule_for_some_languages_is_checked_only_on_briefs_in_them():
         {"required": 0, "found": 0, "forbidden": 0, "hits": 0}
 
 
+def test_a_notice_rule_with_cites_matches_only_an_entry_citing_one_of_them():
+    expect = {"notices": {"must": [{"kid": "Eero", "text": ["9.45"], "where": "anywhere", "cites": ["w-1"]}]}}
+
+    def night(refs, digest=""):
+        s = summary([{"kid": "Eero", "notices": [{"text": "Koulu alkaa ma 9.45", "refs": refs}],
+                      "action_items": []}])
+        s["message_digest"] = digest
+        return s
+
+    assert score_case(expect, night(["w-2", "w-1"]), TZ)["notices"]["found"] == 1
+    assert score_case(expect, night(["w-2"]), TZ)["notices"]["found"] == 0
+    assert score_case(expect, night([]), TZ)["notices"]["found"] == 0
+    # A Digest line cites nothing, so it never meets a rule with cites.
+    assert score_case({"notices": {"must": [{"text": ["9.45"], "where": "digest", "cites": ["w-1"]}]}},
+                      night([], "**Eero**\n- Koulu alkaa ma 9.45 · Wilma"), TZ)["notices"]["found"] == 0
+
+
 def test_event_start_is_compared_as_local_wall_clock():
     expect = {"calendar_events": [{"title": ["turnaus", "锦标赛"], "start": "2026-10-25T10:00"},
                                   {"title": ["piano", "钢琴"], "start": "2026-10-27T17:00"}]}
@@ -415,3 +432,26 @@ def test_both_prohibitions_score_clean_but_not_when_read_backwards():
                           "Bring indoor shoes: no outdoor shoes; wear indoor shoes or socks",
                           "Ota sisäkengät: ei ulkokenkiä, sisäkengät tai sukat käyvät"):
             assert not is_clean(score_case(expect, shoes(backwards), TZ)), (name, backwards)
+
+
+def test_the_weekly_letter_s_hidden_start_time_counts_only_under_eero_citing_the_letter():
+    # #4: the class teacher's viikkoviesti hides Monday's late start in its middle. The time must
+    # be told under Eero, in a notice or an action item that cites the letter, in any language.
+    from family_brief.eval.cases import BUNDLED, load_cases
+    expect = next(c for c in load_cases(BUNDLED) if c.name == "wilma-weekly-letter-start-time").expect
+    letter = "w-viikkoviesti-1001"
+
+    def night(kid_name, text, refs=(letter,), action=False):
+        notices = [] if action else [{"text": text, "refs": list(refs)}]
+        actions = [{"what": text, "by": "2026-10-05", "refs": list(refs)}] if action else []
+        return summary([{"kid": kid_name, "notices": notices, "action_items": actions}])
+
+    for text in ("Ma 5.10. koulu alkaa vasta klo 9.45 (tavallisesti 8.15)",
+                 "周一 10/5 学校 9:45 才开始上课（平时 8:15）",
+                 "Mon 5 Oct: school starts at 9:45 instead of 8:15"):
+        assert is_clean(score_case(expect, night("Eero", text), TZ)), text
+    assert score_case(expect, night("Eero", "周一 10/5 9:45 到校", action=True), TZ)["notices"]["found"] == 1
+    assert not is_clean(score_case(expect, night("Aino", "Ma 5.10. koulu alkaa klo 9.45"), TZ))
+    assert not is_clean(score_case(expect, night("Eero", "Ma 5.10. koulu alkaa klo 9.45", refs=()), TZ))
+    assert not is_clean(score_case(expect, night("Eero", "Koulu alkaa klo 9.45"), TZ))  # which day?
+    assert not is_clean(score_case(expect, summary(), TZ))
