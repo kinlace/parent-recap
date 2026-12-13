@@ -108,8 +108,15 @@ def _coverage_note(coverage: dict[str, dict], t: BriefText, hosted: bool) -> str
     if missed:
         note += "\n" + t.may_be_incomplete.format(missed=t.missed_sep.join(missed))
     if hosted and (not_read := [s.name for s in source_registry.not_hosted() if s.name not in coverage]):
-        note += "\n" + t.not_hosted(len(not_read), sources=t.sources_sep.join((source_name(s, t) for s in not_read)))
+        note += "\n" + t.not_hosted(len(not_read), sources=_listed([source_name(s, t) for s in not_read], t))
     return note
+
+
+def _listed(names: list[str], t: BriefText) -> str:
+    """`names` as a list in prose: "A, B and C", not "A and B and C" as `sources_sep` alone gives."""
+    if len(names) < 3:
+        return t.sources_sep.join(names)
+    return t.sources_sep.join((t.missed_sep.join(names[:-1]), names[-1]))
 
 
 def nothing_read_text(coverage: dict[str, dict], t: BriefText, assistant: str) -> str:
