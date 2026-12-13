@@ -45,6 +45,7 @@ To work through issues labelled `ready-for-agent` unattended, one PR at a time, 
 
 - Conventional commits: `type: concise description` (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`, `ci:`).
 - `README.fi.md` and `README.zh-CN.md` translate the README for Finnish and Chinese families: change them together with it. The demo video is in English and Chinese, so the Finnish README links to the English one.
+- Formatting: Prettier 3.9.6 with its defaults (`.prettierrc`) formats every file in its languages; Python is outside its scope. The shared Claude Code hook in `.claude/settings.json` runs it from the repo root on each file Claude Code edits, so `.prettierignore` holds whatever the shell's current directory (Claude Code asks once to trust the project hook). CI's `format` job runs `npx prettier@3.9.6 --check .`; to fix a file by hand, `npx prettier@3.9.6 --write <file>` from the repo root. `.prettierignore` keeps out the golden files, which the tests compare byte for byte, and the vendored skills. The one-time format commit is in `.git-blame-ignore-revs`; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so `git blame` skips it.
 - Tests and golden regeneration: see [`app/tests/README.md`](app/tests/README.md).
 - Coverage, as CI's macOS job reports it (lines and branches per module, no threshold): from `app/`, `python -m pytest --cov --cov-report=term`.
 
