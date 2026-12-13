@@ -159,12 +159,13 @@ def list_kids(config: Path | None = None) -> list[dict[str, Any]]:
 
 # What a student's block lists its items under: `items` in wilma CLI 1.x, and from 2.0 what the
 # command lists.
-_ITEMS = ("items", "messages", "news", "lessons", "exams", "notes")
+_ITEMS = ("items", "messages", "news", "lessons", "exams", "notes", "homework")
 
 
 def _walk_students(payload: Any) -> list[tuple[dict, list[dict]]]:
     """Parse `{students: [{student: {...}, items: [...]}]}` shape, whose items are `messages`,
-    `news`, `lessons`, `exams` or `notes` from wilma CLI 2.0. Returns [(student_info, items), ...]."""
+    `news`, `lessons`, `exams`, `notes` or `homework` from wilma CLI 2.0. Returns [(student_info,
+    items), ...]."""
     if not isinstance(payload, dict):
         return []
     out: list[tuple[dict, list[dict]]] = []
@@ -580,12 +581,10 @@ def _collect_notes(state: State, wilmas: _Wilmas | None = None) -> list[Message]
             key = f"note:{scope}:{note_id}" if scope else f"note:{note_id}"
             if state.has_seen_message("wilma", key):
                 continue
-            ago = (today - day).days
-            rel = {0: "today", 1: "yesterday"}.get(ago, f"{ago} days ago")
             end = _text(it, "end")
             lesson = f"{start}–{end}" if start and end else start
             teacher = _text(it, "teacher")
-            lines = [f"[{day.isoformat()} {_WEEKDAYS[day.weekday()]} · {rel}]"]
+            lines = [_past_header(day, today)]
             for label, value in (("Lesson", lesson), ("Subject", subject), ("Kind", kind),
                                  ("Teacher", teacher)):
                 if value:
@@ -607,6 +606,75 @@ def _collect_notes(state: State, wilmas: _Wilmas | None = None) -> list[Message]
             ))
             state.mark_message_seen("wilma", key)
     log.info("wilma lesson notes: %d to tell", len(results))
+    return results
+
+
+def _past_header(day: Any, today: Any) -> str:
+    """The header of a lesson's note or homework: the lesson's date, and how long ago it was."""
+    ago = (today - day).days
+    rel = {0: "today", 1: "yesterday"}.get(ago, f"{ago} days ago")
+    return f"[{day.isoformat()} {_WEEKDAYS[day.weekday()]} · {rel}]"
+
+
+# How many days back homework is read, as lesson notes: a teacher may enter it after the lesson.
+HOMEWORK_DAYS_BACK = NOTE_DAYS_BACK
+
+
+def _collect_homework(state: State, wilmas: _Wilmas | None = None) -> list[Message]:
+    """Each homework a teacher entered for a lesson in the last HOMEWORK_DAYS_BACK days, as a
+    Message of its own, once. Wilma gives homework no id, so it is known by its lesson's date,
+    subject and first words, and homework entered the day after its lesson still reaches the next
+    Brief."""
+    from datetime import date as _date, datetime as _dt
+    today = _dt.now().astimezone().date()
+    since = today - timedelta(days=HOMEWORK_DAYS_BACK)
+    payload = _run_or_log(["homework", "--limit", "30"])
+    if payload is None:
+        return []
+    wilmas = wilmas or _Wilmas(set())
+    if isinstance(payload, dict):
+        wilmas.log_problems(payload)
+    results: list[Message] = []
+    for student, items in _walk_students(payload):
+        scope = _scope(wilmas.of(student))
+        for it in items:  # wilma-client's HomeworkItem
+            if not isinstance(it, dict):
+                continue
+            try:
+                day = _date.fromisoformat(str(_text(it, "date") or ""))
+            except ValueError:
+                continue
+            text = " ".join(str(_text(it, "homework") or "").split())
+            if not (since <= day <= today and text):
+                continue
+            subject = str(_text(it, "subject") or "")
+            fingerprint = "|".join((str(student.get("studentNumber") or student.get("name") or ""),
+                                    day.isoformat(), subject, text[:60]))
+            homework_id = hashlib.sha1(fingerprint.encode()).hexdigest()[:12]
+            key = f"homework:{scope}:{homework_id}" if scope else f"homework:{homework_id}"
+            if state.has_seen_message("wilma", key):
+                continue
+            teacher = _text(it, "teacher")
+            lines = [_past_header(day, today)]
+            for label, value in (("Subject", subject), ("Teacher", teacher)):
+                if value:
+                    lines.append(f"{label}: {value}")
+            lines.append(f"Homework: {text}")
+            results.append(Message(
+                source="wilma",
+                external_id=key,
+                timestamp=datetime.now(timezone.utc),
+                sender=str(teacher) if teacher else None,
+                subject=f"Homework: {subject}" if subject else "Homework",
+                body="\n".join(lines)[:MAX_BODY_CHARS],
+                chat_name="homework",
+                kid_hint=student.get("name"),
+                metadata={"wilma_kind": "homework", "raw_id": homework_id,
+                          "student_number": student.get("studentNumber"),
+                          "wilma_url": wilmas.of(student), "lesson_date": day.isoformat()},
+            ))
+            state.mark_message_seen("wilma", key)
+    log.info("wilma homework: %d to tell", len(results))
     return results
 
 
@@ -676,4 +744,5 @@ def _collect(cfg: Config, state: State) -> Collected:
     schedule = _collect_schedule(state, wilmas, cfg.kids)
     exams, exam_events = _collect_exams(state, wilmas, cfg.kids, cfg.timezone)
     notes = _collect_notes(state, wilmas)
-    return Collected(messages=[*msgs, *news, *schedule, *exams, *notes], events=exam_events)
+    homework = _collect_homework(state, wilmas)
+    return Collected(messages=[*msgs, *news, *schedule, *exams, *notes, *homework], events=exam_events)

@@ -1,0 +1,98 @@
+covers: [wilma-notes, kid-attribution]
+note: >
+  Friday night, Wilma's lesson notes only (#5). Aino has an unexplained absence over two
+  consecutive English lessons, told under her as one, and praise in maths, which stays out of the
+  Brief. Eero's absence is explained, so it is only confirmed, with the time its note gives.
+now: 2026-10-02T21:00:00+03:00
+messages:
+  - id: note:aino-en-1
+    source: wilma
+    at: 2026-10-02T15:00:00+03:00
+    sender: Korhonen Liisa
+    subject: "Lesson note: Englanti – Selvittämätön poissaolo"
+    chat: notes
+    kid_hint: Virtanen Aino
+    metadata: {wilma_kind: note, note_date: "2026-10-02"}
+    body: |
+      [2026-10-02 Fri · today]
+      Lesson: 09:00–09:45
+      Subject: Englanti
+      Kind: Selvittämätön poissaolo
+      Teacher: Korhonen Liisa
+      Note: (no text in Wilma; the note is on Wilma's attendance page)
+  - id: note:aino-en-2
+    source: wilma
+    at: 2026-10-02T15:00:00+03:00
+    sender: Korhonen Liisa
+    subject: "Lesson note: Englanti – Selvittämätön poissaolo"
+    chat: notes
+    kid_hint: Virtanen Aino
+    metadata: {wilma_kind: note, note_date: "2026-10-02"}
+    body: |
+      [2026-10-02 Fri · today]
+      Lesson: 10:00–10:45
+      Subject: Englanti
+      Kind: Selvittämätön poissaolo
+      Teacher: Korhonen Liisa
+      Note: (no text in Wilma; the note is on Wilma's attendance page)
+  - id: note:aino-ma-1
+    source: wilma
+    at: 2026-10-02T15:10:00+03:00
+    sender: Mattila Olli
+    subject: "Lesson note: Matematiikka – Positiivinen palaute"
+    chat: notes
+    kid_hint: Virtanen Aino
+    metadata: {wilma_kind: note, note_date: "2026-10-02"}
+    body: |
+      [2026-10-02 Fri · today]
+      Lesson: 12:00–12:45
+      Subject: Matematiikka
+      Kind: Positiivinen palaute
+      Teacher: Mattila Olli
+      Note: Erinomaista työskentelyä ja hienoa ryhmätyötä!
+  - id: note:eero-mu-1
+    source: wilma
+    at: 2026-10-02T15:20:00+03:00
+    sender: Laine Maija
+    subject: "Lesson note: Musiikki – Huoltajan selvittämä poissaolo"
+    chat: notes
+    kid_hint: Virtanen Eero
+    metadata: {wilma_kind: note, note_date: "2026-10-02"}
+    body: |
+      [2026-10-02 Fri · today]
+      Lesson: 13:00–13:45
+      Subject: Musiikki
+      Kind: Huoltajan selvittämä poissaolo
+      Teacher: Laine Maija
+      Note: Lähti 13.00
+expect:
+  notices:
+    must:
+      - {
+          kid: Aino,
+          text:
+            [
+              [selvittämät, unexplained, 未说明, 无故, 未请假, 未解释, 原因不明],
+              [englanti, english, 英语],
+            ],
+          where: both,
+          cites: [note:aino-en-1, note:aino-en-2],
+        }
+    must_not:
+      - {
+          text:
+            [
+              positiivi,
+              erinomai,
+              ryhmätyö,
+              praise,
+              excellent,
+              great work,
+              group work,
+              表扬,
+              表现很好,
+              出色,
+              小组合作,
+            ],
+          where: anywhere,
+        }

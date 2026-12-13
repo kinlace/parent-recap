@@ -236,3 +236,46 @@ def test_a_wilma_lesson_note_recorded_the_next_day_reaches_the_next_brief_once(s
     with time_machine.travel(NOW, tick=False):
         [msg] = notes()
         assert "Lesson: 10:00–10:45" in msg.body
+
+
+# wilma-client's HomeworkItem: the homework a teacher entered for the lesson on `date`.
+HOMEWORK = {"date": "2026-09-25", "subject": "Englanti", "subjectCode": "EN", "teacher": "Korhonen Liisa",
+            "teacherCode": "KOR", "homework": "Kirja s. 24–25, tehtävät 3 ja 4."}
+
+
+def _homework(cli, *items):
+    cli.answers[("homework",)] = {"students": [
+        {"student": {"studentNumber": "1001", "name": "Virtanen Aino"}, "homework": list(items)}]}
+
+
+def test_wilma_homework_reaches_the_brief_headed_with_its_lesson(sources):
+    """#5: homework from the last school days, under its Kid, with its subject and words."""
+    cli = sources.fakes["wilma"]
+    cli.set_up()
+    _homework(cli, HOMEWORK, {**HOMEWORK, "date": "2026-09-20"},  # older than the lookback
+              {**HOMEWORK, "date": "2026-09-24", "homework": " "})  # no words: nothing to do
+
+    with time_machine.travel(NOW, tick=False):  # a Sunday evening
+        [msg] = [m for m in _collect(sources) if m.chat_name == "homework"]
+
+    assert msg.subject == "Homework: Englanti"
+    assert (msg.kid_hint, msg.sender) == ("Virtanen Aino", "Korhonen Liisa")
+    assert msg.metadata["wilma_kind"] == "homework"
+    assert msg.body.splitlines() == [
+        "[2026-09-25 Fri · 2 days ago]", "Subject: Englanti", "Teacher: Korhonen Liisa",
+        "Homework: Kirja s. 24–25, tehtävät 3 ja 4."]
+    assert ["homework", "--limit", "30"] in [r[:3] for r in cli.ran]
+
+
+def test_wilma_homework_sent_on_an_earlier_night_is_not_sent_again(sources):
+    cli = sources.fakes["wilma"]
+    cli.set_up()
+    homework = lambda: [m for m in _collect(sources) if m.chat_name == "homework"]  # noqa: E731
+
+    _homework(cli, HOMEWORK)
+    with time_machine.travel(NOW - timedelta(days=1), tick=False):  # Saturday evening
+        assert len(homework()) == 1
+    _homework(cli, HOMEWORK, {**HOMEWORK, "subject": "Matematiikka", "homework": "s. 40"})
+    with time_machine.travel(NOW, tick=False):  # Sunday evening: only the new one
+        [msg] = homework()
+    assert msg.subject == "Homework: Matematiikka"
