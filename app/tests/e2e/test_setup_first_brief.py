@@ -20,7 +20,7 @@ from family_brief.config import Config
 from family_brief.system import jobs
 from conftest import GATEWAY_KEY, msg
 from setup_page import (APP_PASSWORD, PAGE_DIR, Response, at_the_check_step, call, config_file, connect_done,
-                        inside, more_progress, wait_for)
+                        inside, more_progress, one_line, wait_for)
 from setup_page import clock, page  # noqa: F401
 
 
@@ -95,7 +95,7 @@ def test_the_preview_is_shown_in_a_sandboxed_frame(harness, page):
     assert r.body.decode() == out["html"].replace(
         "<html>", '<html><head><base target="_blank"></head>', 1)
     assert "frame-src 'self'" in call(page.url).headers["content-security-policy"]
-    page_html = (PAGE_DIR / "index.html").read_text()
+    page_html = one_line((PAGE_DIR / "index.html").read_text())
     assert re.search(r'<iframe id="brief-frame"[^>]* sandbox[ >]', page_html)
 
 

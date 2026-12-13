@@ -46,15 +46,24 @@ def test_a_hung_test_fails_each_tests_job_within_40_minutes():
 
 
 def test_the_tests_run_on_macos_windows_and_linux_on_both_chips():
-    # `changes` only decides whether they run, on a cheaper runner.
+    # `changes` only decides whether they run, on a cheaper runner; `format` checks no program.
     workflow = yaml.safe_load((WORKFLOW_DIR / "tests.yml").read_text())
-    jobs = {name: job for name, job in workflow["jobs"].items() if name != "changes"}
+    jobs = {name: job for name, job in workflow["jobs"].items() if name not in ("changes", "format")}
     runners = {runner for job in jobs.values()
                for runner in job.get("strategy", dict()).get("matrix", dict()).get("runner", [])
                or [job["runs-on"]]}
     assert runners == {"macos-latest", "windows-latest", "ubuntu-latest", "ubuntu-24.04",
                        "ubuntu-24.04-arm"}
     assert all(job["needs"] == "changes" for job in jobs.values())
+
+
+def test_the_format_check_runs_on_every_pr_and_push_with_the_hook_s_prettier():
+    # Not path-filtered, so it can be a required check; the same version the shared Claude Code
+    # hook writes with, so a file the hook formatted passes (#544).
+    job = yaml.safe_load((WORKFLOW_DIR / "tests.yml").read_text())["jobs"]["format"]
+    assert "needs" not in job and "if" not in job
+    assert [step["run"] for step in job["steps"] if "run" in step] == [
+        "npx --yes prettier@3.9.6 --check ."]
 
 
 def ci_tests_args(tmp_path: Path, *args: str) -> list[str]:

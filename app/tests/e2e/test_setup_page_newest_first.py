@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import socket
 import threading
 from typing import Any
@@ -425,7 +426,7 @@ def test_the_page_says_each_of_them_in_all_three_languages():
 
 def test_the_page_s_script_sends_each_of_those_steps_again_after_the_update():
     script = (PAGE_DIR / "page.js").read_text(encoding="utf-8")
-    for sent in ('postNewest("api/myclub", ', '"api/calendar-link", {', "postNewest(`api/${name}`, "):
-        assert sent in script, sent
+    for sent in (r'postNewest\(\s*"api/myclub",', r'"api/calendar-link",\s*\{', r"postNewest\(\s*`api/\$\{name\}`,"):
+        assert re.search(sent, script), sent
     for result in step.FIRST_RESULTS:
         assert f'"{result}"' in script or f'"source.{result}"' in script, result

@@ -16,7 +16,7 @@ import yaml
 from family_brief import setup_server
 from family_brief.config import Config
 from family_brief.llm import claude as claude_backend
-from setup_page import PAGE_DIR, call, check_ai, config_file, inside, welcome
+from setup_page import PAGE_DIR, call, check_ai, config_file, inside, one_line, welcome
 from setup_page import ai, clock, page  # noqa: F401
 
 
@@ -303,7 +303,7 @@ def test_every_ai_result_says_what_to_do_in_all_three_languages():
 def test_welcome_names_each_ai_s_plan_beside_it_and_nothing_comes_next():
     # #491: each AI says the plan it needs on its own line, and "What comes next" is gone.
     text = json.loads((PAGE_DIR / "text.json").read_text())
-    welcome = inside((PAGE_DIR / "index.html").read_text(), "welcome")
+    welcome = inside(one_line((PAGE_DIR / "index.html").read_text()), "welcome")
 
     for name in setup_server.context.AIS:
         assert re.search(rf'<span data-text="welcome.ai.{name}"></span> '
