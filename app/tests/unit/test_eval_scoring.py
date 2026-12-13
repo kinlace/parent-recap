@@ -25,9 +25,9 @@ def summary(per_kid=(), events=(), verified=None):
     return s
 
 
-def kid(name, notices=(), actions=()):
-    return {"kid": name, "notices": [{"text": t, "refs": []} for t in notices],
-            "action_items": [{"what": w, "by": by, "refs": []} for w, by in actions]}
+def kid(name, notices=(), actions=(), refs=()):
+    return {"kid": name, "notices": [{"text": t, "refs": list(refs)} for t in notices],
+            "action_items": [{"what": w, "by": by, "refs": list(refs)} for w, by in actions]}
 
 
 def test_action_items_match_by_keyword_and_check_kid_and_due_date():
@@ -114,8 +114,7 @@ def test_a_notice_rule_with_cites_matches_only_an_entry_citing_one_of_them():
     expect = {"notices": {"must": [{"kid": "Eero", "text": ["9.45"], "where": "anywhere", "cites": ["w-1"]}]}}
 
     def night(refs, digest=""):
-        s = summary([{"kid": "Eero", "notices": [{"text": "Koulu alkaa ma 9.45", "refs": refs}],
-                      "action_items": []}])
+        s = summary([kid("Eero", notices=["Koulu alkaa ma 9.45"], refs=refs)])
         s["message_digest"] = digest
         return s
 
@@ -442,9 +441,9 @@ def test_the_weekly_letter_s_hidden_start_time_counts_only_under_eero_citing_the
     letter = "w-viikkoviesti-1001"
 
     def night(kid_name, text, refs=(letter,), action=False):
-        notices = [] if action else [{"text": text, "refs": list(refs)}]
-        actions = [{"what": text, "by": "2026-10-05", "refs": list(refs)}] if action else []
-        return summary([{"kid": kid_name, "notices": notices, "action_items": actions}])
+        if action:
+            return summary([kid(kid_name, actions=[(text, "2026-10-05")], refs=refs)])
+        return summary([kid(kid_name, notices=[text], refs=refs)])
 
     for text in ("Ma 5.10. koulu alkaa vasta klo 9.45 (tavallisesti 8.15)",
                  "周一 10/5 学校 9:45 才开始上课（平时 8:15）",
