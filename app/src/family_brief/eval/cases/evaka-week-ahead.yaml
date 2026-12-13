@@ -72,9 +72,22 @@ queued:
     }
 expect:
   action_items:
-    - { kid: Ilona, what: [varaa, varau, reserv, book, 预约, 预订, 登记], optional: true }
-    - { kid: Ilona, what: [eväs, evää, reppu, lunch, snack, backpack, 零食, 午餐, 背包, 便当], optional: true }
-    - { kid: Ilona, what: [hoito, hoid, järjest, care, arrange, 看护, 照看, 托管, 安排], optional: true }
+    - {
+        kid: Ilona,
+        what: [varaa, varau, reserv, book, 预约, 预订, 登记],
+        optional: true,
+      }
+    - {
+        kid: Ilona,
+        what:
+          [eväs, evää, reppu, lunch, snack, backpack, 零食, 午餐, 背包, 便当],
+        optional: true,
+      }
+    - {
+        kid: Ilona,
+        what: [hoito, hoid, järjest, care, arrange, 看护, 照看, 托管, 安排],
+        optional: true,
+      }
   notices:
     must:
       - {
@@ -89,15 +102,46 @@ expect:
           text:
             [
               [aamupal, aamiai, breakfast, 早餐, 早饭, 早点],
-              [" 3.12", "12月3", "3 dec", "dec 3", "3. jouluk", torstai, thursday, 周四, 星期四],
+              [
+                " 3.12",
+                "12月3",
+                "3 dec",
+                "dec 3",
+                "3. jouluk",
+                torstai,
+                thursday,
+                周四,
+                星期四,
+              ],
             ],
           where: anywhere,
         }
       - {
           text:
             [
-              [kiinni, suljettu, closed, 关门, 闭园, 不开, 停园, 休园, 关闭, 不开放],
-              [" 4.12", "12月4", "4 dec", "dec 4", "4. jouluk", perjantai, friday, 周五, 星期五],
+              [
+                kiinni,
+                suljettu,
+                closed,
+                关门,
+                闭园,
+                不开,
+                停园,
+                休园,
+                关闭,
+                不开放,
+              ],
+              [
+                " 4.12",
+                "12月4",
+                "4 dec",
+                "dec 4",
+                "4. jouluk",
+                perjantai,
+                friday,
+                周五,
+                星期五,
+              ],
             ],
           where: anywhere,
         }
@@ -105,7 +149,17 @@ expect:
           text:
             [
               [varau, varaa, reserv, book, 预约, 预订, 登记, 申报],
-              [" 1.12", "12月1", "1 dec", "dec 1", "1. jouluk", tiistai, tuesday, 周二, 星期二],
+              [
+                " 1.12",
+                "12月1",
+                "1 dec",
+                "dec 1",
+                "1. jouluk",
+                tiistai,
+                tuesday,
+                周二,
+                星期二,
+              ],
             ],
           where: anywhere,
         }

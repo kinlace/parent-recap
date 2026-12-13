@@ -9,7 +9,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write  # the registry's GitHub OIDC login
+  id-token: write # the registry's GitHub OIDC login
 
 jobs:
   publish:

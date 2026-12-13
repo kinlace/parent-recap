@@ -12,8 +12,14 @@ messages:
     subject: "Exam: Historia – Luvut 3–5"
     chat: exams
     kid_hint: Virtanen Aino
-    metadata: {wilma_kind: exam, raw_id: 5512, exam_date: "2026-10-22", reminder: false,
-               calendar_event: "exam:5512:3f9a2c1b"}
+    metadata:
+      {
+        wilma_kind: exam,
+        raw_id: 5512,
+        exam_date: "2026-10-22",
+        reminder: false,
+        calendar_event: "exam:5512:3f9a2c1b",
+      }
     body: |
       [2026-10-22 Thu · in 18 days]
       Subject: Historia
@@ -25,8 +31,14 @@ messages:
     subject: "Exam: Englanti – Sanakoe"
     chat: exams
     kid_hint: Virtanen Eero
-    metadata: {wilma_kind: exam, raw_id: 5530, exam_date: "2026-10-05", reminder: true,
-               calendar_event: "exam:5530:8d2e4f60"}
+    metadata:
+      {
+        wilma_kind: exam,
+        raw_id: 5530,
+        exam_date: "2026-10-05",
+        reminder: true,
+        calendar_event: "exam:5530:8d2e4f60",
+      }
     body: |
       [2026-10-05 Mon · tomorrow]
       Subject: Englanti
@@ -58,7 +70,17 @@ expect:
           text:
             [
               [histor, 历史],
-              ["22.10", "10月22", "22 oct", "oct 22", "22. lokak", torstai, thursday, 周四, 星期四],
+              [
+                "22.10",
+                "10月22",
+                "22 oct",
+                "oct 22",
+                "22. lokak",
+                torstai,
+                thursday,
+                周四,
+                星期四,
+              ],
               ["40–78", "3–5"],
             ],
           where: both,
@@ -68,7 +90,20 @@ expect:
           text:
             [
               [englan, english, 英语, sanako, vocabular, word, 单词, 词汇],
-              [" 5.10", "10月5", "5 oct", "oct 5", "5. lokak", maanantai, monday, 周一, 星期一, huomen, tomorrow, 明天],
+              [
+                " 5.10",
+                "10月5",
+                "5 oct",
+                "oct 5",
+                "5. lokak",
+                maanantai,
+                monday,
+                周一,
+                星期一,
+                huomen,
+                tomorrow,
+                明天,
+              ],
             ],
           where: both,
         }

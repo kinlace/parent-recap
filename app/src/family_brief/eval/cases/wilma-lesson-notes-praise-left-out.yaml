@@ -12,7 +12,7 @@ messages:
     subject: "Lesson note: Englanti – Selvittämätön poissaolo"
     chat: notes
     kid_hint: Virtanen Aino
-    metadata: {wilma_kind: note, note_date: "2026-10-02"}
+    metadata: { wilma_kind: note, note_date: "2026-10-02" }
     body: |
       [2026-10-02 Fri · today]
       Lesson: 09:00–09:45
@@ -27,7 +27,7 @@ messages:
     subject: "Lesson note: Englanti – Selvittämätön poissaolo"
     chat: notes
     kid_hint: Virtanen Aino
-    metadata: {wilma_kind: note, note_date: "2026-10-02"}
+    metadata: { wilma_kind: note, note_date: "2026-10-02" }
     body: |
       [2026-10-02 Fri · today]
       Lesson: 10:00–10:45
@@ -42,7 +42,7 @@ messages:
     subject: "Lesson note: Matematiikka – Positiivinen palaute"
     chat: notes
     kid_hint: Virtanen Aino
-    metadata: {wilma_kind: note, note_date: "2026-10-02"}
+    metadata: { wilma_kind: note, note_date: "2026-10-02" }
     body: |
       [2026-10-02 Fri · today]
       Lesson: 12:00–12:45
@@ -57,7 +57,7 @@ messages:
     subject: "Lesson note: Musiikki – Huoltajan selvittämä poissaolo"
     chat: notes
     kid_hint: Virtanen Eero
-    metadata: {wilma_kind: note, note_date: "2026-10-02"}
+    metadata: { wilma_kind: note, note_date: "2026-10-02" }
     body: |
       [2026-10-02 Fri · today]
       Lesson: 13:00–13:45
@@ -72,7 +72,15 @@ expect:
           kid: Aino,
           text:
             [
-              [selvittämät, unexplained, 未说明, 无故, 未请假, 未解释, 原因不明],
+              [
+                selvittämät,
+                unexplained,
+                未说明,
+                无故,
+                未请假,
+                未解释,
+                原因不明,
+              ],
               [englanti, english, 英语],
             ],
           where: both,

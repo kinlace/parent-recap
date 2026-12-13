@@ -36,14 +36,29 @@
 // linked_device.py names its exit codes, EXIT below, for Python.
 
 import { appendFileSync } from "node:fs";
-import { chmod, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 // follow's linkEnded is 0, since launchd tells only a successful exit from the rest; any other
 // way it ends, a crash included, has another code, so the OS job starts it again.
-const EXIT = { failed: 1, usage: 2, timedOut: 3, needsPairing: 4, stopped: 5, linkEnded: 0 };
+const EXIT = {
+  failed: 1,
+  usage: 2,
+  timedOut: 3,
+  needsPairing: 4,
+  stopped: 5,
+  linkEnded: 0,
+};
 // The phone lists a linked device by the first of these.
 const BROWSER = ["Parent Recap", "Chrome", "1.0"];
 // How long pair, groups and logout wait; follow doesn't stop.
@@ -78,7 +93,9 @@ let logFile;
 
 function log(level, text) {
   if (logFile) {
-    appendFileSync(logFile, `${new Date().toISOString()} ${level} ${text}\n`, { mode: 0o600 });
+    appendFileSync(logFile, `${new Date().toISOString()} ${level} ${text}\n`, {
+      mode: 0o600,
+    });
   }
 }
 
@@ -93,7 +110,14 @@ function finish(code) {
 
 // Baileys' logger: pino's interface, with only warnings and errors kept, as their wording alone.
 function baileysLogger() {
-  const levels = { trace: 10, debug: 20, info: 30, warn: 40, error: 50, fatal: 60 };
+  const levels = {
+    trace: 10,
+    debug: 20,
+    info: 30,
+    warn: 40,
+    error: 50,
+    fatal: 60,
+  };
   const logger = { level: "warn", child: () => logger };
   for (const [name, rank] of Object.entries(levels)) {
     logger[name] = (fields, wording) => {
@@ -111,9 +135,13 @@ async function askWebVersion(baileys) {
   if (typeof baileys.fetchLatestWaWebVersion !== "function") return;
   try {
     const got = await baileys.fetchLatestWaWebVersion({
-      signal: AbortSignal.timeout(VERSION_SECONDS * 1000) });
+      signal: AbortSignal.timeout(VERSION_SECONDS * 1000),
+    });
     if (got?.error || !Array.isArray(got?.version)) {
-      log("warn", `WhatsApp Web's version unknown: ${got?.error?.message ?? "no version"}`);
+      log(
+        "warn",
+        `WhatsApp Web's version unknown: ${got?.error?.message ?? "no version"}`,
+      );
       return;
     }
     webVersion = got.version;
@@ -128,8 +156,11 @@ async function loadBaileys(tree) {
   const pkg = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
   let entry = pkg.exports;
   if (entry && typeof entry === "object" && "." in entry) entry = entry["."];
-  while (entry && typeof entry === "object") entry = entry.import ?? entry.node ?? entry.default;
-  return import(pathToFileURL(join(root, entry ?? pkg.main ?? "index.js")).href);
+  while (entry && typeof entry === "object")
+    entry = entry.import ?? entry.node ?? entry.default;
+  return import(
+    pathToFileURL(join(root, entry ?? pkg.main ?? "index.js")).href
+  );
 }
 
 // Windows refuses, with EPERM, to replace a file or folder another handle holds open for the
@@ -143,8 +174,14 @@ async function replace(from, to) {
     try {
       return await rename(from, to);
     } catch (e) {
-      if (!["EPERM", "EACCES", "EBUSY"].includes(e?.code) || attempt >= REPLACE_TRIES) throw e;
-      await new Promise((resolve) => setTimeout(resolve, REPLACE_PAUSE_MS * attempt));
+      if (
+        !["EPERM", "EACCES", "EBUSY"].includes(e?.code) ||
+        attempt >= REPLACE_TRIES
+      )
+        throw e;
+      await new Promise((resolve) =>
+        setTimeout(resolve, REPLACE_PAUSE_MS * attempt),
+      );
     }
   }
 }
@@ -171,13 +208,17 @@ async function makePrivateFolder(folder) {
 function authState(baileys, folder, onDisk) {
   const { BufferJSON, initAuthCreds, proto } = baileys;
   const memory = new Map(); // file name -> value, null once removed
-  const fileName = (type, id) => `${type}-${id}.json`.replace(/\//g, "__").replace(/:/g, "-");
+  const fileName = (type, id) =>
+    `${type}-${id}.json`.replace(/\//g, "__").replace(/:/g, "-");
 
   async function read(name) {
     if (memory.has(name)) return memory.get(name);
     if (!onDisk) return null;
     try {
-      const value = JSON.parse(await readFile(join(folder, name), "utf8"), BufferJSON.reviver);
+      const value = JSON.parse(
+        await readFile(join(folder, name), "utf8"),
+        BufferJSON.reviver,
+      );
       memory.set(name, value);
       return value;
     } catch (e) {
@@ -192,10 +233,16 @@ function authState(baileys, folder, onDisk) {
   async function write(name, value) {
     memory.set(name, value);
     if (!onDisk) return;
-    const turn = (turns.get(name) ?? Promise.resolve()).catch(() => {}).then(async () => {
-      if (value === null) await rm(join(folder, name), { force: true });
-      else await writePrivate(join(folder, name), JSON.stringify(value, BufferJSON.replacer));
-    });
+    const turn = (turns.get(name) ?? Promise.resolve())
+      .catch(() => {})
+      .then(async () => {
+        if (value === null) await rm(join(folder, name), { force: true });
+        else
+          await writePrivate(
+            join(folder, name),
+            JSON.stringify(value, BufferJSON.replacer),
+          );
+      });
     turns.set(name, turn);
     try {
       await turn;
@@ -209,13 +256,15 @@ function authState(baileys, folder, onDisk) {
     keys: {
       async get(type, ids) {
         const found = {};
-        await Promise.all(ids.map(async (id) => {
-          let value = await read(fileName(type, id));
-          if (type === "app-state-sync-key" && value) {
-            value = proto.Message.AppStateSyncKeyData.fromObject(value);
-          }
-          found[id] = value;
-        }));
+        await Promise.all(
+          ids.map(async (id) => {
+            let value = await read(fileName(type, id));
+            if (type === "app-state-sync-key" && value) {
+              value = proto.Message.AppStateSyncKeyData.fromObject(value);
+            }
+            found[id] = value;
+          }),
+        );
         return found;
       },
       async set(data) {
@@ -238,7 +287,8 @@ function authState(baileys, folder, onDisk) {
     },
     saveCreds: () => write("creds.json", state.creds),
     // Once every write under way is done, so an exit doesn't cut one short.
-    settled: () => Promise.all([...turns.values()].map((turn) => turn.catch(() => {}))),
+    settled: () =>
+      Promise.all([...turns.values()].map((turn) => turn.catch(() => {}))),
     // Writes what pairing made into the folder in one move, in place of whatever was there.
     async keep() {
       await mkdir(join(folder, ".."), { recursive: true, mode: 0o700 });
@@ -248,7 +298,10 @@ function authState(baileys, folder, onDisk) {
       memory.set("creds.json", state.creds);
       for (const [name, value] of memory) {
         if (value !== null) {
-          await writePrivate(join(staging, name), JSON.stringify(value, BufferJSON.replacer));
+          await writePrivate(
+            join(staging, name),
+            JSON.stringify(value, BufferJSON.replacer),
+          );
         }
       }
       await rm(folder, { recursive: true, force: true });
@@ -275,7 +328,9 @@ function connect(baileys, auth, handlers, events = {}) {
     Object.assign(auth.state.creds, update);
     await auth.saveCreds().catch(stop);
   });
-  socket.ev.on("connection.update", (update) => handlers(socket, update).catch(stop));
+  socket.ev.on("connection.update", (update) =>
+    handlers(socket, update).catch(stop),
+  );
   for (const [name, handler] of Object.entries(events)) {
     socket.ev.on(name, (value) => handler(socket, value).catch(stop));
   }
@@ -309,7 +364,9 @@ function storeRecord(baileys, creds, message) {
   if (type === "conversation") text = body;
   else if (type === "extendedTextMessage") text = body?.text;
   else if (type in PLACEHOLDERS) {
-    text = body?.caption?.trim() || (body?.gifPlayback ? "[GIF]" : PLACEHOLDERS[type]);
+    text =
+      body?.caption?.trim() ||
+      (body?.gifPlayback ? "[GIF]" : PLACEHOLDERS[type]);
   }
   text = typeof text === "string" ? text.trim() : "";
   if (!text) return null;
@@ -331,7 +388,12 @@ async function follow(baileys, auth, { picked, store, status }) {
 
   // Until WhatsApp lets it connect, a link that ended stays ended: the OS starts this again at
   // sign-in on the same auth state.
-  let link = { paired: true, connected_since: null, last_connected: null, link_ended_at: null };
+  let link = {
+    paired: true,
+    connected_since: null,
+    last_connected: null,
+    link_ended_at: null,
+  };
   try {
     const last = JSON.parse(await readFile(status, "utf8"));
     for (const field of ["paired", "last_connected", "link_ended_at"]) {
@@ -370,7 +432,10 @@ async function follow(baileys, auth, { picked, store, status }) {
       pickedIds = new Set(groups.map(String));
       log("info", `${pickedIds.size} picked groups`);
     } catch (e) {
-      log("warn", `the picked-groups file can't be read, so the last pick holds: ${e.message}`);
+      log(
+        "warn",
+        `the picked-groups file can't be read, so the last pick holds: ${e.message}`,
+      );
     }
   };
 
@@ -380,7 +445,10 @@ async function follow(baileys, auth, { picked, store, status }) {
       try {
         subjects.set(id, (await socket.groupMetadata(id))?.subject ?? null);
       } catch (e) {
-        log("warn", `a picked group's subject couldn't be fetched: ${e?.message ?? e}`);
+        log(
+          "warn",
+          `a picked group's subject couldn't be fetched: ${e?.message ?? e}`,
+        );
         return null;
       }
     }
@@ -400,14 +468,19 @@ async function follow(baileys, auth, { picked, store, status }) {
     }
     if (lines.length === 0) return;
     appendFileSync(store, lines.join(""), { mode: 0o600 });
-    log("info", `stored ${lines.length} message${lines.length === 1 ? "" : "s"}`);
+    log(
+      "info",
+      `stored ${lines.length} message${lines.length === 1 ? "" : "s"}`,
+    );
   };
   // In arrival order, one batch at a time.
   let kept = Promise.resolve();
-  const keepInTurn = (socket, messages) => (kept = kept.then(() => keep(socket, messages)));
+  const keepInTurn = (socket, messages) =>
+    (kept = kept.then(() => keep(socket, messages)));
 
   const disconnected = async () => {
-    if (link.connected_since) await setStatus({ connected_since: null, last_connected: now() });
+    if (link.connected_since)
+      await setStatus({ connected_since: null, last_connected: now() });
   };
   const ended = async () => {
     await kept.catch(() => {});
@@ -438,7 +511,10 @@ async function follow(baileys, auth, { picked, store, status }) {
       const at = now();
       log("info", "connected");
       await setStatus({
-        paired: true, connected_since: at, last_connected: at, link_ended_at: null,
+        paired: true,
+        connected_since: at,
+        last_connected: at,
+        link_ended_at: null,
       });
     }
     if (connection === "close") {
@@ -450,10 +526,15 @@ async function follow(baileys, auth, { picked, store, status }) {
       }
       await disconnected();
       if (code === OUTDATED) await askWebVersion(baileys);
-      const pause = code === DisconnectReason.restartRequired
-        ? 0 : Math.min(RECONNECT_MS * 2 ** drops++, MOST_RECONNECT_MS);
+      const pause =
+        code === DisconnectReason.restartRequired
+          ? 0
+          : Math.min(RECONNECT_MS * 2 ** drops++, MOST_RECONNECT_MS);
       log("info", `connecting again in ${pause / 1000} seconds`);
-      setTimeout(() => (current = connect(baileys, auth, handle, events)), pause);
+      setTimeout(
+        () => (current = connect(baileys, auth, handle, events)),
+        pause,
+      );
     }
   };
   // New messages and the history WhatsApp hands over at connect are kept the same way.
@@ -491,14 +572,21 @@ async function main() {
   });
   const [mode] = positionals;
   const following = mode === "follow";
-  if (positionals.length !== 1 || !(mode in SECONDS) || !values.modules || !values.auth ||
-      !values.log ||
-      (following && (!values.picked || !values.store || !values.status || values.timeout))) {
+  if (
+    positionals.length !== 1 ||
+    !(mode in SECONDS) ||
+    !values.modules ||
+    !values.auth ||
+    !values.log ||
+    (following &&
+      (!values.picked || !values.store || !values.status || values.timeout))
+  ) {
     process.stderr.write(
       "Usage: linked_device.mjs pair|groups|logout --modules TREE --auth FOLDER --log FILE " +
-      "[--timeout SECONDS]\n" +
-      "       linked_device.mjs follow --modules TREE --auth FOLDER --log FILE " +
-      "--picked FILE --store FILE --status FILE\n");
+        "[--timeout SECONDS]\n" +
+        "       linked_device.mjs follow --modules TREE --auth FOLDER --log FILE " +
+        "--picked FILE --store FILE --status FILE\n",
+    );
     return finish(EXIT.usage);
   }
   process.umask(0o077);
@@ -517,7 +605,10 @@ async function main() {
   if (following) return follow(baileys, auth, values);
 
   setTimeout(() => {
-    log("warn", `${pairing ? "not paired" : "not connected"} after ${seconds} seconds`);
+    log(
+      "warn",
+      `${pairing ? "not paired" : "not connected"} after ${seconds} seconds`,
+    );
     finish(EXIT.timedOut);
   }, seconds * 1000).unref();
   // The timer alone doesn't keep Node running; the socket does, and this does until it exits.
@@ -579,7 +670,10 @@ async function main() {
       if (status === OUTDATED) await askWebVersion(baileys);
       const restart = status === DisconnectReason.restartRequired;
       if (restart && auth.state.creds.me) await keep();
-      setTimeout(() => (current = connect(baileys, auth, handle)), restart ? 0 : RECONNECT_MS);
+      setTimeout(
+        () => (current = connect(baileys, auth, handle)),
+        restart ? 0 : RECONNECT_MS,
+      );
     }
   };
   current = connect(baileys, auth, handle);

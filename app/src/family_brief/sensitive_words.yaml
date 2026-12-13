@@ -56,166 +56,166 @@
 
 fi:
   health:
-    - diagnoos          # diagnoosi, diagnoosin, diagnooseja (not diagnostinen koe, a diagnostic test)
-    - diagnosoi         # diagnosoitu, diagnosoitiin
-    - psykiatr          # psykiatri, nuorisopsykiatrian
-    - neuropsyk         # neuropsykologinen tutkimus, neuropsykiatrinen
-    - terapi            # terapia, puheterapiaan, toimintaterapia
-    - masennu           # masennus, masennuksen
-    - masentu           # masentunut, masentuneisuus
-    - ahdistu           # ahdistus, ahdistunut, ahdistuneisuus
-    - syömishäiri       # syömishäiriö
-    - itsetuho          # itsetuhoinen, itsetuhoisuus
-    - itsemurh          # itsemurha
+    - diagnoos # diagnoosi, diagnoosin, diagnooseja (not diagnostinen koe, a diagnostic test)
+    - diagnosoi # diagnosoitu, diagnosoitiin
+    - psykiatr # psykiatri, nuorisopsykiatrian
+    - neuropsyk # neuropsykologinen tutkimus, neuropsykiatrinen
+    - terapi # terapia, puheterapiaan, toimintaterapia
+    - masennu # masennus, masennuksen
+    - masentu # masentunut, masentuneisuus
+    - ahdistu # ahdistus, ahdistunut, ahdistuneisuus
+    - syömishäiri # syömishäiriö
+    - itsetuho # itsetuhoinen, itsetuhoisuus
+    - itsemurh # itsemurha
     - adhd
-    - autism            # autismi, autismikirjo
-    - autisti           # autistinen
-    - epilep            # epilepsia
-    - diabete           # diabetes, diabeteksen
+    - autism # autismi, autismikirjo
+    - autisti # autistinen
+    - epilep # epilepsia
+    - diabete # diabetes, diabeteksen
   support:
-    - erityi tuki|tukea|tukeen|tukena|tue        # erityinen tuki, erityistä tukea, erityisen tuen
-    - tehostet tuki|tukea|tukeen|tukena|tue      # tehostettu tuki, tehostettua tukea, tehostetun tuen
-    - yksilökohtai tuki|tukea|tukeen|tukena|tue  # yksilökohtainen tuki, yksilökohtaiset tukitoimet
-    - tukipäätö         # tukipäätös, tukipäätöksen
-    - tukipalaver       # tukipalaveri, tukipalaverin
-    - tuen tarv         # tuen tarve
-    - tuen tarpe        # tuen tarpeen, tuen tarpeesta
+    - erityi tuki|tukea|tukeen|tukena|tue # erityinen tuki, erityistä tukea, erityisen tuen
+    - tehostet tuki|tukea|tukeen|tukena|tue # tehostettu tuki, tehostettua tukea, tehostetun tuen
+    - yksilökohtai tuki|tukea|tukeen|tukena|tue # yksilökohtainen tuki, yksilökohtaiset tukitoimet
+    - tukipäätö # tukipäätös, tukipäätöksen
+    - tukipalaver # tukipalaveri, tukipalaverin
+    - tuen tarv # tuen tarve
+    - tuen tarpe # tuen tarpeen, tuen tarpeesta
     - hojks
     - oppimissuunnitelm # oppimissuunnitelma, oppimissuunnitelman
-    - pedagogi selvit   # pedagoginen selvitys, pedagogisen selvityksen
-    - pedagogi arvio    # pedagoginen arvio, pedagogisen arvion
-    - erityisopetu      # erityisopetus, osa-aikaiseen erityisopetukseen
-    - erityisluok       # erityisluokka, erityisluokalle
-    - lukihäiri         # lukihäiriö
-    - lukivaikeu        # lukivaikeus, lukivaikeuden
-    - oppimisvaikeu     # oppimisvaikeus, oppimisvaikeuksia
+    - pedagogi selvit # pedagoginen selvitys, pedagogisen selvityksen
+    - pedagogi arvio # pedagoginen arvio, pedagogisen arvion
+    - erityisopetu # erityisopetus, osa-aikaiseen erityisopetukseen
+    - erityisluok # erityisluokka, erityisluokalle
+    - lukihäiri # lukihäiriö
+    - lukivaikeu # lukivaikeus, lukivaikeuden
+    - oppimisvaikeu # oppimisvaikeus, oppimisvaikeuksia
   bullying:
-    - kiusa             # kiusata, kiusattu, kiusattiin, kiusasi, kiusaa, kiusaaminen, kiusaamista, kiusaaja, kiusanteko
-    - kiusoittel        # kiusoittelu, kiusoitteli
-    - häirint           # häirintä, häirintää, seksuaalinen häirintä
-    - häirinnä          # häirinnän, häirinnästä
-    - ahdistel          # ahdistelu, ahdisteli
-    - väkival           # väkivalta, väkivallan, väkivaltaisesti, perheväkivalta
-    - pahoinpi          # pahoinpitely, pahoinpiteli
-    - uhkail            # uhkailu, uhkaili
-    - syrji             # syrjintä, syrjitty, syrjii
-    - nimittel          # nimittely, nimitteli
+    - kiusa # kiusata, kiusattu, kiusattiin, kiusasi, kiusaa, kiusaaminen, kiusaamista, kiusaaja, kiusanteko
+    - kiusoittel # kiusoittelu, kiusoitteli
+    - häirint # häirintä, häirintää, seksuaalinen häirintä
+    - häirinnä # häirinnän, häirinnästä
+    - ahdistel # ahdistelu, ahdisteli
+    - väkival # väkivalta, väkivallan, väkivaltaisesti, perheväkivalta
+    - pahoinpi # pahoinpitely, pahoinpiteli
+    - uhkail # uhkailu, uhkaili
+    - syrji # syrjintä, syrjitty, syrjii
+    - nimittel # nimittely, nimitteli
   welfare:
-    - lastensuojel      # lastensuojelu, lastensuojeluilmoitus, lastensuojelun
-    - huostaan          # huostaanotto, otettiin huostaan
-    - sijaisperhe       # sijaisperhe, sijaisperheeseen
-    - poliisi           # poliisi, poliisin, poliisille, poliisiasema
-    - rikosilmoit       # rikosilmoitus
+    - lastensuojel # lastensuojelu, lastensuojeluilmoitus, lastensuojelun
+    - huostaan # huostaanotto, otettiin huostaan
+    - sijaisperhe # sijaisperhe, sijaisperheeseen
+    - poliisi # poliisi, poliisin, poliisille, poliisiasema
+    - rikosilmoit # rikosilmoitus
   staff:
-    - psykolog          # psykologi, koulupsykologin, psykologille, tapasimme psykologia
-    - kuraattor         # kuraattori, koulukuraattorin
-    - terapeu           # terapeutti, toimintaterapeutin
-    - sosiaalityönt     # sosiaalityöntekijä, sosiaalityöntekijän
-    - sosiaaliohjaaj    # sosiaaliohjaaja
-    - perhetyönt        # perhetyöntekijä
-    - perheneuvol       # perheneuvola, perheneuvolaan
-    - sosiaalipäivy     # sosiaalipäivystys
+    - psykolog # psykologi, koulupsykologin, psykologille, tapasimme psykologia
+    - kuraattor # kuraattori, koulukuraattorin
+    - terapeu # terapeutti, toimintaterapeutin
+    - sosiaalityönt # sosiaalityöntekijä, sosiaalityöntekijän
+    - sosiaaliohjaaj # sosiaaliohjaaja
+    - perhetyönt # perhetyöntekijä
+    - perheneuvol # perheneuvola, perheneuvolaan
+    - sosiaalipäivy # sosiaalipäivystys
   not:
-    - kiusall           # kiusallinen, kiusallista: awkward
-    - kiusaant          # kiusaantua, kiusaantunut: to get annoyed
-    - kiusau            # kiusaus, kiusauksen: temptation
-    - fysioterap        # fysioterapia, fysioterapeutti: after a sports injury
-    - terapiakoir       # terapiakoira: a therapy dog visiting the class
-    - erityisesti       # especially: kiitos erityisesti tuesta (thanks especially for the support) is not erityinen tuki
-    - psykologian       # the school subject: psykologian koe, psykologian tunti
-    - psykologiaa       # psykologiaa opiskellaan
-    - psykologiass      # psykologiassa
-    - psykologiaan      # psykologiaan
-    - psykologiast      # psykologiasta
+    - kiusall # kiusallinen, kiusallista: awkward
+    - kiusaant # kiusaantua, kiusaantunut: to get annoyed
+    - kiusau # kiusaus, kiusauksen: temptation
+    - fysioterap # fysioterapia, fysioterapeutti: after a sports injury
+    - terapiakoir # terapiakoira: a therapy dog visiting the class
+    - erityisesti # especially: kiitos erityisesti tuesta (thanks especially for the support) is not erityinen tuki
+    - psykologian # the school subject: psykologian koe, psykologian tunti
+    - psykologiaa # psykologiaa opiskellaan
+    - psykologiass # psykologiassa
+    - psykologiaan # psykologiaan
+    - psykologiast # psykologiasta
 
 sv:
   health:
-    - diagnos.          # diagnos (not diagnostiska prov, diagnostic tests)
-    - diagnosen         # diagnosen, diagnosens
-    - diagnoser         # diagnoser, diagnoserna
-    - diagnostiser      # diagnostiserad, diagnostiseras
-    - diagnosticer      # diagnosticerad
-    - psykiatr          # psykiatri, barnpsykiatrin
-    - terapi            # terapi, talterapi
+    - diagnos. # diagnos (not diagnostiska prov, diagnostic tests)
+    - diagnosen # diagnosen, diagnosens
+    - diagnoser # diagnoser, diagnoserna
+    - diagnostiser # diagnostiserad, diagnostiseras
+    - diagnosticer # diagnosticerad
+    - psykiatr # psykiatri, barnpsykiatrin
+    - terapi # terapi, talterapi
     - depression
-    - ångest            # ångest, ångesten
+    - ångest # ångest, ångesten
     - ätstörning
-    - självskad         # självskada, självskadebeteende
+    - självskad # självskada, självskadebeteende
     - självmord
-    - autism            # autism, autismen
-    - autisti           # autistisk
+    - autism # autism, autismen
+    - autisti # autistisk
     - epilepsi
     - diabetes
   support:
-    - särskil stöd      # särskilt stöd, särskilda stödet
-    - intensifier stöd  # intensifierat stöd, intensifierade stödet
+    - särskil stöd # särskilt stöd, särskilda stödet
+    - intensifier stöd # intensifierat stöd, intensifierade stödet
     - specialundervisning
-    - individuell plan  # individuell plan, individuella planen
-    - lärplan           # lärplan, lärplanen (not läroplan, the curriculum)
+    - individuell plan # individuell plan, individuella planen
+    - lärplan # lärplan, lärplanen (not läroplan, the curriculum)
     - pedagogisk utredning
     - pedagogisk bedömning
     - åtgärdsprogram
     - dyslexi
-    - läs- och skrivsvårigh  # läs- och skrivsvårigheter
-    - inlärningssvårigh      # inlärningssvårigheter
+    - läs- och skrivsvårigh # läs- och skrivsvårigheter
+    - inlärningssvårigh # inlärningssvårigheter
   bullying:
-    - mobb              # mobbning, mobbad, mobbar, nätmobbning
-    - trakasser         # trakasserier, trakasserad
-    - kränkning         # kränkning, kränkningar
-    - kränkande         # kränkande behandling
-    - våld              # våld, våldet, våldsam, familjevåld
+    - mobb # mobbning, mobbad, mobbar, nätmobbning
+    - trakasser # trakasserier, trakasserad
+    - kränkning # kränkning, kränkningar
+    - kränkande # kränkande behandling
+    - våld # våld, våldet, våldsam, familjevåld
     - misshandel
-    - hotelse           # hotelse, hotelser
-    - hotfull           # hotfull, hotfullt
+    - hotelse # hotelse, hotelser
+    - hotfull # hotfull, hotfullt
   welfare:
-    - barnskydd         # barnskydd, barnskyddsanmälan
+    - barnskydd # barnskydd, barnskyddsanmälan
     - orosanmälan
-    - polis.            # polis (polis inside a word would find Polish and metropolis)
-    - polisen           # polisen, polisens
-    - poliser           # poliser, poliserna
-    - polisanmäl        # polisanmälan
-    - polishus          # polishuset
+    - polis. # polis (polis inside a word would find Polish and metropolis)
+    - polisen # polisen, polisens
+    - poliser # poliser, poliserna
+    - polisanmäl # polisanmälan
+    - polishus # polishuset
     - polisstation
-    - omhändertag       # omhändertagande, omhändertagen
+    - omhändertag # omhändertagande, omhändertagen
     - fosterfamilj
     - familjehem
   staff:
-    - psykolog          # psykolog, skolpsykologen
-    - kurator           # kurator, skolkuratorn
-    - terapeut          # terapeut, terapeuten
+    - psykolog # psykolog, skolpsykologen
+    - kurator # kurator, skolkuratorn
+    - terapeut # terapeut, terapeuten
     - socialarbetare
     - socialsekreterare
     - socialjour
-    - socialtjänst      # socialtjänsten
+    - socialtjänst # socialtjänsten
   not:
-    - fysioterap        # fysioterapi: after a sports injury
-    - terapihund        # a therapy dog visiting the class
-    - stödja            # to support: vi vill särskilt stödja läsningen is not särskilt stöd
+    - fysioterap # fysioterapi: after a sports injury
+    - terapihund # a therapy dog visiting the class
+    - stödja # to support: vi vill särskilt stödja läsningen is not särskilt stöd
     - stödjer
     - stöder
-    - psykologiprov     # the school subject
+    - psykologiprov # the school subject
     - psykologilektion
     - psykologikurs
 
 en:
   health:
-    - diagnosis         # (diagnos would find a diagnostic test)
-    - diagnose          # diagnosed, diagnoses
-    - psychologic       # psychological assessment (psychology, the school subject, doesn't count)
-    - psychiatr         # psychiatrist, psychiatric
-    - therapy           # therapy, speech therapy
+    - diagnosis # (diagnos would find a diagnostic test)
+    - diagnose # diagnosed, diagnoses
+    - psychologic # psychological assessment (psychology, the school subject, doesn't count)
+    - psychiatr # psychiatrist, psychiatric
+    - therapy # therapy, speech therapy
     - therapies
-    - depression        # (depress would find a depressing rainy day)
+    - depression # (depress would find a depressing rainy day)
     - panic attack
     - eating disorder
     - self-harm
     - self harm
-    - suicid            # suicide, suicidal
+    - suicid # suicide, suicidal
     - adhd
     - autism
-    - autisti           # autistic (autist would find flautist)
-    - epilep            # epilepsy, epileptic
-    - diabet            # diabetes, diabetic
+    - autisti # autistic (autist would find flautist)
+    - epilep # epilepsy, epileptic
+    - diabet # diabetes, diabetic
   support:
     - special needs
     - special education # special education, special educational needs
@@ -226,43 +226,43 @@ en:
     - individual education plan
     - pedagogical assessment
     - pedagogical report
-    - dyslexi           # dyslexia, dyslexic
-    - learning difficult  # learning difficulty, learning difficulties
-    - learning disabilit  # learning disability, learning disabilities
+    - dyslexi # dyslexia, dyslexic
+    - learning difficult # learning difficulty, learning difficulties
+    - learning disabilit # learning disability, learning disabilities
   bullying:
-    - bully             # bully, bullying
+    - bully # bully, bullying
     - bullied
-    - bullies           # (bulli would find bullion and ebullient)
-    - harass            # harassment, harassed
+    - bullies # (bulli would find bullion and ebullient)
+    - harass # harassment, harassed
     - assault
-    - violen            # violence, violent
-    - abuse             # abuse, abused, abuser (abus would find syllabus)
-    - abusi             # abusive
+    - violen # violence, violent
+    - abuse # abuse, abused, abuser (abus would find syllabus)
+    - abusi # abusive
   welfare:
-    - child protect     # child protection, child protective services
+    - child protect # child protection, child protective services
     - child welfare
-    - police            # police, policeman
+    - police # police, policeman
     - foster care
-    - foster famil      # foster family, foster families
+    - foster famil # foster family, foster families
     - foster parent
   staff:
-    - psychologist      # school psychologist, educational psychologist
-    - counsel           # counsellor, counselor, counselling
+    - psychologist # school psychologist, educational psychologist
+    - counsel # counsellor, counselor, counselling
     - therapist
     - social worker
     - social services
   not:
-    - physiotherap      # physiotherapy, physiotherapist: after a sports injury
-    - physical therap   # physical therapy
-    - therapy dog       # a therapy dog visiting the class
-    - guidance counsel  # course choices, not a sensitive meeting
+    - physiotherap # physiotherapy, physiotherapist: after a sports injury
+    - physical therap # physical therapy
+    - therapy dog # a therapy dog visiting the class
+    - guidance counsel # course choices, not a sensitive meeting
     - career counsel
     - careers counsel
     - study counsel
 
 zh:
   health:
-    - 诊断               # 诊断书, 被诊断为
+    - 诊断 # 诊断书, 被诊断为
     - 心理治疗
     - 精神科
     - 抑郁
@@ -313,7 +313,7 @@ zh:
     - 社工
     - 社会工作者
   not:
-    - 报警器             # an alarm: 测试火灾报警器 (testing the fire alarms) is not calling the police
-    - 诊断测试           # a diagnostic test in a subject
+    - 报警器 # an alarm: 测试火灾报警器 (testing the fire alarms) is not calling the police
+    - 诊断测试 # a diagnostic test in a subject
     - 诊断性测试
     - 诊断考试

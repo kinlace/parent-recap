@@ -1,863 +1,1634 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer">
-<title>Parent Recap</title>
-<link rel="stylesheet" href="page.css">
-<script src="page.js" defer></script>
-</head>
-<body>
-<header>
-  <span class="product">Parent Recap</span>
-  <label class="switch">
-    <span class="hidden-label" data-text="language.label"></span>
-    <select id="language-switch"></select>
-  </label>
-</header>
-<main>
-  <p id="keychain-unreachable" class="error" role="alert" data-text="keychain.not-reachable" hidden></p>
-  <section id="language" hidden>
-    <h1 data-text="language.question"></h1>
-    <p class="note" data-text="language.note"></p>
-    <form id="language-form">
-      <fieldset id="language-choices"></fieldset>
-      <button type="submit" data-text="continue"></button>
-    </form>
-  </section>
-  <ol id="phases" class="phases" hidden></ol>
-  <section id="welcome" hidden>
-    <h1 data-text="welcome.title"></h1>
-    <p class="note" data-text="welcome.intro"></p>
-    <form id="welcome-form">
-      <fieldset>
-        <legend data-text="welcome.ai"></legend>
-        <label><input type="radio" name="ai" value="claude"><span><span data-text="welcome.ai.claude"></span> <span class="plan" data-text="welcome.ai.claude.plan"></span></span></label>
-        <label><input type="radio" name="ai" value="codex"><span><span data-text="welcome.ai.codex"></span> <span class="plan" data-text="welcome.ai.codex.plan"></span></span></label>
-        <label><input type="radio" name="ai" value="gateway"><span><span data-text="welcome.ai.gateway"></span> <span class="plan" data-text="welcome.ai.gateway.plan"></span></span></label>
-        <div id="ai-status" class="status" role="status">
-          <p id="ai-message"></p>
-          <div id="ai-install" class="install" hidden>
-            <code id="ai-install-line"></code>
-            <button type="button" id="ai-copy" class="secondary" data-text="copy"></button>
-          </div>
-          <button type="button" id="ai-again" class="secondary" data-text="welcome.ai.again" hidden></button>
-          <details id="ai-why" class="why" hidden>
-            <summary data-text="fail.details"></summary>
-            <pre id="ai-reason" class="reason"></pre>
-            <button type="button" class="secondary" data-text="copy"></button>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Parent Recap</title>
+    <link rel="stylesheet" href="page.css" />
+    <script src="page.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <span class="product">Parent Recap</span>
+      <label class="switch">
+        <span class="hidden-label" data-text="language.label"></span>
+        <select id="language-switch"></select>
+      </label>
+    </header>
+    <main>
+      <p
+        id="keychain-unreachable"
+        class="error"
+        role="alert"
+        data-text="keychain.not-reachable"
+        hidden
+      ></p>
+      <section id="language" hidden>
+        <h1 data-text="language.question"></h1>
+        <p class="note" data-text="language.note"></p>
+        <form id="language-form">
+          <fieldset id="language-choices"></fieldset>
+          <button type="submit" data-text="continue"></button>
+        </form>
+      </section>
+      <ol id="phases" class="phases" hidden></ol>
+      <section id="welcome" hidden>
+        <h1 data-text="welcome.title"></h1>
+        <p class="note" data-text="welcome.intro"></p>
+        <form id="welcome-form">
+          <fieldset>
+            <legend data-text="welcome.ai"></legend>
+            <label
+              ><input type="radio" name="ai" value="claude" /><span
+                ><span data-text="welcome.ai.claude"></span>
+                <span
+                  class="plan"
+                  data-text="welcome.ai.claude.plan"
+                ></span></span
+            ></label>
+            <label
+              ><input type="radio" name="ai" value="codex" /><span
+                ><span data-text="welcome.ai.codex"></span>
+                <span
+                  class="plan"
+                  data-text="welcome.ai.codex.plan"
+                ></span></span
+            ></label>
+            <label
+              ><input type="radio" name="ai" value="gateway" /><span
+                ><span data-text="welcome.ai.gateway"></span>
+                <span
+                  class="plan"
+                  data-text="welcome.ai.gateway.plan"
+                ></span></span
+            ></label>
+            <div id="ai-status" class="status" role="status">
+              <p id="ai-message"></p>
+              <div id="ai-install" class="install" hidden>
+                <code id="ai-install-line"></code>
+                <button
+                  type="button"
+                  id="ai-copy"
+                  class="secondary"
+                  data-text="copy"
+                ></button>
+              </div>
+              <button
+                type="button"
+                id="ai-again"
+                class="secondary"
+                data-text="welcome.ai.again"
+                hidden
+              ></button>
+              <details id="ai-why" class="why" hidden>
+                <summary data-text="fail.details"></summary>
+                <pre id="ai-reason" class="reason"></pre>
+                <button
+                  type="button"
+                  class="secondary"
+                  data-text="copy"
+                ></button>
+              </details>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend data-text="welcome.partner"></legend>
+            <label
+              ><input type="radio" name="partner" value="add" /><span
+                data-text="welcome.partner.add"
+              ></span
+            ></label>
+            <label
+              ><input type="radio" name="partner" value="only-me" /><span
+                data-text="welcome.partner.only-me"
+              ></span
+            ></label>
+            <div id="partner-details" class="details">
+              <div class="field">
+                <label
+                  for="partner-address"
+                  data-text="welcome.partner.address"
+                ></label>
+                <input
+                  type="email"
+                  id="partner-address"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </div>
+              <div class="field">
+                <label
+                  for="partner-language"
+                  data-text="welcome.partner.language"
+                ></label>
+                <select id="partner-language"></select>
+              </div>
+              <details class="more">
+                <summary data-text="welcome.partner.why.more"></summary>
+                <p data-text="welcome.partner.why"></p>
+              </details>
+            </div>
+          </fieldset>
+          <details id="welcome-ready" class="have-ready">
+            <summary data-text="welcome.ready"></summary>
+            <dl>
+              <dt data-text="source.wilma"></dt>
+              <dd data-text="welcome.ready.wilma"></dd>
+              <dt data-text="welcome.ready.key"></dt>
+              <dd data-text="welcome.ready.key.why"></dd>
+              <dt data-text="source.gmail"></dt>
+              <dd data-text="welcome.ready.gmail"></dd>
+              <dt data-text="source.myclub"></dt>
+              <dd data-text="welcome.ready.myclub"></dd>
+              <dt data-text="source.eepos"></dt>
+              <dd data-text="welcome.ready.eepos"></dd>
+              <dt data-text="source.evaka"></dt>
+              <dd data-text="welcome.ready.evaka"></dd>
+              <dt data-text="welcome.ready.phone"></dt>
+              <dd data-text="welcome.ready.phone.why"></dd>
+            </dl>
+            <p class="hint" data-text="welcome.ready.later"></p>
           </details>
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend data-text="welcome.partner"></legend>
-        <label><input type="radio" name="partner" value="add"><span data-text="welcome.partner.add"></span></label>
-        <label><input type="radio" name="partner" value="only-me"><span data-text="welcome.partner.only-me"></span></label>
-        <div id="partner-details" class="details">
-          <div class="field">
-            <label for="partner-address" data-text="welcome.partner.address"></label>
-            <input type="email" id="partner-address" autocomplete="off" spellcheck="false">
-          </div>
-          <div class="field">
-            <label for="partner-language" data-text="welcome.partner.language"></label>
-            <select id="partner-language"></select>
-          </div>
           <details class="more">
-            <summary data-text="welcome.partner.why.more"></summary>
-            <p data-text="welcome.partner.why"></p>
+            <summary data-text="welcome.browser.more"></summary>
+            <p data-text="welcome.browser"></p>
+          </details>
+          <button
+            type="submit"
+            id="welcome-continue"
+            data-text="continue"
+          ></button>
+        </form>
+      </section>
+      <section id="connect" hidden>
+        <h1 data-text="connect.title"></h1>
+        <!-- Who gets the Brief, its own step before the Sources (#708): it names none of them. -->
+        <div id="recipients" class="source" hidden>
+          <h2 data-text="recipients.title"></h2>
+          <form id="recipients-form" class="details">
+            <p data-text="recipients.explain"></p>
+            <p data-text="recipients.unread"></p>
+            <div
+              id="recipients-rows"
+              class="recipients"
+              data-add="recipients-add"
+            ></div>
+            <p class="add-recipient">
+              <button
+                type="button"
+                id="recipients-add"
+                class="link"
+                data-text="recipients.add"
+              ></button>
+            </p>
+            <p
+              id="recipients-junk"
+              class="hint"
+              data-text="recipients.junk"
+              hidden
+            ></p>
+            <details id="recipients-key-part" class="more" hidden>
+              <summary data-text="recipients.key.have"></summary>
+              <p data-text="recipients.key.explain"></p>
+              <div class="field">
+                <label for="recipients-key" data-text="recipients.key"></label>
+                <input
+                  type="password"
+                  id="recipients-key"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </div>
+            </details>
+            <div class="slot" data-default></div>
+            <div class="actions">
+              <button
+                type="submit"
+                id="recipients-save"
+                data-text="recipients.save"
+              ></button>
+            </div>
+          </form>
+        </div>
+        <div id="recipients-saved" hidden>
+          <p class="ready">
+            <span id="recipients-to"></span>
+            <button
+              type="button"
+              id="recipients-change"
+              class="link"
+              data-text="recipients.change"
+            ></button>
+          </p>
+          <div
+            id="recipients-confirm"
+            class="status"
+            role="status"
+            hidden
+          ></div>
+          <!-- Each Recipient's confirmation, updated by itself while Connect is open (#712). -->
+          <div id="recipients-confirmed" hidden>
+            <ul id="recipients-confirmed-list" class="groups"></ul>
+            <p class="hint" data-text="recipients.confirm.later"></p>
+          </div>
+        </div>
+        <p id="connect-intro" class="note" data-text="connect.intro"></p>
+        <ol id="sources" class="sources"></ol>
+        <!-- Social Schools and Konnect aren't steps here: the family adds them afterwards by telling
+         the AI, in the manage skill's words (#1078). Not on the hosted version, which has neither. -->
+        <p id="connect-nl" class="hint" data-text="connect.nl" hidden></p>
+        <p id="source-handoff" class="handoff" role="status" hidden></p>
+        <div id="connect-slot" class="slot"></div>
+        <div id="source-wilma" class="source" hidden>
+          <h2 data-text="source.wilma"></h2>
+          <div id="wilma-signins" class="details" hidden>
+            <p data-text="wilma.signins"></p>
+            <ul id="wilma-signin-list" class="signins"></ul>
+            <div id="wilma-signins-slot" class="slot"></div>
+            <p class="hint" data-text="wilma.add.explain"></p>
+            <p>
+              <button
+                type="button"
+                id="wilma-add"
+                class="secondary"
+                data-text="wilma.add"
+              ></button>
+            </p>
+            <div class="actions">
+              <button
+                type="button"
+                id="wilma-continue"
+                data-text="continue"
+              ></button>
+            </div>
+          </div>
+          <p id="wilma-explain" data-text="wilma.explain"></p>
+          <form id="wilma-form" class="details">
+            <div class="field">
+              <label for="wilma-search" data-text="wilma.search"></label>
+              <input
+                type="search"
+                id="wilma-search"
+                autocomplete="off"
+                spellcheck="false"
+                aria-describedby="wilma-search-wait"
+                disabled
+              />
+              <p id="wilma-search-wait" class="wait" hidden></p>
+            </div>
+            <div id="wilma-town-slot" class="slot"></div>
+            <div id="wilma-sign-in" class="details">
+              <fieldset id="wilma-towns" class="towns"></fieldset>
+              <p
+                id="wilma-none"
+                class="hint"
+                data-text="wilma.none-found"
+                hidden
+              ></p>
+              <p
+                id="wilma-address"
+                class="hint"
+                data-text="wilma.address"
+                hidden
+              ></p>
+              <div class="field">
+                <label for="wilma-username" data-text="wilma.username"></label>
+                <input
+                  type="text"
+                  id="wilma-username"
+                  name="username"
+                  autocomplete="username"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  required
+                />
+              </div>
+              <div class="field">
+                <label for="wilma-password" data-text="wilma.password"></label>
+                <input
+                  type="password"
+                  id="wilma-password"
+                  name="password"
+                  autocomplete="current-password"
+                  required
+                />
+              </div>
+              <div class="slot" data-default></div>
+              <div class="actions">
+                <button
+                  type="submit"
+                  id="wilma-sign-in-button"
+                  data-text="wilma.sign-in"
+                ></button>
+                <button type="button" class="link" data-skip hidden></button>
+              </div>
+            </div>
+          </form>
+          <details class="more">
+            <summary data-text="wilma.more"></summary>
+            <p data-text="wilma.more.text"></p>
+            <p>
+              <button
+                type="button"
+                id="wilma-passwords"
+                class="secondary"
+                data-text="wilma.passwords"
+              ></button>
+            </p>
           </details>
         </div>
-      </fieldset>
-      <details id="welcome-ready" class="have-ready">
-        <summary data-text="welcome.ready"></summary>
-        <dl>
-          <dt data-text="source.wilma"></dt>
-          <dd data-text="welcome.ready.wilma"></dd>
-          <dt data-text="welcome.ready.key"></dt>
-          <dd data-text="welcome.ready.key.why"></dd>
-          <dt data-text="source.gmail"></dt>
-          <dd data-text="welcome.ready.gmail"></dd>
-          <dt data-text="source.myclub"></dt>
-          <dd data-text="welcome.ready.myclub"></dd>
-          <dt data-text="source.eepos"></dt>
-          <dd data-text="welcome.ready.eepos"></dd>
-          <dt data-text="source.evaka"></dt>
-          <dd data-text="welcome.ready.evaka"></dd>
-          <dt data-text="welcome.ready.phone"></dt>
-          <dd data-text="welcome.ready.phone.why"></dd>
-        </dl>
-        <p class="hint" data-text="welcome.ready.later"></p>
-      </details>
-      <details class="more">
-        <summary data-text="welcome.browser.more"></summary>
-        <p data-text="welcome.browser"></p>
-      </details>
-      <button type="submit" id="welcome-continue" data-text="continue"></button>
-    </form>
-  </section>
-  <section id="connect" hidden>
-    <h1 data-text="connect.title"></h1>
-    <!-- Who gets the Brief, its own step before the Sources (#708): it names none of them. -->
-    <div id="recipients" class="source" hidden>
-      <h2 data-text="recipients.title"></h2>
-      <form id="recipients-form" class="details">
-        <p data-text="recipients.explain"></p>
-        <p data-text="recipients.unread"></p>
-        <div id="recipients-rows" class="recipients" data-add="recipients-add"></div>
-        <p class="add-recipient"><button type="button" id="recipients-add" class="link" data-text="recipients.add"></button></p>
-        <p id="recipients-junk" class="hint" data-text="recipients.junk" hidden></p>
-        <details id="recipients-key-part" class="more" hidden>
-          <summary data-text="recipients.key.have"></summary>
-          <p data-text="recipients.key.explain"></p>
-          <div class="field">
-            <label for="recipients-key" data-text="recipients.key"></label>
-            <input type="password" id="recipients-key" autocomplete="off" spellcheck="false">
-          </div>
-        </details>
-        <div class="slot" data-default></div>
-        <div class="actions">
-          <button type="submit" id="recipients-save" data-text="recipients.save"></button>
-        </div>
-      </form>
-    </div>
-    <div id="recipients-saved" hidden>
-      <p class="ready"><span id="recipients-to"></span> <button type="button" id="recipients-change" class="link" data-text="recipients.change"></button></p>
-      <div id="recipients-confirm" class="status" role="status" hidden></div>
-      <!-- Each Recipient's confirmation, updated by itself while Connect is open (#712). -->
-      <div id="recipients-confirmed" hidden>
-        <ul id="recipients-confirmed-list" class="groups"></ul>
-        <p class="hint" data-text="recipients.confirm.later"></p>
-      </div>
-    </div>
-    <p id="connect-intro" class="note" data-text="connect.intro"></p>
-    <ol id="sources" class="sources"></ol>
-    <!-- Social Schools and Konnect aren't steps here: the family adds them afterwards by telling
-         the AI, in the manage skill's words (#1078). Not on the hosted version, which has neither. -->
-    <p id="connect-nl" class="hint" data-text="connect.nl" hidden></p>
-    <p id="source-handoff" class="handoff" role="status" hidden></p>
-    <div id="connect-slot" class="slot"></div>
-    <div id="source-wilma" class="source" hidden>
-      <h2 data-text="source.wilma"></h2>
-      <div id="wilma-signins" class="details" hidden>
-        <p data-text="wilma.signins"></p>
-        <ul id="wilma-signin-list" class="signins"></ul>
-        <div id="wilma-signins-slot" class="slot"></div>
-        <p class="hint" data-text="wilma.add.explain"></p>
-        <p><button type="button" id="wilma-add" class="secondary" data-text="wilma.add"></button></p>
-        <div class="actions">
-          <button type="button" id="wilma-continue" data-text="continue"></button>
-        </div>
-      </div>
-      <p id="wilma-explain" data-text="wilma.explain"></p>
-      <form id="wilma-form" class="details">
-        <div class="field">
-          <label for="wilma-search" data-text="wilma.search"></label>
-          <input type="search" id="wilma-search" autocomplete="off" spellcheck="false" aria-describedby="wilma-search-wait" disabled>
-          <p id="wilma-search-wait" class="wait" hidden></p>
-        </div>
-        <div id="wilma-town-slot" class="slot"></div>
-        <div id="wilma-sign-in" class="details">
-          <fieldset id="wilma-towns" class="towns"></fieldset>
-          <p id="wilma-none" class="hint" data-text="wilma.none-found" hidden></p>
-          <p id="wilma-address" class="hint" data-text="wilma.address" hidden></p>
-          <div class="field">
-            <label for="wilma-username" data-text="wilma.username"></label>
-            <input type="text" id="wilma-username" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required>
-          </div>
-          <div class="field">
-            <label for="wilma-password" data-text="wilma.password"></label>
-            <input type="password" id="wilma-password" name="password" autocomplete="current-password" required>
-          </div>
-          <div class="slot" data-default></div>
-          <div class="actions">
-            <button type="submit" id="wilma-sign-in-button" data-text="wilma.sign-in"></button>
-            <button type="button" class="link" data-skip hidden></button>
-          </div>
-        </div>
-      </form>
-      <details class="more">
-        <summary data-text="wilma.more"></summary>
-        <p data-text="wilma.more.text"></p>
-        <p><button type="button" id="wilma-passwords" class="secondary" data-text="wilma.passwords"></button></p>
-      </details>
-    </div>
-    <div id="source-gmail" class="source" hidden>
-      <h2 data-text="source.gmail"></h2>
-      <p data-text="gmail.explain"></p>
-      <!-- Connect and Skip side by side, equally plain (#708): the App Password's steps show only
+        <div id="source-gmail" class="source" hidden>
+          <h2 data-text="source.gmail"></h2>
+          <p data-text="gmail.explain"></p>
+          <!-- Connect and Skip side by side, equally plain (#708): the App Password's steps show only
            once the parent chooses to connect Gmail. Then this row goes, and Skip is beside Save,
            where a parent reading why the password didn't work sees it (#808). -->
-      <div id="gmail-start" class="actions">
-        <button type="button" id="gmail-connect" class="secondary" data-text="gmail.connect"></button>
-        <button type="button" class="secondary" data-skip hidden></button>
-      </div>
-      <div id="gmail-own" hidden>
-        <!-- Open at first, so a parent without 2-Step Verification can turn it on before Google's
+          <div id="gmail-start" class="actions">
+            <button
+              type="button"
+              id="gmail-connect"
+              class="secondary"
+              data-text="gmail.connect"
+            ></button>
+            <button type="button" class="secondary" data-skip hidden></button>
+          </div>
+          <div id="gmail-own" hidden>
+            <!-- Open at first, so a parent without 2-Step Verification can turn it on before Google's
              App Passwords page turns them away (#1078). -->
-        <details id="gmail-before" class="more" open>
-          <summary data-text="gmail.before"></summary>
-          <ul>
-            <li data-text="gmail.before.age"></li>
-            <li data-text="gmail.before.reset"></li>
-            <li><span data-text="gmail.before.two-step"></span> <button type="button" id="gmail-two-step-before" class="link" data-text="gmail.two-step"></button></li>
-          </ul>
-        </details>
-        <form id="gmail-form" class="details">
-          <div class="field">
-            <label for="gmail-address" data-text="gmail.address"></label>
-            <input type="email" id="gmail-address" autocomplete="email" spellcheck="false" required>
-          </div>
-          <ol class="steps">
-            <li>
-              <button type="button" id="gmail-open" class="secondary" data-text="gmail.open"></button>
-              <p class="hint" data-text="gmail.account"></p>
-            </li>
-            <li data-text="gmail.step.name"></li>
-            <li data-text="gmail.step.paste"></li>
-          </ol>
-          <div class="field">
-            <label for="gmail-password" data-text="gmail.password"></label>
-            <input type="password" id="gmail-password" autocomplete="off" spellcheck="false" required>
-          </div>
-          <div class="slot" data-default></div>
-          <div class="actions">
-            <button type="submit" id="gmail-save" data-text="gmail.save"></button>
-            <button type="button" class="link" data-skip hidden></button>
-          </div>
-        </form>
-        <details id="gmail-unavailable" class="more">
-          <summary data-text="gmail.unavailable"></summary>
-          <ol>
-            <li data-text="gmail.unavailable.account"></li>
-            <li data-text="gmail.unavailable.two-step"></li>
-          </ol>
-          <p><button type="button" id="gmail-two-step-more" class="secondary" data-text="gmail.two-step"></button></p>
-          <p data-text="gmail.unavailable.work"></p>
-        </details>
-      </div>
-    </div>
-    <div id="source-ai" class="source" hidden>
-      <h2 data-text="source.ai"></h2>
-      <div id="ai-claude" hidden>
-        <p data-text="claude.explain"></p>
-        <p><button type="button" id="claude-start" data-text="claude.start"></button></p>
-        <form id="claude-form" class="details" hidden>
-          <p class="hint" data-text="claude.paste"></p>
-          <div class="field">
-            <label for="claude-token" data-text="claude.token"></label>
-            <input type="password" id="claude-token" autocomplete="off" spellcheck="false" required>
-          </div>
-          <div class="actions">
-            <button type="submit" id="claude-save" data-text="claude.save"></button>
-          </div>
-        </form>
-        <div class="slot" data-default></div>
-        <details class="more">
-          <summary data-text="claude.training.more"></summary>
-          <p data-text="claude.training"></p>
-        </details>
-      </div>
-      <div id="ai-codex" hidden>
-        <p data-text="codex.explain"></p>
-        <p><button type="button" id="codex-login" data-text="codex.login" hidden></button></p>
-        <p><button type="button" id="codex-install" data-text="codex.install" hidden></button></p>
-        <div class="slot" data-default></div>
-        <details class="more">
-          <summary data-text="codex.training.more"></summary>
-          <p data-text="codex.training"></p>
-        </details>
-      </div>
-      <div id="ai-gateway" hidden>
-        <p data-text="gateway.explain"></p>
-        <form id="gateway-form" class="details">
-          <div class="field">
-            <label for="gateway-key" data-text="gateway.key"></label>
-            <input type="password" id="gateway-key" autocomplete="off" spellcheck="false" required>
-          </div>
-          <div class="slot" data-default></div>
-          <div class="actions">
-            <button type="submit" id="gateway-save" data-text="gateway.save"></button>
-          </div>
-        </form>
-        <details class="more">
-          <summary data-text="gateway.privacy.more"></summary>
-          <p data-text="gateway.privacy"></p>
-        </details>
-      </div>
-      <!-- Only on Connect: Welcome's AI choices, for a family whose sign-in can't finish (#706). -->
-      <div id="ai-other" hidden>
-        <p><button type="button" id="ai-other-open" class="secondary" data-text="connect.ai.other"></button></p>
-        <form id="ai-other-form" hidden>
-          <fieldset>
-            <legend data-text="welcome.ai"></legend>
-            <label><input type="radio" name="connect-ai" value="claude"><span><span data-text="welcome.ai.claude"></span> <span class="plan" data-text="welcome.ai.claude.plan"></span></span></label>
-            <label><input type="radio" name="connect-ai" value="codex"><span><span data-text="welcome.ai.codex"></span> <span class="plan" data-text="welcome.ai.codex.plan"></span></span></label>
-            <label><input type="radio" name="connect-ai" value="gateway"><span><span data-text="welcome.ai.gateway"></span> <span class="plan" data-text="welcome.ai.gateway.plan"></span></span></label>
-          </fieldset>
-          <button type="submit" id="ai-other-continue" data-text="finish.ai.continue"></button>
-        </form>
-      </div>
-    </div>
-    <div id="source-whatsapp" class="source" hidden>
-      <h2 data-text="source.whatsapp"></h2>
-      <p id="whatsapp-kept" data-text="whatsapp.kept" hidden></p>
-      <ol id="whatsapp-steps" class="whatsapp-steps">
-        <li data-text="whatsapp.step.open"></li>
-        <li data-text="whatsapp.step.link"></li>
-        <li data-text="whatsapp.step.scan"></li>
-      </ol>
-      <div id="whatsapp-qr" class="qr" hidden>
-        <svg role="img" data-label="whatsapp.code" shape-rendering="crispEdges">
-          <rect width="100%" height="100%" fill="#fff"/>
-          <path fill="#000"/>
-        </svg>
-      </div>
-      <p class="hint" data-text="whatsapp.terms"></p>
-      <details class="more">
-        <summary data-text="whatsapp.groups.more"></summary>
-        <p data-text="whatsapp.groups"></p>
-      </details>
-      <details class="more">
-        <summary data-text="whatsapp.desktop.more"></summary>
-        <p data-text="whatsapp.desktop"></p>
-      </details>
-      <div id="whatsapp-repaired" hidden>
-        <p data-text="whatsapp.repaired"></p>
-        <ul id="whatsapp-groups" class="groups"></ul>
-      </div>
-      <div class="slot" data-default></div>
-      <div class="actions">
-        <button type="button" id="whatsapp-again" data-text="whatsapp.again" hidden></button>
-        <button type="button" id="whatsapp-on" data-text="continue" hidden></button>
-        <button type="button" id="whatsapp-change" class="secondary" data-text="whatsapp.change" hidden></button>
-        <button type="button" class="link" data-skip hidden></button>
-      </div>
-    </div>
-    <div id="source-myclub" class="source" hidden>
-      <h2 data-text="source.myclub"></h2>
-      <p data-text="myclub.explain"></p>
-      <p><button type="button" id="myclub-open" class="secondary" data-text="myclub.open"></button></p>
-      <details class="more">
-        <summary data-text="myclub.where"></summary>
-        <p data-text="myclub.picture.sign-in"></p>
-        <p data-text="myclub.picture.language"></p>
-        <ol>
-          <li data-text="myclub.picture.name"></li>
-          <li data-text="myclub.picture.members"></li>
-          <li data-text="myclub.picture.indication"></li>
-          <li data-text="myclub.picture.create"></li>
-          <li data-text="myclub.picture.copy"></li>
-        </ol>
-        <p data-text="myclub.picture.one-link"></p>
-        <figure class="screenshot">
-          <img src="myclub-uusi.webp" width="1000" height="424" alt="" data-alt="myclub.picture.alt">
-        </figure>
-      </details>
-      <form id="myclub-form" class="details">
-        <fieldset class="towns">
-          <legend data-text="myclub.kid"></legend>
-          <div id="myclub-kids" class="ticks"></div>
-        </fieldset>
-        <div id="myclub-links" hidden>
-          <p data-text="myclub.links"></p>
-          <ul id="myclub-link-list" class="signins"></ul>
-        </div>
-        <div id="myclub-links-slot" class="slot"></div>
-        <div class="field">
-          <label for="myclub-link" id="myclub-link-label" data-text="myclub.link"></label>
-          <input type="text" id="myclub-link" autocomplete="off" autocapitalize="off" spellcheck="false" required>
-        </div>
-        <div class="slot" data-default></div>
-        <div class="actions">
-          <button type="submit" id="myclub-save" data-text="myclub.save"></button>
-          <button type="button" class="link" data-skip hidden></button>
-        </div>
-      </form>
-      <form id="myclub-kid-form" class="details" hidden>
-        <p class="hint" data-text="myclub.add.note"></p>
-        <div class="field">
-          <label for="myclub-kid-name" data-text="myclub.add.name"></label>
-          <input type="text" id="myclub-kid-name" autocomplete="off" required>
-        </div>
-        <div id="myclub-kid-slot" class="slot" data-default></div>
-        <div class="actions">
-          <button type="submit" id="myclub-kid-add" class="secondary" data-text="myclub.add"></button>
-          <button type="button" id="myclub-kid-skip" class="link" data-skip hidden></button>
-        </div>
-      </form>
-      <div id="myclub-more" class="details" hidden>
-        <p class="hint" data-text="myclub.more"></p>
-        <div class="actions">
-          <button type="button" id="myclub-continue" data-text="continue"></button>
-        </div>
-      </div>
-    </div>
-    <div id="source-calendar_link" class="source" hidden>
-      <h2 data-text="source.calendar_link"></h2>
-      <p data-text="calendar_link.explain"></p>
-      <details class="more">
-        <summary data-text="calendar_link.where"></summary>
-        <p data-text="calendar_link.where.how"></p>
-      </details>
-      <div id="calendar-link-saved" hidden>
-        <p data-text="calendar_link.saved-list"></p>
-        <ul id="calendar-link-list" class="signins"></ul>
-      </div>
-      <div id="calendar-link-list-slot" class="slot"></div>
-      <form id="calendar-link-form" class="details">
-        <div class="field">
-          <label for="calendar-link-name" data-text="calendar_link.name"></label>
-          <input type="text" id="calendar-link-name" autocomplete="off" maxlength="60" required>
-        </div>
-        <div class="field">
-          <label for="calendar-link-kid" data-text="calendar_link.kid"></label>
-          <select id="calendar-link-kid"></select>
-        </div>
-        <div class="field">
-          <label for="calendar-link-url" data-text="calendar_link.link"></label>
-          <input type="password" id="calendar-link-url" autocomplete="off" autocapitalize="off" spellcheck="false" required>
-        </div>
-        <div class="slot" data-default></div>
-        <div class="actions">
-          <button type="submit" id="calendar-link-save" data-text="calendar_link.save"></button>
-          <button type="button" class="link" data-skip hidden></button>
-        </div>
-      </form>
-      <div id="calendar-link-more" class="details" hidden>
-        <p class="hint" data-text="calendar_link.more"></p>
-        <div class="actions">
-          <button type="button" id="calendar-link-continue" data-text="continue"></button>
-        </div>
-      </div>
-    </div>
-    <div id="source-eepos" class="source" hidden>
-      <h2 data-text="source.eepos"></h2>
-      <p data-text="eepos.explain"></p>
-      <div id="eepos-signins" class="details" hidden>
-        <p data-text="eepos.signins"></p>
-        <ul id="eepos-signin-list" class="signins"></ul>
-        <div id="eepos-signins-slot" class="slot"></div>
-      </div>
-      <form id="eepos-form" class="details">
-        <div class="field">
-          <label for="eepos-school" data-text="eepos.school"></label>
-          <input type="text" id="eepos-school" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="eepos-school-hint" required>
-          <p id="eepos-school-hint" class="hint" data-text="eepos.school.hint"></p>
-        </div>
-        <div class="field">
-          <label for="eepos-username" data-text="eepos.username"></label>
-          <input type="text" id="eepos-username" autocomplete="username" autocapitalize="off" spellcheck="false" required>
-        </div>
-        <div class="field">
-          <label for="eepos-password" data-text="eepos.password"></label>
-          <input type="password" id="eepos-password" autocomplete="current-password" aria-describedby="eepos-password-hint" required>
-          <p id="eepos-password-hint" class="hint" data-text="eepos.password.hint"></p>
-        </div>
-        <div class="slot" data-default></div>
-        <div class="actions">
-          <button type="submit" id="eepos-save" data-text="eepos.save"></button>
-          <button type="button" class="link" data-skip hidden></button>
-        </div>
-      </form>
-      <form id="eepos-kid-form" class="details" hidden>
-        <p class="hint" data-text="eepos.add.note"></p>
-        <div class="field">
-          <label for="eepos-kid-name" data-text="eepos.add.name"></label>
-          <input type="text" id="eepos-kid-name" autocomplete="off" required>
-        </div>
-        <div id="eepos-kid-slot" class="slot"></div>
-        <div class="actions">
-          <button type="submit" id="eepos-kid-add" class="secondary" data-text="eepos.add"></button>
-        </div>
-      </form>
-      <div id="eepos-more" class="details" hidden>
-        <p class="hint" data-text="eepos.more"></p>
-        <div class="actions">
-          <button type="button" id="eepos-continue" data-text="continue"></button>
-        </div>
-      </div>
-    </div>
-    <div id="source-evaka" class="source" hidden>
-      <h2 data-text="source.evaka"></h2>
-      <p data-text="evaka.explain"></p>
-      <div id="evaka-signins" class="details" hidden>
-        <p data-text="evaka.signins"></p>
-        <ul id="evaka-signin-list" class="signins"></ul>
-        <div id="evaka-signins-slot" class="slot"></div>
-      </div>
-      <form id="evaka-form" class="details">
-        <div class="field">
-          <label for="evaka-city" data-text="evaka.city"></label>
-          <select id="evaka-city" required></select>
-        </div>
-        <div id="evaka-host-field" class="field" hidden>
-          <label for="evaka-host" data-text="evaka.host"></label>
-          <input type="text" id="evaka-host" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="evaka-host-hint">
-          <p id="evaka-host-hint" class="hint" data-text="evaka.host.hint"></p>
-        </div>
-        <div class="field">
-          <label for="evaka-username" data-text="evaka.username"></label>
-          <input type="email" id="evaka-username" autocomplete="username" autocapitalize="off" spellcheck="false" required>
-        </div>
-        <div class="field">
-          <label for="evaka-password" data-text="evaka.password"></label>
-          <input type="password" id="evaka-password" autocomplete="current-password" aria-describedby="evaka-password-hint" required>
-          <p id="evaka-password-hint" class="hint" data-text="evaka.password.hint"></p>
-        </div>
-        <div class="slot" data-default></div>
-        <div class="actions">
-          <button type="submit" id="evaka-save" data-text="evaka.save"></button>
-          <button type="button" class="link" data-skip hidden></button>
-        </div>
-      </form>
-      <form id="evaka-kid-form" class="details" hidden>
-        <p class="hint" data-text="evaka.add.note"></p>
-        <div class="field">
-          <label for="evaka-kid-name" data-text="evaka.add.name"></label>
-          <input type="text" id="evaka-kid-name" autocomplete="off" required>
-        </div>
-        <div id="evaka-kid-slot" class="slot"></div>
-        <div class="actions">
-          <button type="submit" id="evaka-kid-add" class="secondary" data-text="evaka.add"></button>
-        </div>
-      </form>
-      <div id="evaka-more" class="details" hidden>
-        <p class="hint" data-text="evaka.more"></p>
-        <div class="actions">
-          <button type="button" id="evaka-continue" data-text="continue"></button>
-        </div>
-      </div>
-    </div>
-    <div id="connect-done" hidden>
-      <p class="note" data-text="connect.done"></p>
-      <p><button type="button" id="connect-continue" data-text="continue"></button></p>
-    </div>
-    <div id="source-status" class="status" role="status" hidden>
-      <p id="source-message"></p>
-      <div id="source-install-progress" class="install-progress" hidden>
-        <progress id="source-install-bar" max="100" aria-labelledby="source-install-time"></progress>
-        <p id="source-install-time" class="hint"></p>
-        <p id="source-install-slow" class="hint" data-text="install.slow" hidden></p>
-      </div>
-      <code id="source-url" hidden></code>
-      <ul id="source-kids" class="kids" hidden></ul>
-      <div id="source-install" class="install" hidden>
-        <code id="source-install-line"></code>
-        <button type="button" id="source-copy" class="secondary" data-text="copy"></button>
-      </div>
-      <div class="actions">
-        <button type="button" id="source-skip-failed" hidden></button>
-        <button type="button" id="gmail-two-step" class="secondary" data-text="gmail.two-step" hidden></button>
-        <button type="button" id="wilma-again" class="secondary" data-text="wilma.again" hidden></button>
-        <button type="button" id="wilma-terminal" class="secondary" data-text="wilma.terminal" hidden></button>
-        <button type="button" id="claude-again" class="secondary" data-text="claude.again" hidden></button>
-        <button type="button" id="claude-terminal" class="secondary" data-text="claude.terminal" hidden></button>
-      </div>
-      <details id="source-why" class="why" hidden>
-        <summary data-text="fail.details"></summary>
-        <pre id="source-reason" class="reason"></pre>
-        <button type="button" class="secondary" data-text="copy"></button>
-      </details>
-    </div>
-  </section>
-  <section id="working" hidden>
-    <h1 data-text="working.title"></h1>
-    <p class="note" data-text="working.intro"></p>
-    <ul id="working-list" class="sources working"></ul>
-    <progress id="working-bar" max="1" value="0"></progress>
-    <div id="working-status" class="status" role="status" hidden>
-      <p id="working-message"></p>
-      <button type="button" id="working-again" class="secondary" data-text="working.again" hidden></button>
-      <details id="working-why" class="why" hidden>
-        <summary data-text="fail.details"></summary>
-        <pre id="working-reason" class="reason"></pre>
-        <button type="button" class="secondary" data-text="copy"></button>
-      </details>
-    </div>
-  </section>
-  <section id="check" hidden>
-    <h1 data-text="check.title"></h1>
-    <p class="note" data-text="check.intro"></p>
-    <p id="check-back" hidden><button type="button" class="link" data-text="connect.back"></button></p>
-    <form id="check-form">
-      <fieldset>
-        <legend data-text="check.kids"></legend>
-        <div id="check-kids" class="ticks"></div>
-        <p class="add-open"><button type="button" id="check-kid-open" class="link" data-text="check.kid.add.open"></button></p>
-        <div id="check-kid-form" class="add" hidden>
-          <div class="field">
-            <label for="check-kid-name" data-text="check.kid.add.name"></label>
-            <input type="text" id="check-kid-name" autocomplete="off">
-          </div>
-          <button type="button" id="check-kid-add" class="secondary" data-text="check.kid.add"></button>
-        </div>
-      </fieldset>
-      <fieldset id="check-whatsapp">
-        <legend data-text="check.whatsapp"></legend>
-        <label class="all"><input type="checkbox" id="check-whatsapp-all"><span data-text="check.all"></span></label>
-        <div id="check-groups" class="ticks towns"></div>
-        <details class="more">
-          <summary data-text="check.whatsapp.more"></summary>
-          <p data-text="check.whatsapp.note"></p>
-        </details>
-      </fieldset>
-      <fieldset id="check-mail">
-        <legend data-text="check.senders"></legend>
-        <p id="check-senders-none" class="ready" data-text="check.senders.none" hidden></p>
-        <label class="all"><input type="checkbox" id="check-senders-all"><span data-text="check.all"></span></label>
-        <div id="check-senders" class="ticks towns"></div>
-        <details class="more">
-          <summary data-text="check.senders.more"></summary>
-          <p data-text="check.senders.note"></p>
-        </details>
-      </fieldset>
-      <fieldset>
-        <legend data-text="check.recipients"></legend>
-        <div class="details">
-          <div id="check-recipients" class="details"></div>
-          <div class="field">
-            <label for="check-evening" data-text="check.evening.label"></label>
-            <input type="time" id="check-evening" step="60" required>
-          </div>
-        </div>
-      </fieldset>
-      <button type="submit" id="check-confirm" data-text="check.confirm"></button>
-    </form>
-    <div id="health" class="status" role="status" hidden>
-      <p id="health-message"></p>
-      <ul id="health-checks" class="checks"></ul>
-    </div>
-  </section>
-  <section id="first-brief" hidden>
-    <h1 data-text="brief.title"></h1>
-    <p class="note" data-text="brief.intro"></p>
-    <ul id="brief-list" class="sources working" hidden></ul>
-    <div id="brief-status" class="status" role="status" hidden>
-      <p id="brief-message"></p>
-      <button type="button" id="brief-again" class="secondary" data-text="brief.again" hidden></button>
-    </div>
-    <iframe id="brief-frame" class="brief" data-label="brief.frame" sandbox hidden></iframe>
-    <!-- While the setup parent's own address isn't confirmed, before "Send it to me" (#712). -->
-    <div id="brief-reminder" class="status" role="status" hidden>
-      <p id="brief-reminder-message"></p>
-      <p><button type="button" id="brief-reminder-resend" class="secondary" data-text="gmail.confirm.resend"></button></p>
-      <p id="brief-reminder-resent" hidden></p>
-    </div>
-    <div id="brief-actions" class="actions" hidden>
-      <button type="button" id="brief-send" data-text="brief.send"></button>
-    </div>
-    <div id="brief-confirm" class="status" role="status" hidden></div>
-    <div id="brief-sent" class="status" role="status" hidden>
-      <p id="brief-sent-message"></p>
-      <p id="brief-junk" data-text="brief.junk" hidden></p>
-      <!-- The evening Brief turns itself on once the first Brief is sent (#733). -->
-      <p id="brief-turning-on" data-text="brief.turning-on" hidden></p>
-      <button type="button" id="brief-done" data-text="brief.done"></button>
-    </div>
-  </section>
-  <section id="finish" hidden>
-    <h1 data-text="finish.title"></h1>
-    <!-- Each Recipient who hasn't confirmed, updated by itself (#712). -->
-    <div id="finish-unconfirmed" class="status" role="status" hidden>
-      <ul id="finish-unconfirmed-list" class="groups"></ul>
-      <p class="hint" data-text="finish.unconfirmed.how"></p>
-      <p><button type="button" id="finish-unconfirmed-resend" class="secondary" data-text="gmail.confirm.resend"></button></p>
-      <p id="finish-unconfirmed-resent" hidden></p>
-    </div>
-    <!-- The evening Brief is on: it turned itself on with the first Brief (#733). -->
-    <p id="finish-on" class="ready" hidden></p>
-    <!-- Only while it isn't on, or the Mac's wake-up isn't set: Turn it on, or Set the wake-up. -->
-    <div id="finish-install" hidden>
-      <p class="note" data-text="finish.intro"></p>
-      <div class="actions">
-        <button type="button" id="finish-start" data-text="finish.start"></button>
-      </div>
-    </div>
-    <div id="finish-status" class="status" role="status" hidden>
-      <p id="finish-message"></p>
-      <p id="finish-wake"></p>
-      <ul id="finish-other" class="kids" hidden></ul>
-      <button type="button" id="finish-replace" class="secondary" data-text="finish.replace" hidden></button>
-      <button type="button" id="finish-again" class="secondary" data-text="finish.again" hidden></button>
-      <button type="button" id="finish-stop" class="secondary" data-text="finish.stop" hidden></button>
-      <details id="finish-why" class="why" hidden>
-        <summary data-text="fail.details"></summary>
-        <pre id="finish-reason" class="reason"></pre>
-        <button type="button" class="secondary" data-text="copy"></button>
-      </details>
-    </div>
-    <div id="finish-stopped" class="status" role="status" hidden>
-      <p id="finish-stopped-message"></p>
-    </div>
-    <p id="finish-closed" class="hint" data-text="finish.closed" hidden></p>
-    <ul id="finish-checklist" class="checks"></ul>
-    <p class="hint" data-text="finish.leave"></p>
-    <details class="more">
-      <summary data-text="finish.more"></summary>
-      <p data-text="finish.restart"></p>
-      <p id="finish-changes"></p>
-    </details>
-    <div id="finish-later">
-      <h2 data-text="finish.later"></h2>
-      <div id="finish-ai">
-        <h3 data-text="finish.ai.title"></h3>
-        <p id="finish-ai-current"></p>
-        <p id="finish-ai-saved" class="ready" data-text="finish.ai.saved" hidden></p>
-        <p><button type="button" id="finish-ai-open" class="secondary" data-text="finish.ai.open"></button></p>
-        <form id="finish-ai-form" hidden>
-          <fieldset>
-            <legend data-text="welcome.ai"></legend>
-            <label><input type="radio" name="finish-ai" value="claude"><span><span data-text="welcome.ai.claude"></span> <span class="plan" data-text="welcome.ai.claude.plan"></span></span></label>
-            <label><input type="radio" name="finish-ai" value="codex"><span><span data-text="welcome.ai.codex"></span> <span class="plan" data-text="welcome.ai.codex.plan"></span></span></label>
-            <label><input type="radio" name="finish-ai" value="gateway"><span><span data-text="welcome.ai.gateway"></span> <span class="plan" data-text="welcome.ai.gateway.plan"></span></span></label>
-            <p class="hint" data-text="finish.ai.note"></p>
-          </fieldset>
-          <button type="submit" id="finish-ai-continue" data-text="finish.ai.continue"></button>
-        </form>
-        <div id="finish-ai-sign-in" hidden></div>
-      </div>
-      <!-- Who gets the Brief, added or removed later as on Connect's own step for them. -->
-      <div id="finish-recipients" hidden>
-        <h3 data-text="finish.recipients.title"></h3>
-        <p id="finish-recipients-current"></p>
-        <p><button type="button" id="finish-recipients-open" class="secondary" data-text="recipients.change"></button></p>
-        <form id="finish-recipients-form" hidden>
-          <div id="finish-recipients-rows" class="recipients" data-add="finish-recipients-add"></div>
-          <p class="add-recipient"><button type="button" id="finish-recipients-add" class="link" data-text="recipients.add"></button></p>
-          <div class="actions">
-            <button type="submit" id="finish-recipients-save" data-text="recipients.save"></button>
-          </div>
-        </form>
-        <div id="finish-recipients-status" class="status" role="status" hidden>
-          <p id="finish-recipients-message"></p>
-          <div id="finish-recipients-confirm" class="confirm" hidden></div>
-        </div>
-      </div>
-      <!-- Sending the Brief from the Household's own Gmail (ADR 0034): offered only when the AI
-           isn't the gateway and Gmail is connected, and never during setup. -->
-      <div id="finish-sending" hidden>
-        <h3 data-text="finish.sending.title"></h3>
-        <p id="finish-sending-current"></p>
-        <p class="hint" data-text="finish.sending.about"></p>
-        <p><button type="button" id="finish-sending-switch" class="secondary"></button></p>
-        <div id="finish-sending-status" class="status" role="status" hidden>
-          <p id="finish-sending-message"></p>
-          <div id="finish-sending-confirm" class="confirm" hidden></div>
-        </div>
-      </div>
-      <!-- The Run Report (ADR 0048): the switch, on unless the Brief goes from the Household's own
-           Gmail, where the page asks until the family says; never for a Hosted Household. Right
-           under the sending switch, so turning own-Gmail sending on shows the question by it. -->
-      <div id="finish-report" hidden>
-        <h3 data-text="finish.report.title"></h3>
-        <p><span data-text="finish.report.about"></span> <a id="finish-report-more" target="_blank" rel="noopener noreferrer" data-text="finish.report.more"></a></p>
-        <p id="finish-report-ask" data-text="finish.report.ask" hidden></p>
-        <fieldset>
-          <label><input type="checkbox" id="finish-report-on"><span data-text="finish.report.on"></span></label>
-        </fieldset>
-        <p id="finish-report-saved" role="status" hidden></p>
-        <p id="finish-report-closed" class="hint" data-text="finish.report.closed" hidden></p>
-      </div>
-      <!-- The program's own update (ADR 0047): the installed version always; the sentence, the
-           switch and Update now only where the program updates itself, so not on Windows or for
-           a Hosted Household. -->
-      <div id="finish-updates">
-        <h3 data-text="finish.updates.title"></h3>
-        <p id="finish-updates-version"></p>
-        <div id="finish-updates-setting" hidden>
-          <p data-text="finish.updates.about"></p>
-          <fieldset>
-            <label><input type="checkbox" id="finish-updates-on"><span data-text="finish.updates.on"></span></label>
-          </fieldset>
-          <p class="hint" data-text="finish.updates.off-note"></p>
-          <p id="finish-updates-saved" role="status" hidden></p>
-          <p id="finish-updates-closed" class="hint" data-text="finish.updates.closed" hidden></p>
-          <div id="finish-updates-newer" hidden>
-            <p id="finish-updates-newer-version"></p>
-            <!-- A release that needs the family at the computer waits for this button (#918):
-                 that it waits, and the release's own sentence on what it will ask. -->
-            <div id="finish-updates-waiting" hidden>
-              <p data-text="finish.updates.waiting"></p>
-              <p id="finish-updates-asks"></p>
-            </div>
-            <p><button type="button" id="finish-updates-now" class="secondary" data-text="finish.updates.now"></button></p>
-          </div>
-          <!-- A newer release that changes nothing the Household uses isn't installed (ADR
-               0051): the page says so, and offers no Update now for it. -->
-          <p id="finish-updates-skipped" hidden></p>
-          <div id="finish-updates-status" class="status" role="status" hidden>
-            <p id="finish-updates-message"></p>
-            <details id="finish-updates-why" class="why" hidden>
-              <summary data-text="fail.details"></summary>
-              <pre id="finish-updates-reason" class="reason"></pre>
-              <button type="button" class="secondary" data-text="copy"></button>
+            <details id="gmail-before" class="more" open>
+              <summary data-text="gmail.before"></summary>
+              <ul>
+                <li data-text="gmail.before.age"></li>
+                <li data-text="gmail.before.reset"></li>
+                <li>
+                  <span data-text="gmail.before.two-step"></span>
+                  <button
+                    type="button"
+                    id="gmail-two-step-before"
+                    class="link"
+                    data-text="gmail.two-step"
+                  ></button>
+                </li>
+              </ul>
+            </details>
+            <form id="gmail-form" class="details">
+              <div class="field">
+                <label for="gmail-address" data-text="gmail.address"></label>
+                <input
+                  type="email"
+                  id="gmail-address"
+                  autocomplete="email"
+                  spellcheck="false"
+                  required
+                />
+              </div>
+              <ol class="steps">
+                <li>
+                  <button
+                    type="button"
+                    id="gmail-open"
+                    class="secondary"
+                    data-text="gmail.open"
+                  ></button>
+                  <p class="hint" data-text="gmail.account"></p>
+                </li>
+                <li data-text="gmail.step.name"></li>
+                <li data-text="gmail.step.paste"></li>
+              </ol>
+              <div class="field">
+                <label for="gmail-password" data-text="gmail.password"></label>
+                <input
+                  type="password"
+                  id="gmail-password"
+                  autocomplete="off"
+                  spellcheck="false"
+                  required
+                />
+              </div>
+              <div class="slot" data-default></div>
+              <div class="actions">
+                <button
+                  type="submit"
+                  id="gmail-save"
+                  data-text="gmail.save"
+                ></button>
+                <button type="button" class="link" data-skip hidden></button>
+              </div>
+            </form>
+            <details id="gmail-unavailable" class="more">
+              <summary data-text="gmail.unavailable"></summary>
+              <ol>
+                <li data-text="gmail.unavailable.account"></li>
+                <li data-text="gmail.unavailable.two-step"></li>
+              </ol>
+              <p>
+                <button
+                  type="button"
+                  id="gmail-two-step-more"
+                  class="secondary"
+                  data-text="gmail.two-step"
+                ></button>
+              </p>
+              <p data-text="gmail.unavailable.work"></p>
             </details>
           </div>
         </div>
-      </div>
-      <div id="finish-whatsapp" hidden>
-        <h3 data-text="source.whatsapp"></h3>
-        <div id="finish-whatsapp-picked">
-          <p id="finish-whatsapp-read"></p>
-          <ul id="finish-whatsapp-groups" class="groups"></ul>
-          <p><button type="button" id="finish-whatsapp-change" class="secondary" data-text="whatsapp.change"></button></p>
+        <div id="source-ai" class="source" hidden>
+          <h2 data-text="source.ai"></h2>
+          <div id="ai-claude" hidden>
+            <p data-text="claude.explain"></p>
+            <p>
+              <button
+                type="button"
+                id="claude-start"
+                data-text="claude.start"
+              ></button>
+            </p>
+            <form id="claude-form" class="details" hidden>
+              <p class="hint" data-text="claude.paste"></p>
+              <div class="field">
+                <label for="claude-token" data-text="claude.token"></label>
+                <input
+                  type="password"
+                  id="claude-token"
+                  autocomplete="off"
+                  spellcheck="false"
+                  required
+                />
+              </div>
+              <div class="actions">
+                <button
+                  type="submit"
+                  id="claude-save"
+                  data-text="claude.save"
+                ></button>
+              </div>
+            </form>
+            <div class="slot" data-default></div>
+            <details class="more">
+              <summary data-text="claude.training.more"></summary>
+              <p data-text="claude.training"></p>
+            </details>
+          </div>
+          <div id="ai-codex" hidden>
+            <p data-text="codex.explain"></p>
+            <p>
+              <button
+                type="button"
+                id="codex-login"
+                data-text="codex.login"
+                hidden
+              ></button>
+            </p>
+            <p>
+              <button
+                type="button"
+                id="codex-install"
+                data-text="codex.install"
+                hidden
+              ></button>
+            </p>
+            <div class="slot" data-default></div>
+            <details class="more">
+              <summary data-text="codex.training.more"></summary>
+              <p data-text="codex.training"></p>
+            </details>
+          </div>
+          <div id="ai-gateway" hidden>
+            <p data-text="gateway.explain"></p>
+            <form id="gateway-form" class="details">
+              <div class="field">
+                <label for="gateway-key" data-text="gateway.key"></label>
+                <input
+                  type="password"
+                  id="gateway-key"
+                  autocomplete="off"
+                  spellcheck="false"
+                  required
+                />
+              </div>
+              <div class="slot" data-default></div>
+              <div class="actions">
+                <button
+                  type="submit"
+                  id="gateway-save"
+                  data-text="gateway.save"
+                ></button>
+              </div>
+            </form>
+            <details class="more">
+              <summary data-text="gateway.privacy.more"></summary>
+              <p data-text="gateway.privacy"></p>
+            </details>
+          </div>
+          <!-- Only on Connect: Welcome's AI choices, for a family whose sign-in can't finish (#706). -->
+          <div id="ai-other" hidden>
+            <p>
+              <button
+                type="button"
+                id="ai-other-open"
+                class="secondary"
+                data-text="connect.ai.other"
+              ></button>
+            </p>
+            <form id="ai-other-form" hidden>
+              <fieldset>
+                <legend data-text="welcome.ai"></legend>
+                <label
+                  ><input type="radio" name="connect-ai" value="claude" /><span
+                    ><span data-text="welcome.ai.claude"></span>
+                    <span
+                      class="plan"
+                      data-text="welcome.ai.claude.plan"
+                    ></span></span
+                ></label>
+                <label
+                  ><input type="radio" name="connect-ai" value="codex" /><span
+                    ><span data-text="welcome.ai.codex"></span>
+                    <span
+                      class="plan"
+                      data-text="welcome.ai.codex.plan"
+                    ></span></span
+                ></label>
+                <label
+                  ><input type="radio" name="connect-ai" value="gateway" /><span
+                    ><span data-text="welcome.ai.gateway"></span>
+                    <span
+                      class="plan"
+                      data-text="welcome.ai.gateway.plan"
+                    ></span></span
+                ></label>
+              </fieldset>
+              <button
+                type="submit"
+                id="ai-other-continue"
+                data-text="finish.ai.continue"
+              ></button>
+            </form>
+          </div>
         </div>
-        <p data-text="finish.whatsapp.about"></p>
-        <p><button type="button" id="finish-whatsapp-off" class="secondary" data-text="finish.whatsapp.off"></button></p>
-        <div id="finish-whatsapp-status" class="status" role="status" hidden>
-          <p id="finish-whatsapp-message"></p>
-          <details id="finish-whatsapp-why" class="why" hidden>
+        <div id="source-whatsapp" class="source" hidden>
+          <h2 data-text="source.whatsapp"></h2>
+          <p id="whatsapp-kept" data-text="whatsapp.kept" hidden></p>
+          <ol id="whatsapp-steps" class="whatsapp-steps">
+            <li data-text="whatsapp.step.open"></li>
+            <li data-text="whatsapp.step.link"></li>
+            <li data-text="whatsapp.step.scan"></li>
+          </ol>
+          <div id="whatsapp-qr" class="qr" hidden>
+            <svg
+              role="img"
+              data-label="whatsapp.code"
+              shape-rendering="crispEdges"
+            >
+              <rect width="100%" height="100%" fill="#fff" />
+              <path fill="#000" />
+            </svg>
+          </div>
+          <p class="hint" data-text="whatsapp.terms"></p>
+          <details class="more">
+            <summary data-text="whatsapp.groups.more"></summary>
+            <p data-text="whatsapp.groups"></p>
+          </details>
+          <details class="more">
+            <summary data-text="whatsapp.desktop.more"></summary>
+            <p data-text="whatsapp.desktop"></p>
+          </details>
+          <div id="whatsapp-repaired" hidden>
+            <p data-text="whatsapp.repaired"></p>
+            <ul id="whatsapp-groups" class="groups"></ul>
+          </div>
+          <div class="slot" data-default></div>
+          <div class="actions">
+            <button
+              type="button"
+              id="whatsapp-again"
+              data-text="whatsapp.again"
+              hidden
+            ></button>
+            <button
+              type="button"
+              id="whatsapp-on"
+              data-text="continue"
+              hidden
+            ></button>
+            <button
+              type="button"
+              id="whatsapp-change"
+              class="secondary"
+              data-text="whatsapp.change"
+              hidden
+            ></button>
+            <button type="button" class="link" data-skip hidden></button>
+          </div>
+        </div>
+        <div id="source-myclub" class="source" hidden>
+          <h2 data-text="source.myclub"></h2>
+          <p data-text="myclub.explain"></p>
+          <p>
+            <button
+              type="button"
+              id="myclub-open"
+              class="secondary"
+              data-text="myclub.open"
+            ></button>
+          </p>
+          <details class="more">
+            <summary data-text="myclub.where"></summary>
+            <p data-text="myclub.picture.sign-in"></p>
+            <p data-text="myclub.picture.language"></p>
+            <ol>
+              <li data-text="myclub.picture.name"></li>
+              <li data-text="myclub.picture.members"></li>
+              <li data-text="myclub.picture.indication"></li>
+              <li data-text="myclub.picture.create"></li>
+              <li data-text="myclub.picture.copy"></li>
+            </ol>
+            <p data-text="myclub.picture.one-link"></p>
+            <figure class="screenshot">
+              <img
+                src="myclub-uusi.webp"
+                width="1000"
+                height="424"
+                alt=""
+                data-alt="myclub.picture.alt"
+              />
+            </figure>
+          </details>
+          <form id="myclub-form" class="details">
+            <fieldset class="towns">
+              <legend data-text="myclub.kid"></legend>
+              <div id="myclub-kids" class="ticks"></div>
+            </fieldset>
+            <div id="myclub-links" hidden>
+              <p data-text="myclub.links"></p>
+              <ul id="myclub-link-list" class="signins"></ul>
+            </div>
+            <div id="myclub-links-slot" class="slot"></div>
+            <div class="field">
+              <label
+                for="myclub-link"
+                id="myclub-link-label"
+                data-text="myclub.link"
+              ></label>
+              <input
+                type="text"
+                id="myclub-link"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                required
+              />
+            </div>
+            <div class="slot" data-default></div>
+            <div class="actions">
+              <button
+                type="submit"
+                id="myclub-save"
+                data-text="myclub.save"
+              ></button>
+              <button type="button" class="link" data-skip hidden></button>
+            </div>
+          </form>
+          <form id="myclub-kid-form" class="details" hidden>
+            <p class="hint" data-text="myclub.add.note"></p>
+            <div class="field">
+              <label for="myclub-kid-name" data-text="myclub.add.name"></label>
+              <input
+                type="text"
+                id="myclub-kid-name"
+                autocomplete="off"
+                required
+              />
+            </div>
+            <div id="myclub-kid-slot" class="slot" data-default></div>
+            <div class="actions">
+              <button
+                type="submit"
+                id="myclub-kid-add"
+                class="secondary"
+                data-text="myclub.add"
+              ></button>
+              <button
+                type="button"
+                id="myclub-kid-skip"
+                class="link"
+                data-skip
+                hidden
+              ></button>
+            </div>
+          </form>
+          <div id="myclub-more" class="details" hidden>
+            <p class="hint" data-text="myclub.more"></p>
+            <div class="actions">
+              <button
+                type="button"
+                id="myclub-continue"
+                data-text="continue"
+              ></button>
+            </div>
+          </div>
+        </div>
+        <div id="source-calendar_link" class="source" hidden>
+          <h2 data-text="source.calendar_link"></h2>
+          <p data-text="calendar_link.explain"></p>
+          <details class="more">
+            <summary data-text="calendar_link.where"></summary>
+            <p data-text="calendar_link.where.how"></p>
+          </details>
+          <div id="calendar-link-saved" hidden>
+            <p data-text="calendar_link.saved-list"></p>
+            <ul id="calendar-link-list" class="signins"></ul>
+          </div>
+          <div id="calendar-link-list-slot" class="slot"></div>
+          <form id="calendar-link-form" class="details">
+            <div class="field">
+              <label
+                for="calendar-link-name"
+                data-text="calendar_link.name"
+              ></label>
+              <input
+                type="text"
+                id="calendar-link-name"
+                autocomplete="off"
+                maxlength="60"
+                required
+              />
+            </div>
+            <div class="field">
+              <label
+                for="calendar-link-kid"
+                data-text="calendar_link.kid"
+              ></label>
+              <select id="calendar-link-kid"></select>
+            </div>
+            <div class="field">
+              <label
+                for="calendar-link-url"
+                data-text="calendar_link.link"
+              ></label>
+              <input
+                type="password"
+                id="calendar-link-url"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                required
+              />
+            </div>
+            <div class="slot" data-default></div>
+            <div class="actions">
+              <button
+                type="submit"
+                id="calendar-link-save"
+                data-text="calendar_link.save"
+              ></button>
+              <button type="button" class="link" data-skip hidden></button>
+            </div>
+          </form>
+          <div id="calendar-link-more" class="details" hidden>
+            <p class="hint" data-text="calendar_link.more"></p>
+            <div class="actions">
+              <button
+                type="button"
+                id="calendar-link-continue"
+                data-text="continue"
+              ></button>
+            </div>
+          </div>
+        </div>
+        <div id="source-eepos" class="source" hidden>
+          <h2 data-text="source.eepos"></h2>
+          <p data-text="eepos.explain"></p>
+          <div id="eepos-signins" class="details" hidden>
+            <p data-text="eepos.signins"></p>
+            <ul id="eepos-signin-list" class="signins"></ul>
+            <div id="eepos-signins-slot" class="slot"></div>
+          </div>
+          <form id="eepos-form" class="details">
+            <div class="field">
+              <label for="eepos-school" data-text="eepos.school"></label>
+              <input
+                type="text"
+                id="eepos-school"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                aria-describedby="eepos-school-hint"
+                required
+              />
+              <p
+                id="eepos-school-hint"
+                class="hint"
+                data-text="eepos.school.hint"
+              ></p>
+            </div>
+            <div class="field">
+              <label for="eepos-username" data-text="eepos.username"></label>
+              <input
+                type="text"
+                id="eepos-username"
+                autocomplete="username"
+                autocapitalize="off"
+                spellcheck="false"
+                required
+              />
+            </div>
+            <div class="field">
+              <label for="eepos-password" data-text="eepos.password"></label>
+              <input
+                type="password"
+                id="eepos-password"
+                autocomplete="current-password"
+                aria-describedby="eepos-password-hint"
+                required
+              />
+              <p
+                id="eepos-password-hint"
+                class="hint"
+                data-text="eepos.password.hint"
+              ></p>
+            </div>
+            <div class="slot" data-default></div>
+            <div class="actions">
+              <button
+                type="submit"
+                id="eepos-save"
+                data-text="eepos.save"
+              ></button>
+              <button type="button" class="link" data-skip hidden></button>
+            </div>
+          </form>
+          <form id="eepos-kid-form" class="details" hidden>
+            <p class="hint" data-text="eepos.add.note"></p>
+            <div class="field">
+              <label for="eepos-kid-name" data-text="eepos.add.name"></label>
+              <input
+                type="text"
+                id="eepos-kid-name"
+                autocomplete="off"
+                required
+              />
+            </div>
+            <div id="eepos-kid-slot" class="slot"></div>
+            <div class="actions">
+              <button
+                type="submit"
+                id="eepos-kid-add"
+                class="secondary"
+                data-text="eepos.add"
+              ></button>
+            </div>
+          </form>
+          <div id="eepos-more" class="details" hidden>
+            <p class="hint" data-text="eepos.more"></p>
+            <div class="actions">
+              <button
+                type="button"
+                id="eepos-continue"
+                data-text="continue"
+              ></button>
+            </div>
+          </div>
+        </div>
+        <div id="source-evaka" class="source" hidden>
+          <h2 data-text="source.evaka"></h2>
+          <p data-text="evaka.explain"></p>
+          <div id="evaka-signins" class="details" hidden>
+            <p data-text="evaka.signins"></p>
+            <ul id="evaka-signin-list" class="signins"></ul>
+            <div id="evaka-signins-slot" class="slot"></div>
+          </div>
+          <form id="evaka-form" class="details">
+            <div class="field">
+              <label for="evaka-city" data-text="evaka.city"></label>
+              <select id="evaka-city" required></select>
+            </div>
+            <div id="evaka-host-field" class="field" hidden>
+              <label for="evaka-host" data-text="evaka.host"></label>
+              <input
+                type="text"
+                id="evaka-host"
+                autocomplete="off"
+                autocapitalize="off"
+                spellcheck="false"
+                aria-describedby="evaka-host-hint"
+              />
+              <p
+                id="evaka-host-hint"
+                class="hint"
+                data-text="evaka.host.hint"
+              ></p>
+            </div>
+            <div class="field">
+              <label for="evaka-username" data-text="evaka.username"></label>
+              <input
+                type="email"
+                id="evaka-username"
+                autocomplete="username"
+                autocapitalize="off"
+                spellcheck="false"
+                required
+              />
+            </div>
+            <div class="field">
+              <label for="evaka-password" data-text="evaka.password"></label>
+              <input
+                type="password"
+                id="evaka-password"
+                autocomplete="current-password"
+                aria-describedby="evaka-password-hint"
+                required
+              />
+              <p
+                id="evaka-password-hint"
+                class="hint"
+                data-text="evaka.password.hint"
+              ></p>
+            </div>
+            <div class="slot" data-default></div>
+            <div class="actions">
+              <button
+                type="submit"
+                id="evaka-save"
+                data-text="evaka.save"
+              ></button>
+              <button type="button" class="link" data-skip hidden></button>
+            </div>
+          </form>
+          <form id="evaka-kid-form" class="details" hidden>
+            <p class="hint" data-text="evaka.add.note"></p>
+            <div class="field">
+              <label for="evaka-kid-name" data-text="evaka.add.name"></label>
+              <input
+                type="text"
+                id="evaka-kid-name"
+                autocomplete="off"
+                required
+              />
+            </div>
+            <div id="evaka-kid-slot" class="slot"></div>
+            <div class="actions">
+              <button
+                type="submit"
+                id="evaka-kid-add"
+                class="secondary"
+                data-text="evaka.add"
+              ></button>
+            </div>
+          </form>
+          <div id="evaka-more" class="details" hidden>
+            <p class="hint" data-text="evaka.more"></p>
+            <div class="actions">
+              <button
+                type="button"
+                id="evaka-continue"
+                data-text="continue"
+              ></button>
+            </div>
+          </div>
+        </div>
+        <div id="connect-done" hidden>
+          <p class="note" data-text="connect.done"></p>
+          <p>
+            <button
+              type="button"
+              id="connect-continue"
+              data-text="continue"
+            ></button>
+          </p>
+        </div>
+        <div id="source-status" class="status" role="status" hidden>
+          <p id="source-message"></p>
+          <div id="source-install-progress" class="install-progress" hidden>
+            <progress
+              id="source-install-bar"
+              max="100"
+              aria-labelledby="source-install-time"
+            ></progress>
+            <p id="source-install-time" class="hint"></p>
+            <p
+              id="source-install-slow"
+              class="hint"
+              data-text="install.slow"
+              hidden
+            ></p>
+          </div>
+          <code id="source-url" hidden></code>
+          <ul id="source-kids" class="kids" hidden></ul>
+          <div id="source-install" class="install" hidden>
+            <code id="source-install-line"></code>
+            <button
+              type="button"
+              id="source-copy"
+              class="secondary"
+              data-text="copy"
+            ></button>
+          </div>
+          <div class="actions">
+            <button type="button" id="source-skip-failed" hidden></button>
+            <button
+              type="button"
+              id="gmail-two-step"
+              class="secondary"
+              data-text="gmail.two-step"
+              hidden
+            ></button>
+            <button
+              type="button"
+              id="wilma-again"
+              class="secondary"
+              data-text="wilma.again"
+              hidden
+            ></button>
+            <button
+              type="button"
+              id="wilma-terminal"
+              class="secondary"
+              data-text="wilma.terminal"
+              hidden
+            ></button>
+            <button
+              type="button"
+              id="claude-again"
+              class="secondary"
+              data-text="claude.again"
+              hidden
+            ></button>
+            <button
+              type="button"
+              id="claude-terminal"
+              class="secondary"
+              data-text="claude.terminal"
+              hidden
+            ></button>
+          </div>
+          <details id="source-why" class="why" hidden>
             <summary data-text="fail.details"></summary>
-            <pre id="finish-whatsapp-reason" class="reason"></pre>
+            <pre id="source-reason" class="reason"></pre>
             <button type="button" class="secondary" data-text="copy"></button>
           </details>
         </div>
-      </div>
-      <p id="finish-back" hidden><button type="button" class="link" data-text="connect.back"></button></p>
-    </div>
-  </section>
-  <!-- The Gateway Key for sending, which Check and Finish move under the Brief sending check
+      </section>
+      <section id="working" hidden>
+        <h1 data-text="working.title"></h1>
+        <p class="note" data-text="working.intro"></p>
+        <ul id="working-list" class="sources working"></ul>
+        <progress id="working-bar" max="1" value="0"></progress>
+        <div id="working-status" class="status" role="status" hidden>
+          <p id="working-message"></p>
+          <button
+            type="button"
+            id="working-again"
+            class="secondary"
+            data-text="working.again"
+            hidden
+          ></button>
+          <details id="working-why" class="why" hidden>
+            <summary data-text="fail.details"></summary>
+            <pre id="working-reason" class="reason"></pre>
+            <button type="button" class="secondary" data-text="copy"></button>
+          </details>
+        </div>
+      </section>
+      <section id="check" hidden>
+        <h1 data-text="check.title"></h1>
+        <p class="note" data-text="check.intro"></p>
+        <p id="check-back" hidden>
+          <button type="button" class="link" data-text="connect.back"></button>
+        </p>
+        <form id="check-form">
+          <fieldset>
+            <legend data-text="check.kids"></legend>
+            <div id="check-kids" class="ticks"></div>
+            <p class="add-open">
+              <button
+                type="button"
+                id="check-kid-open"
+                class="link"
+                data-text="check.kid.add.open"
+              ></button>
+            </p>
+            <div id="check-kid-form" class="add" hidden>
+              <div class="field">
+                <label
+                  for="check-kid-name"
+                  data-text="check.kid.add.name"
+                ></label>
+                <input type="text" id="check-kid-name" autocomplete="off" />
+              </div>
+              <button
+                type="button"
+                id="check-kid-add"
+                class="secondary"
+                data-text="check.kid.add"
+              ></button>
+            </div>
+          </fieldset>
+          <fieldset id="check-whatsapp">
+            <legend data-text="check.whatsapp"></legend>
+            <label class="all"
+              ><input type="checkbox" id="check-whatsapp-all" /><span
+                data-text="check.all"
+              ></span
+            ></label>
+            <div id="check-groups" class="ticks towns"></div>
+            <details class="more">
+              <summary data-text="check.whatsapp.more"></summary>
+              <p data-text="check.whatsapp.note"></p>
+            </details>
+          </fieldset>
+          <fieldset id="check-mail">
+            <legend data-text="check.senders"></legend>
+            <p
+              id="check-senders-none"
+              class="ready"
+              data-text="check.senders.none"
+              hidden
+            ></p>
+            <label class="all"
+              ><input type="checkbox" id="check-senders-all" /><span
+                data-text="check.all"
+              ></span
+            ></label>
+            <div id="check-senders" class="ticks towns"></div>
+            <details class="more">
+              <summary data-text="check.senders.more"></summary>
+              <p data-text="check.senders.note"></p>
+            </details>
+          </fieldset>
+          <fieldset>
+            <legend data-text="check.recipients"></legend>
+            <div class="details">
+              <div id="check-recipients" class="details"></div>
+              <div class="field">
+                <label
+                  for="check-evening"
+                  data-text="check.evening.label"
+                ></label>
+                <input type="time" id="check-evening" step="60" required />
+              </div>
+            </div>
+          </fieldset>
+          <button
+            type="submit"
+            id="check-confirm"
+            data-text="check.confirm"
+          ></button>
+        </form>
+        <div id="health" class="status" role="status" hidden>
+          <p id="health-message"></p>
+          <ul id="health-checks" class="checks"></ul>
+        </div>
+      </section>
+      <section id="first-brief" hidden>
+        <h1 data-text="brief.title"></h1>
+        <p class="note" data-text="brief.intro"></p>
+        <ul id="brief-list" class="sources working" hidden></ul>
+        <div id="brief-status" class="status" role="status" hidden>
+          <p id="brief-message"></p>
+          <button
+            type="button"
+            id="brief-again"
+            class="secondary"
+            data-text="brief.again"
+            hidden
+          ></button>
+        </div>
+        <iframe
+          id="brief-frame"
+          class="brief"
+          data-label="brief.frame"
+          sandbox
+          hidden
+        ></iframe>
+        <!-- While the setup parent's own address isn't confirmed, before "Send it to me" (#712). -->
+        <div id="brief-reminder" class="status" role="status" hidden>
+          <p id="brief-reminder-message"></p>
+          <p>
+            <button
+              type="button"
+              id="brief-reminder-resend"
+              class="secondary"
+              data-text="gmail.confirm.resend"
+            ></button>
+          </p>
+          <p id="brief-reminder-resent" hidden></p>
+        </div>
+        <div id="brief-actions" class="actions" hidden>
+          <button type="button" id="brief-send" data-text="brief.send"></button>
+        </div>
+        <div id="brief-confirm" class="status" role="status" hidden></div>
+        <div id="brief-sent" class="status" role="status" hidden>
+          <p id="brief-sent-message"></p>
+          <p id="brief-junk" data-text="brief.junk" hidden></p>
+          <!-- The evening Brief turns itself on once the first Brief is sent (#733). -->
+          <p id="brief-turning-on" data-text="brief.turning-on" hidden></p>
+          <button type="button" id="brief-done" data-text="brief.done"></button>
+        </div>
+      </section>
+      <section id="finish" hidden>
+        <h1 data-text="finish.title"></h1>
+        <!-- Each Recipient who hasn't confirmed, updated by itself (#712). -->
+        <div id="finish-unconfirmed" class="status" role="status" hidden>
+          <ul id="finish-unconfirmed-list" class="groups"></ul>
+          <p class="hint" data-text="finish.unconfirmed.how"></p>
+          <p>
+            <button
+              type="button"
+              id="finish-unconfirmed-resend"
+              class="secondary"
+              data-text="gmail.confirm.resend"
+            ></button>
+          </p>
+          <p id="finish-unconfirmed-resent" hidden></p>
+        </div>
+        <!-- The evening Brief is on: it turned itself on with the first Brief (#733). -->
+        <p id="finish-on" class="ready" hidden></p>
+        <!-- Only while it isn't on, or the Mac's wake-up isn't set: Turn it on, or Set the wake-up. -->
+        <div id="finish-install" hidden>
+          <p class="note" data-text="finish.intro"></p>
+          <div class="actions">
+            <button
+              type="button"
+              id="finish-start"
+              data-text="finish.start"
+            ></button>
+          </div>
+        </div>
+        <div id="finish-status" class="status" role="status" hidden>
+          <p id="finish-message"></p>
+          <p id="finish-wake"></p>
+          <ul id="finish-other" class="kids" hidden></ul>
+          <button
+            type="button"
+            id="finish-replace"
+            class="secondary"
+            data-text="finish.replace"
+            hidden
+          ></button>
+          <button
+            type="button"
+            id="finish-again"
+            class="secondary"
+            data-text="finish.again"
+            hidden
+          ></button>
+          <button
+            type="button"
+            id="finish-stop"
+            class="secondary"
+            data-text="finish.stop"
+            hidden
+          ></button>
+          <details id="finish-why" class="why" hidden>
+            <summary data-text="fail.details"></summary>
+            <pre id="finish-reason" class="reason"></pre>
+            <button type="button" class="secondary" data-text="copy"></button>
+          </details>
+        </div>
+        <div id="finish-stopped" class="status" role="status" hidden>
+          <p id="finish-stopped-message"></p>
+        </div>
+        <p id="finish-closed" class="hint" data-text="finish.closed" hidden></p>
+        <ul id="finish-checklist" class="checks"></ul>
+        <p class="hint" data-text="finish.leave"></p>
+        <details class="more">
+          <summary data-text="finish.more"></summary>
+          <p data-text="finish.restart"></p>
+          <p id="finish-changes"></p>
+        </details>
+        <div id="finish-later">
+          <h2 data-text="finish.later"></h2>
+          <div id="finish-ai">
+            <h3 data-text="finish.ai.title"></h3>
+            <p id="finish-ai-current"></p>
+            <p
+              id="finish-ai-saved"
+              class="ready"
+              data-text="finish.ai.saved"
+              hidden
+            ></p>
+            <p>
+              <button
+                type="button"
+                id="finish-ai-open"
+                class="secondary"
+                data-text="finish.ai.open"
+              ></button>
+            </p>
+            <form id="finish-ai-form" hidden>
+              <fieldset>
+                <legend data-text="welcome.ai"></legend>
+                <label
+                  ><input type="radio" name="finish-ai" value="claude" /><span
+                    ><span data-text="welcome.ai.claude"></span>
+                    <span
+                      class="plan"
+                      data-text="welcome.ai.claude.plan"
+                    ></span></span
+                ></label>
+                <label
+                  ><input type="radio" name="finish-ai" value="codex" /><span
+                    ><span data-text="welcome.ai.codex"></span>
+                    <span
+                      class="plan"
+                      data-text="welcome.ai.codex.plan"
+                    ></span></span
+                ></label>
+                <label
+                  ><input type="radio" name="finish-ai" value="gateway" /><span
+                    ><span data-text="welcome.ai.gateway"></span>
+                    <span
+                      class="plan"
+                      data-text="welcome.ai.gateway.plan"
+                    ></span></span
+                ></label>
+                <p class="hint" data-text="finish.ai.note"></p>
+              </fieldset>
+              <button
+                type="submit"
+                id="finish-ai-continue"
+                data-text="finish.ai.continue"
+              ></button>
+            </form>
+            <div id="finish-ai-sign-in" hidden></div>
+          </div>
+          <!-- Who gets the Brief, added or removed later as on Connect's own step for them. -->
+          <div id="finish-recipients" hidden>
+            <h3 data-text="finish.recipients.title"></h3>
+            <p id="finish-recipients-current"></p>
+            <p>
+              <button
+                type="button"
+                id="finish-recipients-open"
+                class="secondary"
+                data-text="recipients.change"
+              ></button>
+            </p>
+            <form id="finish-recipients-form" hidden>
+              <div
+                id="finish-recipients-rows"
+                class="recipients"
+                data-add="finish-recipients-add"
+              ></div>
+              <p class="add-recipient">
+                <button
+                  type="button"
+                  id="finish-recipients-add"
+                  class="link"
+                  data-text="recipients.add"
+                ></button>
+              </p>
+              <div class="actions">
+                <button
+                  type="submit"
+                  id="finish-recipients-save"
+                  data-text="recipients.save"
+                ></button>
+              </div>
+            </form>
+            <div
+              id="finish-recipients-status"
+              class="status"
+              role="status"
+              hidden
+            >
+              <p id="finish-recipients-message"></p>
+              <div id="finish-recipients-confirm" class="confirm" hidden></div>
+            </div>
+          </div>
+          <!-- Sending the Brief from the Household's own Gmail (ADR 0034): offered only when the AI
+           isn't the gateway and Gmail is connected, and never during setup. -->
+          <div id="finish-sending" hidden>
+            <h3 data-text="finish.sending.title"></h3>
+            <p id="finish-sending-current"></p>
+            <p class="hint" data-text="finish.sending.about"></p>
+            <p>
+              <button
+                type="button"
+                id="finish-sending-switch"
+                class="secondary"
+              ></button>
+            </p>
+            <div id="finish-sending-status" class="status" role="status" hidden>
+              <p id="finish-sending-message"></p>
+              <div id="finish-sending-confirm" class="confirm" hidden></div>
+            </div>
+          </div>
+          <!-- The Run Report (ADR 0048): the switch, on unless the Brief goes from the Household's own
+           Gmail, where the page asks until the family says; never for a Hosted Household. Right
+           under the sending switch, so turning own-Gmail sending on shows the question by it. -->
+          <div id="finish-report" hidden>
+            <h3 data-text="finish.report.title"></h3>
+            <p>
+              <span data-text="finish.report.about"></span>
+              <a
+                id="finish-report-more"
+                target="_blank"
+                rel="noopener noreferrer"
+                data-text="finish.report.more"
+              ></a>
+            </p>
+            <p id="finish-report-ask" data-text="finish.report.ask" hidden></p>
+            <fieldset>
+              <label
+                ><input type="checkbox" id="finish-report-on" /><span
+                  data-text="finish.report.on"
+                ></span
+              ></label>
+            </fieldset>
+            <p id="finish-report-saved" role="status" hidden></p>
+            <p
+              id="finish-report-closed"
+              class="hint"
+              data-text="finish.report.closed"
+              hidden
+            ></p>
+          </div>
+          <!-- The program's own update (ADR 0047): the installed version always; the sentence, the
+           switch and Update now only where the program updates itself, so not on Windows or for
+           a Hosted Household. -->
+          <div id="finish-updates">
+            <h3 data-text="finish.updates.title"></h3>
+            <p id="finish-updates-version"></p>
+            <div id="finish-updates-setting" hidden>
+              <p data-text="finish.updates.about"></p>
+              <fieldset>
+                <label
+                  ><input type="checkbox" id="finish-updates-on" /><span
+                    data-text="finish.updates.on"
+                  ></span
+                ></label>
+              </fieldset>
+              <p class="hint" data-text="finish.updates.off-note"></p>
+              <p id="finish-updates-saved" role="status" hidden></p>
+              <p
+                id="finish-updates-closed"
+                class="hint"
+                data-text="finish.updates.closed"
+                hidden
+              ></p>
+              <div id="finish-updates-newer" hidden>
+                <p id="finish-updates-newer-version"></p>
+                <!-- A release that needs the family at the computer waits for this button (#918):
+                 that it waits, and the release's own sentence on what it will ask. -->
+                <div id="finish-updates-waiting" hidden>
+                  <p data-text="finish.updates.waiting"></p>
+                  <p id="finish-updates-asks"></p>
+                </div>
+                <p>
+                  <button
+                    type="button"
+                    id="finish-updates-now"
+                    class="secondary"
+                    data-text="finish.updates.now"
+                  ></button>
+                </p>
+              </div>
+              <!-- A newer release that changes nothing the Household uses isn't installed (ADR
+               0051): the page says so, and offers no Update now for it. -->
+              <p id="finish-updates-skipped" hidden></p>
+              <div
+                id="finish-updates-status"
+                class="status"
+                role="status"
+                hidden
+              >
+                <p id="finish-updates-message"></p>
+                <details id="finish-updates-why" class="why" hidden>
+                  <summary data-text="fail.details"></summary>
+                  <pre id="finish-updates-reason" class="reason"></pre>
+                  <button
+                    type="button"
+                    class="secondary"
+                    data-text="copy"
+                  ></button>
+                </details>
+              </div>
+            </div>
+          </div>
+          <div id="finish-whatsapp" hidden>
+            <h3 data-text="source.whatsapp"></h3>
+            <div id="finish-whatsapp-picked">
+              <p id="finish-whatsapp-read"></p>
+              <ul id="finish-whatsapp-groups" class="groups"></ul>
+              <p>
+                <button
+                  type="button"
+                  id="finish-whatsapp-change"
+                  class="secondary"
+                  data-text="whatsapp.change"
+                ></button>
+              </p>
+            </div>
+            <p data-text="finish.whatsapp.about"></p>
+            <p>
+              <button
+                type="button"
+                id="finish-whatsapp-off"
+                class="secondary"
+                data-text="finish.whatsapp.off"
+              ></button>
+            </p>
+            <div
+              id="finish-whatsapp-status"
+              class="status"
+              role="status"
+              hidden
+            >
+              <p id="finish-whatsapp-message"></p>
+              <details id="finish-whatsapp-why" class="why" hidden>
+                <summary data-text="fail.details"></summary>
+                <pre id="finish-whatsapp-reason" class="reason"></pre>
+                <button
+                  type="button"
+                  class="secondary"
+                  data-text="copy"
+                ></button>
+              </details>
+            </div>
+          </div>
+          <p id="finish-back" hidden>
+            <button
+              type="button"
+              class="link"
+              data-text="connect.back"
+            ></button>
+          </p>
+        </div>
+      </section>
+      <!-- The Gateway Key for sending, which Check and Finish move under the Brief sending check
        when it says there's none (ADR 0032). -->
-  <!-- The way to have the confirmation email sent again (ADR 0033), which Connect, Check and
+      <!-- The way to have the confirmation email sent again (ADR 0033), which Connect, Check and
        Finish show where a Recipient hasn't confirmed: its message, and the button. -->
-  <div id="confirm-template" hidden>
-    <p class="confirm-message"></p>
-    <p><button type="button" class="secondary confirm-resend" data-text="gmail.confirm.resend"></button></p>
-  </div>
-  <form id="send-key-form" class="details" hidden>
-    <div class="field">
-      <label for="send-key" data-text="recipients.key"></label>
-      <input type="password" id="send-key" autocomplete="off" spellcheck="false" required>
-    </div>
-    <div class="actions">
-      <button type="submit" id="send-key-save" data-text="gateway.save"></button>
-    </div>
-    <p id="send-key-message" role="status" hidden></p>
-  </form>
-  <div id="chat" class="chat" hidden>
-    <p class="hint"><span data-text="chat.note"></span> <button type="button" id="chat-continue" class="link" data-text="chat.continue"></button></p>
-    <div id="chat-status" class="status" role="status" hidden>
-      <p id="chat-message"></p>
-      <div id="chat-line" class="install" hidden>
-        <code id="chat-line-text"></code>
-        <button type="button" id="chat-copy" class="secondary" data-text="copy"></button>
+      <div id="confirm-template" hidden>
+        <p class="confirm-message"></p>
+        <p>
+          <button
+            type="button"
+            class="secondary confirm-resend"
+            data-text="gmail.confirm.resend"
+          ></button>
+        </p>
       </div>
-      <div id="chat-why" class="why" hidden>
-        <p class="hint" data-text="chat.install-failed"></p>
-        <pre id="chat-reason" class="reason"></pre>
-        <button type="button" class="secondary" data-text="copy"></button>
+      <form id="send-key-form" class="details" hidden>
+        <div class="field">
+          <label for="send-key" data-text="recipients.key"></label>
+          <input
+            type="password"
+            id="send-key"
+            autocomplete="off"
+            spellcheck="false"
+            required
+          />
+        </div>
+        <div class="actions">
+          <button
+            type="submit"
+            id="send-key-save"
+            data-text="gateway.save"
+          ></button>
+        </div>
+        <p id="send-key-message" role="status" hidden></p>
+      </form>
+      <div id="chat" class="chat" hidden>
+        <p class="hint">
+          <span data-text="chat.note"></span>
+          <button
+            type="button"
+            id="chat-continue"
+            class="link"
+            data-text="chat.continue"
+          ></button>
+        </p>
+        <div id="chat-status" class="status" role="status" hidden>
+          <p id="chat-message"></p>
+          <div id="chat-line" class="install" hidden>
+            <code id="chat-line-text"></code>
+            <button
+              type="button"
+              id="chat-copy"
+              class="secondary"
+              data-text="copy"
+            ></button>
+          </div>
+          <div id="chat-why" class="why" hidden>
+            <p class="hint" data-text="chat.install-failed"></p>
+            <pre id="chat-reason" class="reason"></pre>
+            <button type="button" class="secondary" data-text="copy"></button>
+          </div>
+        </div>
       </div>
-    </div>
-  </div>
-  <p id="error" class="error" role="alert" hidden></p>
-  <template id="why-template">
-    <details class="why">
-      <summary data-text="fail.details"></summary>
-      <pre class="reason"></pre>
-      <button type="button" class="secondary" data-text="copy"></button>
-    </details>
-  </template>
-</main>
-</body>
+      <p id="error" class="error" role="alert" hidden></p>
+      <template id="why-template">
+        <details class="why">
+          <summary data-text="fail.details"></summary>
+          <pre class="reason"></pre>
+          <button type="button" class="secondary" data-text="copy"></button>
+        </details>
+      </template>
+    </main>
+  </body>
 </html>

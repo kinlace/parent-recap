@@ -39,7 +39,7 @@ evenings:
         subject: Reading log
         chat: Messages
         kid: Emma Lindqvist
-        metadata: {wilma_kind: message}
+        metadata: { wilma_kind: message }
         body: |
           Dear parents of 3A,
           please sign your child's reading log every Friday. This week we read twenty minutes a day.
@@ -48,7 +48,10 @@ evenings:
       digest: Emma's teacher asks you to sign the reading log every Friday.
       kids:
         - kid: Emma
-          notices: ["3A reads twenty minutes a day this week; the reading log is signed on Fridays."]
+          notices:
+            [
+              "3A reads twenty minutes a day this week; the reading log is signed on Fridays.",
+            ]
 
   - evening: 6
     events:
@@ -63,7 +66,10 @@ evenings:
       digest: Leo's football team put the coming practices in the club calendar.
       kids:
         - kid: Leo
-          notices: ["Football practice is at 17:30 at Maple Park, on the days in the club calendar."]
+          notices:
+            [
+              "Football practice is at 17:30 at Maple Park, on the days in the club calendar.",
+            ]
 
   - evening: 5
     messages:
@@ -74,7 +80,7 @@ evenings:
         sender: Principal David Moore
         subject: Outdoor day for all classes
         chat: News
-        metadata: {wilma_kind: news}
+        metadata: { wilma_kind: news }
         body: |
           Dear guardians,
           on {en:+3w} the whole school has an outdoor day in Maple Park. Please dress your child for
@@ -84,9 +90,15 @@ evenings:
       digest: The whole school has an outdoor day on {en:+3w}.
       kids:
         - kid: null
-          notices: ["Outdoor day for the whole school on {en:+3w}: weather clothes and a water bottle."]
+          notices:
+            [
+              "Outdoor day for the whole school on {en:+3w}: weather clothes and a water bottle.",
+            ]
           action_items:
-            - {what: "Pack a water bottle and outdoor clothes for the outdoor day", by: "{iso:+3w}"}
+            - {
+                what: "Pack a water bottle and outdoor clothes for the outdoor day",
+                by: "{iso:+3w}",
+              }
 
   - evening: 4
     messages:
@@ -97,7 +109,7 @@ evenings:
         subject: "Exam: English – Spelling test"
         chat: exams
         kid: Leo Lindqvist
-        metadata: {wilma_kind: exam, exam_date: "{iso:+4w}"}
+        metadata: { wilma_kind: exam, exam_date: "{iso:+4w}" }
         body: |
           [{iso:+4w}]
           Subject: English
@@ -110,7 +122,7 @@ evenings:
         subject: Spelling test next week
         chat: Messages
         kid: Leo Lindqvist
-        metadata: {wilma_kind: message}
+        metadata: { wilma_kind: message }
         body: |
           Hello 1C families,
           we have a short spelling test on {en:+4w}. The words are on page 32 of the workbook.
@@ -120,7 +132,8 @@ evenings:
       digest: Leo has a spelling test on {en:+4w}; the words are on page 32 of the workbook.
       kids:
         - kid: Leo
-          notices: ["Spelling test on {en:+4w}, words on page 32 of the workbook."]
+          notices:
+            ["Spelling test on {en:+4w}, words on page 32 of the workbook."]
 
   - evening: 3
     messages:
@@ -131,7 +144,7 @@ evenings:
         subject: "Exam: Mathematics – Multiplication"
         chat: exams
         kid: Emma Lindqvist
-        metadata: {wilma_kind: exam, exam_date: "{iso:+2w}"}
+        metadata: { wilma_kind: exam, exam_date: "{iso:+2w}" }
         body: |
           [{iso:+2w}]
           Subject: Mathematics
@@ -145,7 +158,7 @@ evenings:
         subject: Maths exam
         chat: Messages
         kid: Emma Lindqvist
-        metadata: {wilma_kind: message}
+        metadata: { wilma_kind: message }
         body: |
           Dear parents of 3A,
           the maths exam is on {en:+2w} in the first lesson. It covers the multiplication tables 2–5
@@ -155,9 +168,15 @@ evenings:
       digest: Emma's maths exam is on {en:+2w} at 08:30, on the multiplication tables 2–5 and telling the time.
       kids:
         - kid: Emma
-          notices: ["Maths exam on {en:+2w} at 08:30: multiplication tables 2–5 and telling the time."]
+          notices:
+            [
+              "Maths exam on {en:+2w} at 08:30: multiplication tables 2–5 and telling the time.",
+            ]
           action_items:
-            - {what: "Practise pages 48–53 of the maths book with Emma", by: "{iso:+1w}"}
+            - {
+                what: "Practise pages 48–53 of the maths book with Emma",
+                by: "{iso:+1w}",
+              }
 
   - evening: 2
     messages:
@@ -169,7 +188,7 @@ evenings:
         subject: Class party
         chat: News
         kid: Emma Lindqvist
-        metadata: {wilma_kind: news}
+        metadata: { wilma_kind: news }
         body: |
           Hi 3A families!
           The class party is on {en:+6} at 17:00 in the school hall. Each family brings something
@@ -194,9 +213,15 @@ evenings:
       digest: The 3A class party is on {en:+6}; Emma's floorball match against Riverside is on {en:+5}.
       kids:
         - kid: Emma
-          notices: ["Floorball match against Riverside on {en:+5} at 10:00, Maple Hill sports hall."]
+          notices:
+            [
+              "Floorball match against Riverside on {en:+5} at 10:00, Maple Hill sports hall.",
+            ]
           action_items:
-            - {what: "Sign up on the classroom door for something to bring to the class party", by: "{iso:+4}"}
+            - {
+                what: "Sign up on the classroom door for something to bring to the class party",
+                by: "{iso:+4}",
+              }
 
   - evening: 1
     messages:
@@ -208,7 +233,7 @@ evenings:
         subject: Field trip to the Science Centre – please reply
         chat: Messages
         kid: Emma Lindqvist
-        metadata: {wilma_kind: message}
+        metadata: { wilma_kind: message }
         body: |
           Hello!
           The whole class goes to the Science Centre on {en:+5w} from 9 to 13. The trip is free.
@@ -223,7 +248,7 @@ evenings:
         subject: Swimming in PE
         chat: Messages
         kid: Leo Lindqvist
-        metadata: {wilma_kind: message}
+        metadata: { wilma_kind: message }
         body: |
           Hello!
           In PE on {en:+3w} we go to the swimming hall. Please pack swimwear, a towel and a swimming
@@ -237,7 +262,7 @@ evenings:
         subject: Meeting about Emma
         chat: Messages
         kid: Emma Lindqvist
-        metadata: {wilma_kind: message}
+        metadata: { wilma_kind: message }
         held_back: true
         body: |
           Hello,
@@ -251,8 +276,14 @@ evenings:
         - kid: Emma
           notices: ["Science Centre field trip on {en:+5w}, 9–13, free."]
           action_items:
-            - {what: "Reply to Emma's teacher about the Science Centre trip and any food allergies", by: "{iso:+2w}"}
+            - {
+                what: "Reply to Emma's teacher about the Science Centre trip and any food allergies",
+                by: "{iso:+2w}",
+              }
         - kid: Leo
           notices: ["Swimming in PE on {en:+3w}."]
           action_items:
-            - {what: "Pack swimwear, a towel and a swimming cap for Leo", by: "{iso:+3w}"}
+            - {
+                what: "Pack swimwear, a towel and a swimming cap for Leo",
+                by: "{iso:+3w}",
+              }

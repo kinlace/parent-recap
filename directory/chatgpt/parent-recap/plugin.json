@@ -93,9 +93,7 @@
         "commerce_description": "Parent Recap does not sell anything or process payments. It is free."
       },
       "publication": {
-        "countries": [
-          "FI"
-        ],
+        "countries": ["FI"],
         "release_notes": "Adds descriptions in Finnish, Russian, Ukrainian, Estonian, Arabic, Somali, Persian and Kurdish (Sorani), so parents in Finland can read about Parent Recap in their own language.",
         "translations": {
           "zh-CN": {
