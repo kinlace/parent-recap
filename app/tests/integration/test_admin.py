@@ -284,7 +284,7 @@ def test_help_lists_every_task_one_line_each(server, capsys):
     out = capsys.readouterr().out
     for task in ("invite", "households", "keys", "cost", "key new", "key off", "key on",
                  "key name", "find",
-                 "remove", "check", "household", "signed-up", "reports",
+                 "remove", "check", "household", "signed-up", "reports", "secrets encrypt",
                  "agents [ph-XXXXXXXX]", "agents revoke"):
         assert sum(line.lstrip().startswith(task + " ") for line in out.splitlines()) == 1, task
 
@@ -424,6 +424,37 @@ def test_household_without_any_household_refuses_every_label(server, capsys):
 def test_household_takes_a_label_and_one_change_and_no_address(server, capsys, args):
     server.household("ph-0123abcd", ["parent@example.com"])
     assert server.admin("household", *args) == 2
+    assert "usage" in capsys.readouterr().err and server.ran == []
+
+
+def test_secrets_encrypt_runs_the_migration_as_each_household_s_own_user(server, capsys):
+    server.household("ph-0123abcd", ["parent@example.com"])
+    server.household("ph-89abcdef", ["other@example.com"])
+
+    assert server.admin("secrets", "encrypt") == 0
+
+    program = "/usr/local/lib/parent-recap/bin/parent-recap"
+    assert [argv for argv, _ in server.ran] == [
+        ["sudo", "-u", user, "-H", "--", program, "signup", "encrypt-secrets"]
+        for user in ("ph-0123abcd", "ph-89abcdef")]
+    assert all("BIFROST_ADMIN_PASSWORD" not in env for _, env in server.ran)
+    assert "2 Households" in capsys.readouterr().out
+
+
+def test_secrets_encrypt_goes_on_past_a_household_it_fails_for_and_names_it(server, capsys):
+    server.household("ph-0123abcd", ["parent@example.com"])
+    server.household("ph-89abcdef", ["other@example.com"])
+    server.call_exit = 1
+
+    assert server.admin("secrets", "encrypt") == 1
+
+    assert len(server.ran) == 2
+    assert "ph-0123abcd, ph-89abcdef" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("args", [(), ("decrypt",), ("encrypt", "ph-0123abcd")])
+def test_secrets_takes_only_encrypt(server, capsys, args):
+    assert server.admin("secrets", *args) == 2
     assert "usage" in capsys.readouterr().err and server.ran == []
 
 

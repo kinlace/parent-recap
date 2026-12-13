@@ -1,7 +1,8 @@
 """Reading, storing and deleting Parent Recap's secrets: the Gmail App Password, the Claude token,
 the Gateway Key, the Eepos, eVaka and Konnect passwords, and setup's Wilma passwords from 0.11 to 0.15 until
 they move to the wilma CLI's own keychain items (ADR 0020, #710, #849). Each system has its adapter: the Keychain on macOS, Credential
-Manager on Windows, owner-only files on Linux (ADR 0030)."""
+Manager on Windows, owner-only files on Linux (ADR 0030), which on a Hosted Household hold only
+a token of the server's decrypt service (ADR 0061, #1230)."""
 from __future__ import annotations
 
 from . import adapter
@@ -48,6 +49,14 @@ def where(name: str) -> str:
 def deleting_asks() -> str:
     """What the store asks the family when one of its secrets is deleted; empty when nothing."""
     return _adapter.DELETING_ASKS
+
+
+def encrypt_plain() -> tuple[int, int]:
+    """On a Hosted Household's Linux user only (ADR 0061, #1230): encrypts the secrets still kept
+    as plain files. Returns how many it encrypted and how many were already."""
+    if not hasattr(_adapter, "encrypt_plain"):
+        raise SecretsError(f"the {STORE} keeps secrets as the system does: nothing to encrypt")
+    return _adapter.encrypt_plain()
 
 
 def reachable() -> bool:

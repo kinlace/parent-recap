@@ -15,6 +15,7 @@ from fake_system import LINUX
 from nights import archived_summary, normal_night
 
 from family_brief.sources.fi.eepos import collector as eepos
+from family_brief.system.secrets_error import SecretsError
 
 
 def with_eepos(h, *more_schools: dict) -> None:
@@ -69,6 +70,27 @@ def test_a_wrong_eepos_password_is_said_on_the_coverage_line_and_the_brief_still
     assert coverage(harness) == (
         "📥 Read tonight: Gmail 2 messages · MyClub 1 event · Wilma 1 message · WhatsApp 2 messages · "
         "Eepos 0 events\n⚠️ Eepos not read (login failed). Tonight's Brief may be incomplete.")
+
+
+def test_an_eepos_password_the_decrypt_service_cant_give_is_said_and_the_brief_still_goes_out(harness, monkeypatch):
+    # A Hosted Household whose secrets service or Vault doesn't answer (ADR 0061, #1230).
+    normal_night(harness, "en")
+    with_eepos(harness)
+    name = eepos.secret_name("emo", "parent@example.com")
+    harness.secrets[name] = "pr1:ph-0123abcd:ciphertext"
+    real = harness.secrets.get
+
+    def get(key, default=None):
+        if key == name:
+            raise SecretsError("the secrets service couldn't reach OCI Vault")
+        return real(key, default)
+    monkeypatch.setattr(harness.secrets, "get", get)
+
+    assert harness.run() == 0
+
+    said = coverage(harness)
+    assert "Eepos 0 events\n⚠️ Eepos not read (the password for emo.eepos.fi couldn't be read" in said
+    assert said.endswith("Tonight's Brief may be incomplete.")
 
 
 def test_a_changed_eepos_portal_is_said_on_the_coverage_line_and_the_brief_still_goes_out(harness):

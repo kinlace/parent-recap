@@ -16,6 +16,7 @@ from fake_model import FailedCall, GatewayServer, HTTPReply
 from family_brief import gateway as api, llm, setup_ai
 from family_brief.config import LLMConfig
 from family_brief.llm import retry
+from family_brief.system.secrets_error import SecretsError
 
 KEY = "sk-bf-fake-gateway-key"
 URL = "https://gateway.example.test"
@@ -91,6 +92,19 @@ def test_a_key_the_keychain_asks_about_is_said_so(gateway, server, system):
     system.secrets.asks.add(api.ACCOUNT)
 
     with pytest.raises(api.NoKey, match="asks for the Keychain password"):
+        gateway.run("p", "s", timeout=60, budget=0)
+
+    assert server.requests == []
+
+
+def test_a_key_the_decrypt_service_cant_give_is_said_so_and_no_call_is_made(gateway, server, system,
+                                                                            monkeypatch):
+    # A Hosted Household when the secrets service or Vault doesn't answer (ADR 0061, #1230).
+    def get(name, default=None):
+        raise SecretsError("the secrets service couldn't reach OCI Vault")
+    monkeypatch.setattr(system.secrets, "get", get)
+
+    with pytest.raises(api.NoKey, match="couldn't be read.*couldn't reach OCI Vault"):
         gateway.run("p", "s", timeout=60, budget=0)
 
     assert server.requests == []

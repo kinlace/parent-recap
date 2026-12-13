@@ -118,6 +118,9 @@ usage: sudo admin <task> [arguments]
   autodeploy pause|resume|status             the morning's automatic deploy of each new
                                              release: stop it, start it again, or whether it
                                              is paused and how its last attempt ended
+  secrets encrypt                            encrypt every Household's plain secrets through
+                                             the decrypt service and remove the plain files;
+                                             safe to run again, prints no secret
   check [--mail]                             what is wrong tonight; --mail mails it, as nightly
   signed-up ph-XXXXXXXX                      mail the maintainers that the sign-up made this
                                              Household (the sign-up service runs it)
@@ -344,6 +347,10 @@ def main(argv: list[str], paths: Paths | None = None,
             return _check(paths, run or _run, mail=bool(args), smtp=smtp,
                           today=today or _today(), answers=answers or _answers, fetch=fetch,
                           ping=ping or _ping)
+        if task == "secrets":
+            if args != ["encrypt"]:
+                raise Usage("secrets encrypt")
+            return _encrypt_secrets(paths, call or _call)
         if task == "signed-up":
             if len(args) != 1 or not LABEL.fullmatch(args[0]):
                 raise Usage("signed-up ph-XXXXXXXX")
@@ -353,6 +360,32 @@ def main(argv: list[str], paths: Paths | None = None,
         return 2
     print(f"admin: no task {task}\n\n{USAGE}", file=sys.stderr)
     return 2
+
+
+def _encrypt_secrets(paths: Paths, call: Callable[[list[str], dict], int]) -> int:
+    """`secrets encrypt` (ADR 0061, #1230): the one-off that encrypts every Hosted Household's
+    plain secrets through the decrypt service and removes the plain files. The service encrypts
+    only for its caller's own Household, so each Household's own user runs it: root straight, as
+    `household` does. It prints each Household's label and counts, never a secret or a secret's
+    name, so its output can be pasted. Safe to run again; a Household it fails for is named and the
+    rest go on."""
+    try:
+        households = _households(paths, demo=True)
+    except Refused as e:
+        print(f"admin secrets: {e}", file=sys.stderr)
+        return 1
+    failed = []
+    for label, _ in households:
+        print(f"{label}: ", end="", flush=True)
+        argv = ["sudo", "-u", label, "-H", "--", paths.program, "signup", "encrypt-secrets"]
+        if call(argv, _clean_env()) != 0:
+            failed.append(label)
+    if failed:
+        print(f"❌ not encrypted for {', '.join(failed)}: see above; run it again once the "
+              "decrypt service answers (journalctl -u parent-recap-secrets)", file=sys.stderr)
+        return 1
+    print(f"✅ {len(households)} Households: every secret is encrypted")
+    return 0
 
 
 def _key(paths: Paths, args: list[str], fetch: Callable[..., dict] | None,
