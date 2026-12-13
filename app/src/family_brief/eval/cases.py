@@ -20,6 +20,7 @@ A folder holds `household.yaml` (the Config fields the prompt uses: `timezone`, 
         must: [{text: [keywords], kid: Aino, where: notices|action_items|both|digest|anywhere}]
         must_not: [{text: [keywords]}]   # `where` defaults to notices; anywhere adds the Digest's lines
         # a rule with `languages: [en, zh]` is checked only on Briefs in those languages
+        # a rule with `cites: [w-1]` matches only an entry whose refs include one of those ids
 
 Keyword lists are explained in `score.py`. An `optional` entry may appear or not without
 affecting the score; an optional event with a `start` only covers an event that starts then.
@@ -86,6 +87,7 @@ class NoticeRule(_Strict):
     kid: KidSpec = None
     where: Literal["notices", "action_items", "both", "digest", "anywhere"] = "notices"
     languages: list[str] | None = None
+    cites: list[str] | None = None  # the entry's refs must include one of these message ids
 
 
 class NoticeRules(_Strict):

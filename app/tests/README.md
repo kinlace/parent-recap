@@ -428,7 +428,10 @@ so check that a short stem can't hide in another word: `kuva` (photo) also match
 with `languages: [en, zh]` is checked only on Briefs in those languages, such as Finnish words an
 English or Chinese Brief must translate. A rule with `where: digest` checks the Digest's lines,
 which sit under no Kid, and `where: anywhere` the notices, action items and Digest together: a
-line the parents must never read, such as one saying there is nothing new, goes there.
+line the parents must never read, such as one saying there is nothing new, goes there. A rule
+with `cites: [w-1]` matches only a notice or action item whose refs include one of those message
+ids, so a case can ask that the Brief points back to the message that told it; a Digest line
+cites nothing and never meets such a rule.
 
 ## Eval: trying another model
 

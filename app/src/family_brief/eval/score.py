@@ -139,15 +139,16 @@ def score_case(expect: dict[str, Any], brief: Brief | None, tz: str,
     must = [r for r in rules.get("must") or [] if applies(r)]
     must_not = [r for r in rules.get("must_not") or [] if applies(r)]
 
-    # Each text the rules may look for, with the Kid it sits under. Digest lines sit under no Kid,
-    # so a rule with a `kid` never matches one.
-    notices = [(k.kid, n.text) for k in brief.kids for n in k.notices]
-    action_texts = [(kid, a.what) for kid, a in actions]
-    digest = [(None, line) for line in brief.digest.splitlines() if line.strip()]
+    # Each text the rules may look for, with the Kid it sits under and the ids it cites. Digest
+    # lines sit under no Kid and cite nothing, so a rule with a `kid` or `cites` never matches one.
+    notices = [(k.kid, n.text, n.refs or []) for k in brief.kids for n in k.notices]
+    action_texts = [(kid, a.what, a.refs or []) for kid, a in actions]
+    digest = [(None, line, []) for line in brief.digest.splitlines() if line.strip()]
     where = {"notices": notices, "action_items": action_texts, "digest": digest,
              "both": notices + action_texts, "anywhere": notices + action_texts + digest}
-    said = lambda r: any(matches(r["text"], text) and _kid_ok(r.get("kid"), kid)  # noqa: E731
-                         for kid, text in where[r.get("where", "notices")])
+    cited = lambda r, refs: "cites" not in r or bool(set(r["cites"]) & set(refs))  # noqa: E731
+    said = lambda r: any(matches(r["text"], text) and _kid_ok(r.get("kid"), kid) and cited(r, refs)  # noqa: E731
+                         for kid, text, refs in where[r.get("where", "notices")])
     notice_counts = {
         "required": len(must),
         "found": sum(1 for r in must if said(r)),
