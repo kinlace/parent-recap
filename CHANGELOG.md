@@ -2,6 +2,12 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
+## 0.27.1 · 2026-12-13
+
+### Fixed
+
+- When the computer has just woken and its Wi-Fi takes a few minutes to reconnect, the evening Brief now waits for it (up to 5 minutes) instead of going out without school, club and calendar items.
+
 ## 0.27.0 · 2026-12-13
 
 ### Added
