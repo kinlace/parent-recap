@@ -5,8 +5,11 @@ two schools, and nothing of the students kept but their ids and names."""
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 
-from conftest import SAYS_SOMETHING, eepos_entry, eepos_student, without_unread_note
+import time_machine
+
+from conftest import NOW, SAYS_SOMETHING, eepos_entry, eepos_student, without_unread_note
 from fake_sources import EEPOS_PASSWORD
 from fake_system import LINUX
 from nights import normal_night
@@ -135,3 +138,36 @@ def test_a_hosted_household_reads_eepos_and_isn_t_told_the_hosted_version_doesn_
     assert harness.run() == 0
 
     assert coverage(harness).endswith("Eepos 1 event\nWhatsApp and Calendar links aren't read in the hosted version.")
+
+
+def cancelled_night(h) -> None:
+    h.config["summary_language"] = "en"
+    h.sources = {"eepos": [
+        eepos_entry("Virtanen Leo, Piano", "2026-09-28", "17:00:00", "17:45:00", students=(12,)),
+        eepos_entry("Virtanen Mia, Viulu", "2026-09-30", "15:15:00", "16:00:00", students=(11,), canceled=True),
+    ]}
+    with_eepos(h)
+    h.model_reply = {"per_kid": [], "calendar_events": [],
+                     "message_digest": "**Mia**\n- Wed 30.9. 15:15 violin lesson cancelled"}
+
+
+def test_a_cancelled_lesson_is_told_under_its_kid_once_and_is_no_calendar_event(harness):
+    cancelled_night(harness)
+
+    assert harness.run() == 0
+
+    [call] = harness.model_calls
+    [message] = [m for m in json.loads(call.prompt[call.prompt.index("{"):])["messages"]
+                 if m.get("source") == "eepos"]
+    assert message["kid_hint"] == "Kid A" and "Cancelled at Eepos" in message["body"]
+    [email] = harness.sent
+    assert "Wed 30.9. 15:15 violin lesson cancelled" in email.text
+    assert coverage(harness).endswith("Eepos 1 message and 1 event")
+    ics = email.calendar()
+    assert ics.count(b"BEGIN:VEVENT") == 1 and b"Piano" in ics and b"Viulu" not in ics
+
+    # The next evening it is not told again.
+    harness.sent.clear()
+    with time_machine.travel(NOW + timedelta(days=1), tick=False):
+        assert harness.run() == 0
+    assert len(harness.model_calls) == 1

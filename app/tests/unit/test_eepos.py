@@ -104,6 +104,41 @@ def test_a_cancelled_lesson_is_no_event():
     assert events(eepos_entry("Zhao Harry, Piano", "2026-09-28", students=(11,), canceled=True)) == []
 
 
+def cancelled(*entries: dict) -> list:
+    return eepos.cancellations(list(entries), "emo", KIDS_BY_ID, "Europe/Helsinki")
+
+
+def test_a_cancelled_lesson_is_a_message_of_its_kid_that_says_what_and_when():
+    [(was, message)] = cancelled(eepos_entry("Zhao Harry, Piano", "2026-09-28", "15:15:00", "16:00:00",
+                                             students=(11,), canceled=True))
+
+    assert (was.start, was.kid) == (datetime(2026, 9, 28, 15, 15, tzinfo=TZ), "Harry Zhao")
+    assert message.source == "eepos" and message.kid_hint == "Harry Zhao"
+    assert message.body == "Cancelled at Eepos: Zhao Harry, Piano, Monday 2026-09-28 at 15:15, in Ahertajantie, luokka 12."
+
+
+def test_a_cancelled_entry_of_two_kids_or_none_is_the_household_s_and_one_without_a_room_says_none():
+    [(_, group), (_, concert)] = cancelled(
+        eepos_entry("Musiikin hahmottaminen 2", "2026-10-01", students=(11, 12), canceled=True),
+        eepos_entry("Pianomaraton 19", "2026-10-03", kind="event", room=None, canceled=True))
+
+    assert group.kid_hint is None and concert.kid_hint is None
+    assert concert.body == "Cancelled at Eepos: Pianomaraton 19, Saturday 2026-10-03 at 15:15."
+
+
+def test_only_cancelled_entries_are_cancellations():
+    assert cancelled(eepos_entry("Zhao Harry, Piano", "2026-09-28", students=(11,))) == []
+
+
+def test_the_id_of_a_cancelled_entry_is_the_same_each_night_and_no_event_s():
+    entry = eepos_entry("Zhao Harry, Piano", "2026-09-28", students=(11,), canceled=True)
+
+    [(_, first)], [(_, again)] = cancelled(entry), cancelled(dict(entry))
+    [(_, later)] = cancelled({**entry, "startTime": "15:30:00"})
+    assert first.external_id == again.external_id != later.external_id
+    assert first.external_id.startswith("eepos-cancelled:")
+
+
 def test_the_same_entry_gets_the_same_id_each_night():
     entry = eepos_entry("Zhao Harry, Piano", "2026-09-28", students=(11,))
 

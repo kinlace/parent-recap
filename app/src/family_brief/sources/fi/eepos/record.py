@@ -2,7 +2,7 @@
 
 A music or art school's calendar, read through its portal's own JSON API with a password in the
 secret store (ADR 0038). Its lessons and holidays are events, which nothing else puts in a
-calendar, so they go into the .ics. Set up one sign-in per school on the setup page's step (#791),
+calendar, so they go into the .ics. A lesson it cancelled is a Message, told once. Set up one sign-in per school on the setup page's step (#791),
 from a terminal (`setup eepos`) or at the hosted sign-up (#769). A Hosted Household can have it, so
 its Brief doesn't call it unread there."""
 from __future__ import annotations

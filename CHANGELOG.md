@@ -2,6 +2,12 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
+## Unreleased
+
+### Added
+
+- When a music or art school on Eepos cancels a lesson, the evening Brief now says so under the right Kid (or for the Household when the lesson is for several Kids or none), once, instead of the lesson only going missing from the calendar.
+
 ## 0.27.1 · 2026-12-13
 
 ### Fixed
