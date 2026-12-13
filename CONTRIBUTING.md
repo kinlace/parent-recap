@@ -51,7 +51,7 @@ To work through issues labelled `ready-for-agent` unattended, one PR at a time, 
 
 ## Reviews
 
-Maintainers' own PRs don't wait for a review. Once CI is green, the author **rebases and merges** it, so `main` keeps moving fast. CI and the tests are the safety net; quality gets a proper check at each milestone. If something needs the other person's eyes, ask them directly (add them as Reviewer or bring it up in a call). `main`'s ruleset asks for no review, only that the `test` and `gitleaks` checks pass before a merge.
+Maintainers' own PRs don't wait for a review. Once CI is green, the author **rebases and merges** it, so `main` keeps moving fast. CI and the tests are the safety net; quality gets a proper check at each milestone. If something needs the other person's eyes, ask them directly (add them as Reviewer or bring it up in a call). `main`'s ruleset asks for no review, only that the `test`, `gitleaks` and `format` checks pass before a merge.
 
 **Urgent hotfix.** Repository admins may bypass the ruleset, but only when merging a PR: `gh pr merge N --rebase --admin` merges before the PR's CI finishes. It doesn't skip the server's gate: `sudo admin deploy` still deploys an unreleased commit only once its `test` check passed (`--anyway` skips only the evening-run and status checks, see `ops/gateway/README.md`). A merged PR whose code matches its tested head (the head was rebased onto the current `main` before merging, and its `test` passed) deploys at once, without waiting for `test` to run again on `main`; otherwise the deploy waits for that run. Use it only for a small fix that can't wait, such as wrong text on the sign-up page; anything else waits for CI. If `main`'s CI then fails, fix it at once. Tell the other maintainer when you used it.
 
