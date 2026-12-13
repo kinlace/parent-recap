@@ -92,15 +92,15 @@ Our VM is an Oracle Cloud Always Free Ampere A1 in Stockholm (`eu-stockholm-1`).
 
        Never delete it while Hosted Households exist (ADR 0061).
 
-    3. [A dynamic group](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/iam/dynamic-group/create.html) that matches only `oci-a1`, by the instance's OCID (Compute → Instances, or `oci compute instance list`), not by compartment, so no other VM ever gets the key ([Writing matching rules](https://docs.oracle.com/en-us/iaas/Content/Identity/dynamicgroups/Writing_Matching_Rules_to_Define_Dynamic_Groups.htm)):
+    3. [A dynamic group](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/iam/dynamic-group/create.html) that matches only `oci-a1`, by the instance's OCID (`oci compute instance list --compartment-id <tenancy OCID>`), not by compartment, so no other VM ever gets the key ([Writing matching rules](https://docs.oracle.com/en-us/iaas/Content/Identity/dynamicgroups/Writing_Matching_Rules_to_Define_Dynamic_Groups.htm)):
 
        ```sh
        oci iam dynamic-group create --compartment-id <tenancy OCID> --name gateway-vm \
          --description "The gateway VM, for Vault" \
-         --matching-rule "Any {instance.id = '<oci-a1 instance OCID>'}"
+         --matching-rule "Any {instance.id = '<instance OCID>'}"
        ```
 
-       A tenancy with Identity Domains keeps dynamic groups in an identity domain (Console: Domains → the domain → Dynamic groups). Whether `oci iam dynamic-group create` makes the group in the Default domain, or a tenancy with domains needs [`oci identity-domains dynamic-resource-group create`](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/identity-domains/dynamic-resource-group/create.html) instead, is not confirmed from Oracle's pages: look in the console after the first command. That one takes the domain's own `--endpoint`, `--schemas` (a file from `--generate-param-json-input schemas`), `--display-name` and `--matching-rule`, and the policy then names the group with its domain, `'<domain>'/'gateway-vm'`, as Oracle's [policy syntax](https://docs.oracle.com/en-us/iaas/Content/Identity/Concepts/policysyntax.htm) says (`Default/` may be left out for the Default domain).
+       Our tenancy has Identity Domains, one domain, `Default`. The legacy `oci iam dynamic-group` commands act on it (checked 2026-12-13: `oci iam dynamic-group list` answers against it), so the command above is the one to use, and the policy names the group plainly (`Default/` may be left out, as Oracle's [policy syntax](https://docs.oracle.com/en-us/iaas/Content/Identity/Concepts/policysyntax.htm) says). A tenancy whose group has to live in another domain uses [`oci identity-domains dynamic-resource-group create`](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/identity-domains/dynamic-resource-group/create.html) instead, with that domain's `--endpoint`, `--schemas` (a file from `--generate-param-json-input schemas`), `--display-name` and `--matching-rule`, and then names the group with its domain, `'<domain>'/'gateway-vm'`.
 
     4. [A policy](https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/cmdref/iam/policy/create.html) that lets the group `use keys` on that one key ([Details for Vault](https://docs.oracle.com/en-us/iaas/Content/Identity/policyreference/keypolicyreference.htm)), and nothing else:
 
