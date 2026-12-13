@@ -358,7 +358,7 @@ def check_wilma(cfg: Config, add, config: str | None = None) -> None:
         except WilmaError as e:
             log.error("%s", e)
             add(FAIL, "wilma", WILMA_UNREACHABLE if wilma_egress.UNREACHABLE in str(e)
-                else _wilma_not_read(e.code))
+                else _wilma_not_read(e))
             return
         _check_wilma_signins(cfg, data, add)
         check_wilma_passwords(add)
@@ -390,16 +390,24 @@ WILMA_UNREACHABLE = ("Wilma couldn't be reached from this server: the Finnish eg
                      "(ADR 0046). For the maintainers: sudo admin check")
 
 
-def _wilma_not_read(code: str | None) -> str:
+SIGN_IN_AGAIN = "sign in again: parent-recap setup wilma"
+
+
+def _wilma_not_read(e) -> str:
+    """What doctor says when `wilma kids list` failed with the WilmaError `e`: what to do for a
+    code it knows, else the reason the CLI gave with --json (its code and message, #3), else that
+    it may not be signed in."""
     known = {**WILMA_SECRET_FAILURES, "login_blocked": WILMA_LOGIN_BLOCKED}
-    return known.get(code or "", "wilma kids list failed: not signed in yet, or "
-                                     "the password changed (sign in again: parent-recap setup "
-                                     "wilma)")
+    if e.code in known:
+        return known[e.code]
+    if e.code:
+        return f"{e} (if the password changed, {SIGN_IN_AGAIN})"
+    return f"wilma kids list failed: not signed in yet, or the password changed ({SIGN_IN_AGAIN})"
 
 
 def _check_wilma_signins(cfg: Config, data, add) -> None:
-    items = data if isinstance(data, list) else (data.get("kids") or data.get("students") or [])
-    names = [str(k.get("name") or (k.get("student") or {}).get("name") or "?") for k in items]
+    from .collectors.wilma import listed_students
+    names = [str(s.get("name") or "?") for s in listed_students(data)]
     configured = {k.name for k in cfg.kids}
     missing = [n for n in names if n not in configured]
     detail = f"signed in, students in Wilma: {', '.join(names) or '(none)'}"

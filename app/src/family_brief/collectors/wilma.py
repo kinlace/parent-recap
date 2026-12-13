@@ -135,29 +135,26 @@ def _parse_ts(v: Any) -> datetime | None:
     return dt if dt.timestamp() > 0 else None
 
 
-def _first(d: dict, *keys: str, default: Any = None) -> Any:
-    for k in keys:
-        v = d.get(k)
-        if v not in (None, ""):
-            return v
-    return default
+def _text(item: dict, key: str) -> Any:
+    """The field `key` of an item the CLI printed, or None when it is missing or empty."""
+    v = item.get(key)
+    return None if v == "" else v
+
+
+def listed_students(data: Any) -> list[dict]:
+    """The students `wilma kids list` prints: `{"students": [{studentNumber, name, wilma?,
+    role?}]}` in the pinned CLI (its `studentList`)."""
+    listed = data.get("students") if isinstance(data, dict) else None
+    return [s for s in listed or [] if isinstance(s, dict)]
 
 
 def list_kids(config: Path | None = None) -> list[dict[str, Any]]:
-    """Each Kid in Wilma as their full name, school and class, from `wilma kids list`. The CLI
-    gives only the name, so school and class are None unless it gives them. From 2.0 it lists
-    the Kids of every sign-in its config has, so `config`, a config file of its own, checks one
-    sign-in alone. Raises WilmaError when the CLI isn't signed in."""
-    data = _run(["kids", "list"], config)
-    items = data if isinstance(data, list) else (data.get("kids") or data.get("students") or [])
-    kids = []
-    for item in items:
-        if not isinstance(item, dict):
-            continue
-        kid = item.get("student") if isinstance(item.get("student"), dict) else item
-        kids.append({"name": kid.get("name"), "school": _first(kid, "school", "schoolName"),
-                     "class": _first(kid, "className", "class")})
-    return kids
+    """Each Kid in Wilma as their full name, school and class, from `wilma kids list`. The pinned
+    CLI gives only the name, so school and class are None unless it gives them as `school` and
+    `className`. From 2.0 it lists the Kids of every sign-in its config has, so `config`, a config
+    file of its own, checks one sign-in alone. Raises WilmaError when the CLI isn't signed in."""
+    return [{"name": s.get("name"), "school": _text(s, "school"), "class": _text(s, "className")}
+            for s in listed_students(_run(["kids", "list"], config))]
 
 
 # What a student's block lists its items under: `items` in wilma CLI 1.x, and from 2.0 what the
@@ -258,6 +255,11 @@ def _addressees(item: dict) -> int | None:
     return len(different) or None
 
 
+# What the pinned CLI calls a listed item's subject, time and sender, by its kind: wilma-client's
+# Message and NewsItem. Neither list carries the body (`content`), so each new item is read.
+_FIELDS = {"message": ("subject", "sentAt", "senderName"), "news": ("title", "published", "author")}
+
+
 def _collect_list(state: State, source_tag: str,
                    list_cmd: list[str],
                    read_cmd_prefix: list[str] | None,
@@ -272,6 +274,7 @@ def _collect_list(state: State, source_tag: str,
     wilmas = wilmas or _Wilmas(set())
     wilmas.log_problems(payload)
 
+    subject_key, time_key, sender_key = _FIELDS[source_tag]
     results: list[Message] = []
     total = 0
     for student, items in _walk_students(payload):
@@ -281,7 +284,7 @@ def _collect_list(state: State, source_tag: str,
         scope = _scope(address)
         for it in items:
             total += 1
-            wilma_id = _first(it, "wilmaId", "id", "newsId")
+            wilma_id = it.get("wilmaId") if isinstance(it, dict) else None
             if not wilma_id:
                 continue
             before = f"{source_tag}:{wilma_id}"
@@ -290,14 +293,14 @@ def _collect_list(state: State, source_tag: str,
                     address == wilmas.first and state.has_seen_message("wilma", before)):
                 continue
 
-            subject = _first(it, "subject", "title", "headline", default="") or ""
-            ts = _parse_ts(_first(it, "sentAt", "publishedAt", "published", "date", "timestamp", "createdAt"))
+            subject = _text(it, subject_key) or ""
+            ts = _parse_ts(it.get(time_key))
             if cutoff and (ts is None or ts < cutoff):
                 # Too old for tonight, or with no date: from 2.0 the CLI also lists the news
                 # pinned to Wilma's page, which have none and stay there all year.
                 state.mark_message_seen("wilma", dedup_key)
                 continue
-            sender = _first(it, "sender", "from", "senderName", "author", default="")
+            sender = _text(it, sender_key) or ""
 
             body, addressees = "", None
             if read_cmd_prefix and student_number:
@@ -308,11 +311,10 @@ def _collect_list(state: State, source_tag: str,
                     # Left unseen, so a later run reads it again rather than passing on no body.
                     log.error("%s", unreadable("wilma", dedup_key, e))
                     continue
-                body = _first(detail, "body", "content", "text", "html", "plainText",
-                              default="") or ""
+                body = _text(detail, "content") or ""
                 addressees = _addressees(detail)
                 if not sender:
-                    sender = _first(detail, "senderName", "sender", "from", "author", default="")
+                    sender = _text(detail, sender_key) or ""
 
             metadata = {"wilma_kind": source_tag, "raw_id": wilma_id,
                         "student_number": student_number, "wilma_url": address}
@@ -372,7 +374,8 @@ def _collect_schedule(state: State, wilmas: _Wilmas | None = None, kids: list[Ki
     for student, items in _walk_students(payload):
         lessons = [it for it in items if isinstance(it, dict)]
         students.append((student.get("name") or "?", lessons))
-    dates = {str(_first(it, "date", default="")) for _, lessons in students for it in lessons}
+    # Each lesson as wilma-client's ScheduleLesson: date, start, end, subject and room.
+    dates = {str(_text(it, "date") or "") for _, lessons in students for it in lessons}
     ahead = sorted(d for d in dates if _is_after(d, today))
     if not ahead:
         return []
@@ -383,18 +386,18 @@ def _collect_schedule(state: State, wilmas: _Wilmas | None = None, kids: list[Ki
     lines = [f"[{day.isoformat()} {_WEEKDAYS[day.weekday()]} · tomorrow]"]
     changed: list[dict] = []
     for student_name, lessons in students:
-        on_day = [it for it in lessons if str(_first(it, "date", default="")) == day.isoformat()]
+        on_day = [it for it in lessons if str(_text(it, "date") or "") == day.isoformat()]
         if not on_day:
             continue
         lines.append(f"— {student_name} —")
         for it in on_day:
-            start = _first(it, "start", "startTime", "time", default="")
-            end = _first(it, "end", "endTime", default="")
-            subj = _first(it, "subject", "course", "title", "name", default="")
-            loc = _first(it, "room", "location", "classroom", default="")
+            start = _text(it, "start") or ""
+            end = _text(it, "end") or ""
+            subj = _text(it, "subject") or ""
+            loc = _text(it, "room") or ""
             lines.append(f"  {start}{'–' + end if end else ''}  {subj}" + (f"  @ {loc}" if loc else ""))
-        hours = school_hours.day_hours((_first(it, "date", default=""), _first(it, "start", "startTime", "time"),
-                                        _first(it, "end", "endTime")) for it in lessons)
+        hours = school_hours.day_hours((_text(it, "date") or "", _text(it, "start"), _text(it, "end"))
+                                       for it in lessons)
         if normally := school_hours.usual(hours, day):
             lines.append(f"  Usual hours on {_WEEKDAY_NAMES[day.weekday()]}s: {normally[0]}–{normally[1]}")
         if differs := school_hours.changed(_kid_of(student_name, kids or []), hours, day):
@@ -452,21 +455,23 @@ def _collect_exams(state: State, wilmas: _Wilmas | None = None, kids: list[Kid] 
     events: list[CalendarEvent] = []
     for student, items in _walk_students(payload):
         scope = _scope(wilmas.of(student))
-        for it in items:
+        for it in items:  # wilma-client's UpcomingExam
+            if not isinstance(it, dict):
+                continue
             try:
-                day = _date.fromisoformat(str(_first(it, "date", default="")))
+                day = _date.fromisoformat(str(_text(it, "date") or ""))
             except ValueError:
                 continue
             days_ahead = (day - today).days
             if not 0 < days_ahead <= EXAM_DAYS_AHEAD:
                 continue
-            subject = _first(it, "subject", default="") or ""
-            name = _first(it, "name", default="") or ""
-            topic = _first(it, "topic", default=None)
-            exam_id = _first(it, "examId", "id", default=None) or f"{day}:{subject}:{name}"
+            subject = _text(it, "subject") or ""
+            name = _text(it, "name") or ""
+            topic = _text(it, "topic")
+            exam_id = _text(it, "examId") or f"{day}:{subject}:{name}"
             first_key = f"exam:{scope}:{exam_id}" if scope else f"exam:{exam_id}"
             # Two Kids in one class share an exam id, so the event's id has the student too.
-            event = _exam_event(first_key, student, day, _first(it, "time", default=None),
+            event = _exam_event(first_key, student, day, _text(it, "time"),
                                 f"Koe: {subject}" + (f" – {name}" if name else ""), topic, kids or [], zone)
             events.append(event)
             eve_key = f"{first_key}:eve"
@@ -479,9 +484,9 @@ def _collect_exams(state: State, wilmas: _Wilmas | None = None, kids: list[Kid] 
             rel = {1: "tomorrow", 2: "day after tomorrow"}.get(days_ahead, f"in {days_ahead} days")
             lines = [f"[{day.isoformat()} {_WEEKDAYS[day.weekday()]} · {rel}]"]
             for label, value in (("Subject", subject), ("Exam", name),
-                                 ("Time", _first(it, "time", default=None)),
+                                 ("Time", _text(it, "time")),
                                  ("What to study", topic),
-                                 ("Teacher", _first(it, "teacher", default=None))):
+                                 ("Teacher", _text(it, "teacher"))):
                 if value:
                     lines.append(f"{label}: {value}")
             if reminder:
@@ -556,19 +561,19 @@ def _collect_notes(state: State, wilmas: _Wilmas | None = None) -> list[Message]
     results: list[Message] = []
     for student, items in _walk_students(payload):
         scope = _scope(wilmas.of(student))
-        for it in items:
+        for it in items:  # wilma-client's LessonNote
             if not isinstance(it, dict):
                 continue
             try:
-                day = _date.fromisoformat(str(_first(it, "date", default="")))
+                day = _date.fromisoformat(str(_text(it, "date") or ""))
             except ValueError:
                 continue
             if not since <= day <= today:
                 continue
-            start = str(_first(it, "start", default="") or "")
-            subject = str(_first(it, "subject", default="") or "")
-            kind = str(_first(it, "typeLabel", default="") or "")
-            text = " ".join(str(_first(it, "note", default="") or "").split())
+            start = str(_text(it, "start") or "")
+            subject = str(_text(it, "subject") or "")
+            kind = str(_text(it, "typeLabel") or "")
+            text = " ".join(str(_text(it, "note") or "").split())
             fingerprint = "|".join((str(student.get("studentNumber") or student.get("name") or ""),
                                     day.isoformat(), start, subject, kind, text[:60]))
             note_id = hashlib.sha1(fingerprint.encode()).hexdigest()[:12]
@@ -577,9 +582,9 @@ def _collect_notes(state: State, wilmas: _Wilmas | None = None) -> list[Message]
                 continue
             ago = (today - day).days
             rel = {0: "today", 1: "yesterday"}.get(ago, f"{ago} days ago")
-            end = _first(it, "end", default=None)
+            end = _text(it, "end")
             lesson = f"{start}–{end}" if start and end else start
-            teacher = _first(it, "teacher", default=None)
+            teacher = _text(it, "teacher")
             lines = [f"[{day.isoformat()} {_WEEKDAYS[day.weekday()]} · {rel}]"]
             for label, value in (("Lesson", lesson), ("Subject", subject), ("Kind", kind),
                                  ("Teacher", teacher)):

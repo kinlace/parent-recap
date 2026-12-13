@@ -721,7 +721,7 @@ def wilma_cli_listing(harness, kids: Any) -> None:
 
 def test_discover_wilma_students_runs_before_any_config_exists(harness, monkeypatch, capsys):
     # Setup signs in to Wilma before the household step, to prefill the Kids from what Wilma lists.
-    wilma_cli_listing(harness, {"kids": [{"name": "Aino Virtanen"}]})
+    wilma_cli_listing(harness, {"students": [{"studentNumber": "1001", "name": "Aino Virtanen"}]})
     monkeypatch.setattr(sys, "argv", ["family-brief", "-c", str(harness.home / "missing.yaml"),
                                       "discover", "wilma-students"])
 
@@ -779,7 +779,7 @@ def test_doctor_leaves_a_gmail_with_no_sender_alone(harness, gmail_with_no_sende
                                                     another_source):
     # It isn't read, and it sends nothing either: the gateway sends the Brief (ADR 0032).
     harness.config["wilma"]["enabled"] = another_source
-    wilma_cli_listing(harness, {"kids": [{"name": "Mia"}]})
+    wilma_cli_listing(harness, {"students": [{"studentNumber": "1001", "name": "Mia"}]})
 
     harness.cli("doctor", "--skip-llm")
 
