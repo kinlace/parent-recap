@@ -45,4 +45,4 @@ def test_a_network_that_never_comes_back_holds_the_run_five_minutes_at_most(monk
     network = Network(monkeypatch, up_after=float("inf"))
     run.wait_for_network(probe_host="api.example")
     assert network.connected_at is None
-    assert 5 * 60 <= network.now <= 5 * 60 + 8
+    assert 5 * 60 <= network.now <= 5 * 60 + 8  # the last pause, 8 s at most, may pass the limit

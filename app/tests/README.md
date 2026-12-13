@@ -108,7 +108,7 @@ the import path, so a test may import a helper from a test in another layer.
 | `test_email_gateway.py`         | The Brief sent through the gateway's relay: the request, refusals, a key, binding, doctor                    |
 | `test_email_gmail.py`           | The Brief sent from the Household's own Gmail (ADR 0034): the message, which way, refusals                   |
 | `test_eval_runner.py`           | The eval runner end to end, only the model process faked                                                     |
-| `test_evening_run.py`           | The evening run through `run()`: it leaves its config as it was                                              |
+| `test_evening_run.py`           | The evening run through `run()`: it leaves its config as it was; `test_network_wait.py`: its wait for the network after a wake, on a fake clock, 5 minutes at most (#1207) |
 | `test_goldens.py`               | The golden files' check and `--update-goldens`                                                               |
 | `test_linked_device.py`         | The Linked Device's Node program's four modes on a fake Baileys                                              |
 | `test_local_files_collector.py` | Local Files' collector on a real folder: each kind of file, what it skips and why, the window, once each     |
@@ -265,7 +265,6 @@ slowest tests, so add one for a main path, not for each result.
 | `test_wake_linux.py`            | Linux wake: a server never sleeps, so no wake-up line     |
 | `test_household_host_linux.py`  | The household host: sudo, `signup.sudoers`, Bifrost's API |
 | `test_brief_by_hand_windows.py` | A Brief started by hand on Windows                        |
-| `test_network_wait.py`          | The run's wait for the network after a wake, 5 minutes at most (#1207) |
 | `test_setup_page_windows.py`    | The setup page from a fresh install to Finish, on Windows |
 | `test_setup_wilma_windows.py`   | The Wilma sign-in window on Windows                       |
 | `test_model_process.py`         | The model's program run for real; a try slept through stopped |
