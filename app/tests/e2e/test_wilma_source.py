@@ -3,7 +3,9 @@ Parent Recap's own Node: a message's text, its sender and how many people it is 
 their text, and the CLI's errors. From 2.0 the CLI signs in with every profile in its config, so a
 Household can have two Wilmas, whose ids are unique only within each. A CLI kept from before 2.0,
 when an update couldn't install the new one, is still read. Each upcoming exam goes into the
-calendar once, and a moved one replaces itself there (ADR 0040). A school day whose hours differ
+calendar once, and a moved one replaces itself there (ADR 0040). An exam, a lesson note and
+homework each reach the Brief once under their Kid, cited with a verified Source and counted in
+the coverage line (#5). A school day whose hours differ
 from the usual ones shows them beside each other, unless the model gave them (ADR 0054). All
 names, Wilmas and messages are made up."""
 from __future__ import annotations
@@ -506,8 +508,10 @@ def told_by_the_rules(prompt: str) -> dict[str, Any]:
             "message_digest": "**Mia**\n- History exam on Thu 22 Oct\n- Unexplained absence from English on Fri"}
 
 
-def test_an_exam_and_an_unexplained_absence_are_told_under_their_kid_with_a_verified_source(
+def test_an_exam_an_absence_and_homework_are_told_under_their_kid_with_a_verified_source_and_praise_is_not(
         harness, cli, golden):
+    """The model's reply follows the prompt's rules (told_by_the_rules); whether a real model
+    leaves praise out is scored by the eval case wilma-lesson-notes-praise-left-out."""
     harness.config["summary_language"] = "en"
     school_items(cli)
     harness.model_reply = told_by_the_rules

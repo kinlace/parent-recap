@@ -78,6 +78,11 @@ expect:
           where: both,
           cites: [note:aino-en-1, note:aino-en-2],
         }
+      - {
+          kid: Eero,
+          text: [["13.00", "13:00", "13点", "1 pm", "1pm"]],
+          where: both,
+        }
     must_not:
       - {
           text:

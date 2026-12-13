@@ -267,6 +267,20 @@ def test_wilma_homework_reaches_the_brief_headed_with_its_lesson(sources):
     assert ["homework", "--limit", "30"] in [r[:3] for r in cli.ran]
 
 
+def test_a_friday_lesson_s_note_and_homework_recorded_on_monday_reach_monday_s_brief(sources):
+    """#5: Monday evening reads back to Friday, the previous school day, not only two days."""
+    cli = sources.fakes["wilma"]
+    cli.set_up()
+    _notes(cli, NOTE)  # Friday 25 Sep
+    _homework(cli, HOMEWORK)
+
+    with time_machine.travel(NOW + timedelta(days=1), tick=False):  # Monday evening
+        told = [m for m in _collect(sources) if m.chat_name in ("notes", "homework")]
+
+    assert [m.body.splitlines()[0] for m in told] == ["[2026-09-25 Fri · 3 days ago]"] * 2
+    assert ["notes", "--from", "2026-09-25", "--to", "2026-09-28"] in [r[:5] for r in cli.ran]
+
+
 def test_wilma_homework_sent_on_an_earlier_night_is_not_sent_again(sources):
     cli = sources.fakes["wilma"]
     cli.set_up()
