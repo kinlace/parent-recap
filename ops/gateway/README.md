@@ -600,9 +600,9 @@ Every secret a Hosted Household holds is to be stored encrypted with one key in 
 ```sh
 sudo iptables -S OUTPUT | grep 169.254.169.254                             # the rule is there
 sudo ip6tables -S OUTPUT | grep fd00:c1::a9fe:a9fe                         # and its IPv6 twin
-sudo -g parent-recap-households curl -m 3 http://169.254.169.254/opc/v2/instance/   # refused at once
+sudo -u ph-XXXXXXXX curl -m 3 http://169.254.169.254/opc/v2/instance/   # as a Household's user: refused at once
 sudo curl -m 3 -H 'Authorization: Bearer Oracle' http://169.254.169.254/opc/v2/instance/   # answers
-sudo -g parent-recap-households curl -m 3 -g 'http://[fd00:c1::a9fe:a9fe]/opc/v2/instance/'   # refused at once too
+sudo -u ph-XXXXXXXX curl -m 3 -g 'http://[fd00:c1::a9fe:a9fe]/opc/v2/instance/'   # refused at once too
 ```
 
 **What it logs.** One line a call to `journalctl -u parent-recap-secrets`: the label (or `not a Household`), the operation and how it ended. Never a plaintext or a ciphertext, nor the message of a Vault error, which the SDK fills with the request.
