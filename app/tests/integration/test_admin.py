@@ -1168,6 +1168,8 @@ class FakeConn:
         return self.reply
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="admin runs on the Linux gateway only: "
+                    "Windows' socket module has no AF_UNIX")
 @pytest.mark.parametrize("reply, answers", [
     (b'{"ok": true}\n', True), (b'{"ok": false, "error": "refused"}\n', False), (b"", False),
     (b"[]", False), (OSError("no such socket"), False)])
