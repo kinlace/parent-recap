@@ -34,8 +34,11 @@ def hosted() -> bool:
     Households' group, the test the decrypt service itself applies to a caller. The user, not the
     config's `hosted`, so that a secret is never written plain on the server for want of a config
     (ADR 0061)."""
-    import grp  # Unix only: the module is imported on Windows too, through `secrets`' tests
-    import pwd
+    try:  # Unix only: this module is imported on Windows too, through `secrets`' tests
+        import grp
+        import pwd
+    except ImportError:
+        return False
     try:
         user = pwd.getpwuid(os.geteuid())
         group = grp.getgrnam(HOUSEHOLDS_GROUP)
