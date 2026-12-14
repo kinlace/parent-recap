@@ -1561,9 +1561,37 @@ def test_demo_password_is_asked_twice_on_the_terminal_and_kept_only_hashed(serve
     assert PASSWORD not in out and "@" not in out  # so it can be pasted
     assert PASSWORD not in server.paths.agents_state.read_text()
     grants = agent_grants.Grants(server.paths.agents_state)
-    assert grants.demo() == (DEMO, agent_grants.DEMO_ADDRESS)
-    assert grants.demo_password(PASSWORD) == DEMO and grants.demo_password("something-else") is None
+    assert grants.demo(agent_grants.DEMO_ADDRESS) == DEMO and grants.demo(agent_grants.REVIEW_ADDRESS) is None
+    assert grants.demo_password(agent_grants.DEMO_ADDRESS, PASSWORD) == DEMO
+    assert grants.demo_password(agent_grants.DEMO_ADDRESS, "something-else") is None
     assert server.ran == []  # nothing run, nothing on a command line
+
+
+def test_demo_password_sets_the_review_address_s_own_password(server, capsys, monkeypatch):
+    monkeypatch.setattr(agent_grants, "PASSWORD_ITERATIONS", 1000)
+    demo_household(server)
+    server.answers = [PASSWORD, PASSWORD, "the-review-password", "the-review-password"]
+    assert server.admin("demo", "password") == 0
+
+    assert server.admin("demo", "password", "Review@ParentRecap.com") == 0
+
+    assert agent_grants.REVIEW_ADDRESS in server.asked[2]
+    out = capsys.readouterr().out
+    assert "'review' reviewer address" in out and "@" not in out
+    grants = agent_grants.Grants(server.paths.agents_state)
+    assert grants.demo_password(agent_grants.REVIEW_ADDRESS, "the-review-password") == DEMO
+    assert grants.demo_password(agent_grants.DEMO_ADDRESS, PASSWORD) == DEMO  # kept
+    assert grants.demo_password(agent_grants.DEMO_ADDRESS, "the-review-password") is None
+
+
+def test_demo_password_is_refused_for_any_other_address(server, capsys):
+    demo_household(server)
+    server.answers = [PASSWORD, PASSWORD]
+
+    assert server.admin("demo", "password", "parent@example.com") == 1
+
+    assert "only demo@parentrecap.com and review@parentrecap.com" in capsys.readouterr().err
+    assert server.asked == [] and not server.paths.agents_state.exists()
 
 
 @pytest.mark.parametrize("typed, why", [(["reviewers-only-2026", "reviewers-only-2027"], "differ"),
@@ -1575,7 +1603,8 @@ def test_demo_password_that_differs_or_is_short_changes_nothing(server, capsys, 
     assert server.admin("demo", "password") == 1
 
     assert why in capsys.readouterr().err
-    assert not server.paths.agents_state.exists() or agent_grants.Grants(server.paths.agents_state).demo() is None
+    assert (not server.paths.agents_state.exists()
+            or agent_grants.Grants(server.paths.agents_state).demo(agent_grants.DEMO_ADDRESS) is None)
 
 
 def test_demo_password_without_a_demo_household_or_a_terminal_is_refused(server, capsys, monkeypatch):
@@ -1594,7 +1623,7 @@ def test_demo_password_without_a_demo_household_or_a_terminal_is_refused(server,
     assert "terminal" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("args", [("password", "x"), ("show",), ("ph-0de00000",)])
+@pytest.mark.parametrize("args", [("password", "x", "y"), ("show",), ("ph-0de00000",)])
 def test_demo_takes_nothing_or_password(server, capsys, args):
     assert server.admin("demo", *args) == 2
     assert "usage" in capsys.readouterr().err and server.ran == []
@@ -1607,8 +1636,8 @@ def test_removing_the_demo_household_removes_its_password(server, capsys, monkey
 
     assert server.admin("remove", DEMO) == 0
 
-    assert "Demo Household's password removed" in capsys.readouterr().out
-    assert agent_grants.Grants(server.paths.agents_state).demo() is None
+    assert "Demo Household's passwords removed" in capsys.readouterr().out
+    assert agent_grants.Grants(server.paths.agents_state).demo(agent_grants.DEMO_ADDRESS) is None
 
 
 def test_household_shows_the_demo_household_too(server):

@@ -30,7 +30,7 @@ from conftest import NOW, msg
 from family_brief.agent_oauth import TOKEN_PER_IP, ClientDocuments, Mailer, SignIn
 from family_brief.agent_service import AgentServer, Directory, Service, from_grants
 from family_brief import agent_grants
-from family_brief.agent_grants import DEMO_ADDRESS, Grants
+from family_brief.agent_grants import DEMO_ADDRESS, REVIEW_ADDRESS, Grants
 from family_brief.signup.host import PROGRAM
 from fake_household_host import AGENTS, FakeHouseholdHost
 from setup_page import CAN_LISTEN, Response, _Connection, _PairedServer
@@ -730,6 +730,7 @@ def test_a_client_registers_itself_and_signs_in_with_its_own_redirect_uri(gatewa
 
 DEMO = "ph-0de00000"
 PASSWORD = "reviewers-only-2026"
+REVIEW_PASSWORD = "the-second-reviewer-2026"
 
 
 def make_demo(g: Gateway) -> None:
@@ -818,5 +819,70 @@ def test_a_new_password_disconnects_the_agents_connected_with_the_old_one(demo):
     g.grants.set_demo(DEMO, "a-new-password-for-2027")
 
     assert g.mcp(tokens["access_token"]).status == 401
-    assert g.grants.demo_password(PASSWORD) is None
-    assert g.grants.demo_password("a-new-password-for-2027") == DEMO
+    assert g.grants.demo_password(DEMO_ADDRESS, PASSWORD) is None
+    assert g.grants.demo_password(DEMO_ADDRESS, "a-new-password-for-2027") == DEMO
+
+
+def connect(g: Gateway, address: str, given: str) -> dict[str, Any]:
+    """An agent connected to the Demo Household through `address` and its password: its tokens."""
+    agent = Agent(g)
+    flow, asked = agent.address(address)
+    assert 'type="password"' in asked.body.decode()
+    assert password(g, flow, given).status == 200
+    return agent.exchange(back(agent.consent(flow))["code"]).json()
+
+
+def test_the_review_address_signs_in_with_its_own_password_to_the_same_household(demo):
+    g = demo
+    g.grants.set_demo(DEMO, REVIEW_PASSWORD, REVIEW_ADDRESS)
+
+    tokens = connect(g, "Review@ParentRecap.com", REVIEW_PASSWORD)
+
+    assert g.mcp(tokens["access_token"]).status == 200
+    [grant] = g.grants.list()
+    assert (grant.household, grant.address) == (DEMO, REVIEW_ADDRESS)
+    assert g.mail.sent == []  # no code, no connection mail: nobody reads it
+    # Each address takes only its own password.
+    agent = Agent(g)
+    flow, _ = agent.address(DEMO_ADDRESS)
+    assert "Tries left: 4" in password(g, flow, REVIEW_PASSWORD).body.decode()
+
+
+def test_a_new_password_for_one_address_leaves_the_other_s_agents_connected(demo):
+    g = demo
+    g.grants.set_demo(DEMO, REVIEW_PASSWORD, REVIEW_ADDRESS)
+    demo_tokens = connect(g, DEMO_ADDRESS, PASSWORD)
+    review_tokens = connect(g, REVIEW_ADDRESS, REVIEW_PASSWORD)
+
+    g.grants.set_demo(DEMO, "a-new-review-password", REVIEW_ADDRESS)
+
+    assert g.mcp(review_tokens["access_token"]).status == 401
+    assert g.mcp(demo_tokens["access_token"]).status == 200
+    assert g.grants.demo_password(DEMO_ADDRESS, PASSWORD) == DEMO
+
+
+def test_without_its_password_set_the_review_address_is_asked_for_a_code_and_mailed_none(demo):
+    _, asked = Agent(demo).address(REVIEW_ADDRESS)
+
+    assert 'type="password"' not in asked.body.decode()
+    assert demo.mail.sent == []
+
+
+def test_a_password_can_be_set_only_for_the_reviewer_addresses(demo):
+    with pytest.raises(ValueError, match="only demo@parentrecap.com and review@parentrecap.com"):
+        demo.grants.set_demo(DEMO, PASSWORD, PARENT)
+
+
+def test_a_grants_file_written_before_the_review_address_keeps_its_password(demo):
+    g = demo
+    data = json.loads(g.grants.path.read_text())
+    hashed = data["demo"]["passwords"][DEMO_ADDRESS]
+    data["demo"] = {"household": DEMO, "address": DEMO_ADDRESS, "password": hashed}  # as #1155 wrote it
+    g.grants.path.write_text(json.dumps(data))
+
+    tokens = connect(g, DEMO_ADDRESS, PASSWORD)
+    g.grants.set_demo(DEMO, REVIEW_PASSWORD, REVIEW_ADDRESS)
+
+    assert g.mcp(tokens["access_token"]).status == 200
+    assert g.grants.demo_password(DEMO_ADDRESS, PASSWORD) == DEMO
+    assert g.grants.demo_password(REVIEW_ADDRESS, REVIEW_PASSWORD) == DEMO

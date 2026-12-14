@@ -578,12 +578,13 @@ A Hosted Household with two made-up Kids and no Source (CONTEXT.md, ADR 0058, #1
 
 ```bash
 sudo admin demo            # makes it, once; prints its label
-sudo admin demo password   # asks its password twice, at least 12 characters
+sudo admin demo password   # asks demo@parentrecap.com's password twice, at least 12 characters
+sudo admin demo password review@parentrecap.com   # the second reviewer address's own password
 ```
 
 - **What it is.** `demo` runs `parent-recap signup demo` as the sign-up service's user, which makes a Household's user as a sign-up does and runs `signup household` as it with `{"demo": true}`: a config marked `hosted` and `demo` (`demo/hosted.py`), with one Recipient, `demo@parentrecap.com`, no Source, no Wilma sign-in and no Gateway Key. Its evening job, at 00:05 Helsinki time, writes its fixture archive instead of running the evening run (`demo/hosted.yaml`): the last seven evenings, dated from that day, with the two Kids' Wilma exams in the coming week, MyClub events, teacher and class messages, one Held-back Message, each evening's Brief, all in English. It reads no Source, calls no model and sends nothing. Run again, `demo` only prints the label of the one there is.
-- **Its password.** Only the Demo Household's agent signs in with a password: on the authorize page, the address `demo@parentrecap.com` is asked for its password instead of a code, and only once one is set; every other address gets the code page as before, and a password posted for one is refused. `demo password` asks it on the terminal, never on the command line, which `sudo` logs, and keeps only its PBKDF2 hash in the grants file, so `rollback --restore` brings back the password the snapshot had. A new password disconnects the agents connected with the old one. Give the reviewers the address and the password in the app's submission, never in the repo. No connection mail is sent for it.
-- **Left out.** households.json marks it `"demo": true`. `admin households` names it on a line of its own without a mark, runs no `signup health` as it and leaves it out of its counts; so the nightly check never mails it. `deploy`, `rollback` and the morning's automatic deploy neither wait for its job nor run it, and it can't be `CHECK_HOUSEHOLD`. `household ph-…` shows it; `remove ph-…` removes it, with its password.
+- **Its passwords.** Only the Demo Household's agent signs in with a password: on the authorize page, its two reviewer addresses, `demo@parentrecap.com` and `review@parentrecap.com` (#1242, for an app directory that wants two test users, as Muse does), are each asked for their own password instead of a code, and only once one is set; every other address gets the code page as before, and a password posted for one is refused. `demo password [review@parentrecap.com]` asks one on the terminal, never on the command line, which `sudo` logs, and keeps only its PBKDF2 hash in the grants file, so `rollback --restore` brings back the passwords the snapshot had; it refuses any other address. A new password disconnects only the agents that address connected with the old one. Both addresses sign in to the same Household, whose one Recipient is `demo@parentrecap.com`, so changing its Recipients with `household … recipients` disconnects `review@`'s agents too. Give the reviewers the addresses and the passwords in the app's submission, never in the repo. No code or connection mail is sent to either.
+- **Left out.** households.json marks it `"demo": true`. `admin households` names it on a line of its own without a mark, runs no `signup health` as it and leaves it out of its counts; so the nightly check never mails it. `deploy`, `rollback` and the morning's automatic deploy neither wait for its job nor run it, and it can't be `CHECK_HOUSEHOLD`. `household ph-…` shows it; `remove ph-…` removes it, with its passwords.
 
 ## The hosted secrets service
 
@@ -664,7 +665,7 @@ What you want, and the command for it. Each runs on the server as `sudo admin �
 | Take a Hosted Household off the server                    | `remove ph-XXXXXXXX` (see "Remove a Household")                                                                  |
 | Which agents a Hosted Household connected                 | `agents ph-XXXXXXXX`; every Household's: `agents` (see "Agent connections")                                      |
 | Disconnect a Household's agent, or all of them            | `agents revoke ph-XXXXXXXX GRANT` or `--all` (see "Agent connections")                                           |
-| The Demo Household for app reviewers, and its password    | `demo`, then `demo password`, asked on the terminal (see "The Demo Household")                                   |
+| The Demo Household for app reviewers, and its password    | `demo`, then `demo password [review@parentrecap.com]`, asked on the terminal (see "The Demo Household")          |
 | A new release on the server                               | None: the server deploys it the next morning and mails you (see "The morning's automatic deploy")                |
 | A release that waits for a deploy by hand, or `main`      | `deploy vX.Y.Z` or `deploy main` (see "Upgrade, check, switch back")                                             |
 | Stop the automatic deploys, or start them again           | `autodeploy pause`, `autodeploy resume`; how the last one ended: `autodeploy status`                             |
@@ -695,7 +696,7 @@ Every routine task is one command on the server: SSH in, then `sudo admin <task>
 | `remove ph-XXXXXXXX`                         | Removes a Hosted Household with everything of it (see "Remove a Household")                                             |
 | `agents [ph-XXXXXXXX]`                       | The agents each Household connected: client, connected, last used (see "Agent connections")                             |
 | `agents revoke ph-XXXXXXXX GRANT\|--all`     | Disconnects one of a Household's agents, or all of them (see "Agent connections")                                       |
-| `demo`, `demo password`                      | Makes the Demo Household; sets its password, asked on the terminal (see "The Demo Household")                           |
+| `demo`, `demo password [review@…]`           | Makes the Demo Household; sets a reviewer address's password, asked on the terminal (see "The Demo Household")          |
 | `deploy vX.Y.Z\|main\|COMMIT [--anyway]`     | Snapshots the state, fetches that commit and installs it all (see "Upgrade, check, switch back")                        |
 | `deploys`                                    | The deploys on disk, marking the current one (see "Upgrade, check, switch back")                                        |
 | `rollback [--restore]`                       | Switches back whole to the deploy before; `--restore` also restores its snapshot (see "Upgrade, check, switch back")    |
