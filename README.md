@@ -97,6 +97,8 @@ Parent Recap reads Wilma through Antti Karjalainen's [wilma CLI](https://github.
 
 You can also find Parent Recap on [ClaudeMarketplace](https://www.claudemarketplace.net/), a directory of skills, MCP servers and plugins for Claude Code.
 
+Its hosted Agent Connector is listed on [mcptry](https://mcptry.com/servers/io.github.kinlace/parent-recap), which checks it every 30 minutes: [![mcptry status and score](https://mcptry.com/badge/io.github.kinlace/parent-recap)](https://mcptry.com/servers/io.github.kinlace/parent-recap)
+
 ## Disclaimer
 
 An open-source tool made by parents for their own use, not affiliated with or endorsed by Visma (Wilma), Eepos, myClub, Meta (WhatsApp) or Google. Wilma is read through the unofficial, community-maintained [wilma CLI](https://github.com/aikarjal/wilmai). If a Source stops working, contact the maintainers of Parent Recap or the wilma CLI, not these companies.
