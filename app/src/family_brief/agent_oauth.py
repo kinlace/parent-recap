@@ -35,9 +35,9 @@ the client and what it can read; allowing makes the grant, and mails the confirm
 agent was connected, with a link that revokes that grant (`/oauth/disconnect`).
 
 The Demo Household (#1155), with made-up data, alone signs in with a password instead, for
-reviewers who can't get a mailed code: its own address, DEMO_ADDRESS, is asked for the password
-once `admin demo password` has set one, with the same 5 tries, and its connection is mailed to no
-one. A password posted for any other address's sign-in is refused.
+reviewers who can't get a mailed code: each of its reviewer addresses, DEMO_ADDRESSES (#1242), is
+asked for its own password once `admin demo password` has set one, with the same 5 tries, and its
+connection is mailed to no one. A password posted for any other address's sign-in is refused.
 
 The sign-ins under way are kept in memory only, as are the per-IP counts on the authorize, token
 and register endpoints, kept under a keyed hash that changes with each start, so no IP address is
@@ -72,7 +72,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from . import agent_oauth_text as words
-from .agent_grants import ACCESS, CODE, DEMO_ADDRESS, DISCONNECT, GRANT_DAYS, REFRESH, Grant, Grants
+from .agent_grants import ACCESS, CODE, DEMO_ADDRESSES, DISCONNECT, GRANT_DAYS, REFRESH, Grant, Grants
 
 log = logging.getLogger("family_brief.agent_oauth")
 
@@ -614,15 +614,15 @@ class SignIn:
             address = form.get("address", "").strip().lower()
             if len(address) > 254 or not ADDRESS.fullmatch(address):
                 return self._address_page(flow_id, flow, t["not_an_address"])
-            # The Demo Household's address alone is asked for a password, and only once one is
-            # set; every other address gets the same code page, known or not (#1155).
-            demo = self.grants.demo()
+            # The Demo Household's reviewer addresses alone are asked for a password, each only
+            # once one is set; every other address gets the same code page, known or not (#1155).
+            demo = self.grants.demo(address)
             with self._lock:  # one address a sign-in, however many posts come at once
                 if flow.address is not None:
                     return self._password_page(flow_id, flow) if flow.demo else self._code_page(flow_id, flow)
                 flow.address = address
-                if demo is not None and address == demo[1]:
-                    flow.demo, flow.household = True, demo[0]
+                if demo is not None:
+                    flow.demo, flow.household = True, demo
             if flow.demo:
                 return self._password_page(flow_id, flow)
             self.spawn(lambda: self._mail_code(flow, address))
@@ -631,7 +631,8 @@ class SignIn:
             with self._lock:  # counted before it is compared, as a code's tries are
                 flow.tries += 1
                 tries = flow.tries
-            household = self.grants.demo_password(form.get("password", "")) if tries <= TRIES else None
+            household = (self.grants.demo_password(flow.address, form.get("password", ""))
+                         if tries <= TRIES and flow.address is not None else None)
             if household is not None and household == flow.household:
                 with self._lock:
                     flow.confirmed = True
@@ -677,9 +678,9 @@ class SignIn:
         except Exception as e:  # noqa: BLE001 - nothing is mailed, and the page has answered
             log.warning("The Households' Recipients couldn't be read: %s", type(e).__name__)
             return
-        # The Demo Household's address is no one's mailbox: before its password is set, it
-        # gets no code either (#1155).
-        if len(found) != 1 or address == DEMO_ADDRESS or not self.mails.take(_hash(address)):
+        # The Demo Household's addresses are no one's mailbox: before a password is set, they
+        # get no code either (#1155).
+        if len(found) != 1 or address in DEMO_ADDRESSES or not self.mails.take(_hash(address)):
             return
         household, language = found[0]
         code = f"{secrets.randbelow(10 ** 6):06d}"

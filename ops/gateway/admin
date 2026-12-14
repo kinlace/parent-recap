@@ -38,9 +38,10 @@ be pasted. `remove` revokes a Household's grants before it removes the rest, and
 is no longer one of them.
 
 `demo` makes the Demo Household (#1155), with made-up data and no Source, by running `signup demo`
-as the sign-up service's user; `demo password` asks its password on the terminal, never on the
-command line, and keeps only its hash in the grants file, where the Agent Connector's sign-in reads
-it. households.json marks it, and every task that waits for or checks the Households' evening runs
+as the sign-up service's user; `demo password [review@parentrecap.com]` asks the password of one
+of its two reviewer addresses (#1242), demo@parentrecap.com's when none is given, on the terminal,
+never on the command line, and keeps only its hash in the grants file, where the Agent Connector's
+sign-in reads it. households.json marks it, and every task that waits for or checks the Households' evening runs
 (`deploy`, `rollback`, `check` through `signup status`) leaves it out; `remove` removes its password
 with it.
 
@@ -108,7 +109,8 @@ usage: sudo admin <task> [arguments]
   agents revoke ph-XXXXXXXX GRANT|--all      disconnect one of a Household's agents, or all
   demo                                       make the Demo Household, with made-up data, for
                                              the Agent Connector's reviewers
-  demo password                              set its password, asked on the terminal
+  demo password [review@parentrecap.com]     set a reviewer address's password, asked on the
+                                             terminal; demo@parentrecap.com's without one
   deploy vX.Y.Z|main|COMMIT [--anyway]       snapshot the server's state, then fetch that commit
                                              of the repo and install it all
   deploys                                    the deploys on disk, and which one runs
@@ -282,8 +284,8 @@ def main(argv: list[str], paths: Paths | None = None,
         if task == "demo":
             if args == []:
                 return exec_as(_as_service(paths, [], "signup", "demo"), _clean_env())
-            if args == ["password"]:
-                return _demo_password(paths, secret)
+            if args[:1] == ["password"] and len(args) <= 2:
+                return _demo_password(paths, secret, *args[1:])
             raise Usage(DEMO_USAGE)
         if task == "deploy":
             return _deploy(paths, args, edge or Edge())
@@ -526,13 +528,14 @@ def _grants(paths: Paths, create: bool = False) -> Any:
     return module.Grants(paths.agents_state)
 
 
-DEMO_USAGE = "demo | demo password"
+DEMO_USAGE = "demo | demo password [review@parentrecap.com]"
 
 
-def _demo_password(paths: Paths, secret: Callable[[str], str] | None) -> int:
-    """Asks the Demo Household's password on the terminal, twice, never on the command line,
-    and keeps only its hash in the grants file (#1155): its agent alone may then sign in with it.
-    A new password disconnects the agents connected with the old one."""
+def _demo_password(paths: Paths, secret: Callable[[str], str] | None, address: str | None = None) -> int:
+    """Asks the password of one of the Demo Household's reviewer addresses (#1242) on the
+    terminal, twice, never on the command line, and keeps only its hash in the grants file
+    (#1155): its agent alone may then sign in with that address and it. A new password
+    disconnects the agents that address connected with the old one."""
     demo = _demo_label(paths)
     if demo is None:
         print("there is no Demo Household: make it with sudo admin demo", file=sys.stderr)
@@ -546,17 +549,24 @@ def _demo_password(paths: Paths, secret: Callable[[str], str] | None) -> int:
         secret = getpass.getpass
     grants = _grants(paths, create=True)
     module = sys.modules[type(grants).__module__]  # agent_grants.py, for its constants
-    given = secret(f"The Demo Household {demo}'s new password (at least {module.MIN_PASSWORD} characters): ")
+    address = (address or module.DEMO_ADDRESS).lower()
+    if address not in module.DEMO_ADDRESSES:
+        print(f"only {' and '.join(module.DEMO_ADDRESSES)} sign in with a password", file=sys.stderr)
+        return 1
+    given = secret(f"{address}'s new password, for the Demo Household {demo} "
+                   f"(at least {module.MIN_PASSWORD} characters): ")
     if given != secret("Again: "):
         print("the two passwords differ, so nothing was changed", file=sys.stderr)
         return 1
     try:
-        grants.set_demo(demo, given)
+        grants.set_demo(demo, given, address)
     except ValueError as e:
         print(f"{e}, so nothing was changed", file=sys.stderr)
         return 1
-    print(f"{demo}: the Demo Household's password is set; its agents connected with an earlier one "
-          "are disconnected. Its reviewers sign in with its address and this password.")
+    # The reviewer address by its name only, so the output carries no address and can be pasted.
+    print(f"{demo}: the {address.partition('@')[0]!r} reviewer address's password is set; the agents it "
+          "connected with an earlier one are disconnected. Its reviewers sign in with that address "
+          "and this password.")
     return 0
 
 
@@ -576,9 +586,9 @@ def _revoke_household(paths: Paths, label: str) -> bool:
     try:
         grants = _grants(paths)
         n = grants.revoke_household(label) if grants else 0
-        # The Demo Household's password goes with it (#1155).
+        # The Demo Household's passwords go with it (#1155).
         if grants and grants.forget_demo(label):
-            print(f"✅ {label}: the Demo Household's password removed", flush=True)
+            print(f"✅ {label}: the Demo Household's passwords removed", flush=True)
     except (SystemExit, OSError, ValueError) as e:
         print(f"❌ {label}: its agents couldn't be disconnected "
               f"({getattr(e, 'code', None) or e}). Nothing was removed.", file=sys.stderr)

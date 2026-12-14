@@ -91,7 +91,7 @@ A Household whose program the maintainers run for it on their own server, instea
 _Avoid_: cloud user, hosted user, SaaS customer, 云端用户
 
 **Demo Household** (zh 演示家庭, fi esittelyperhe):
-A Hosted Household with made-up Kids and messages and no real Source, kept for showing and reviewing the hosted Agent Connector, such as by ChatGPT's app reviewers. It is the only Household whose agent can sign in with a password (ADR 0058), and it is left out of every count and check of real Households.
+A Hosted Household with made-up Kids and messages and no real Source, kept for showing and reviewing the hosted Agent Connector, such as by ChatGPT's app reviewers. It is the only Household whose agent can sign in with a password, through either of its two reviewer addresses (ADR 0058), and it is left out of every count and check of real Households.
 _Avoid_: test account, fake family, check Household (that is the deploy check's real one)
 
 **Invite Link** (zh 邀请链接, fi kutsulinkki):

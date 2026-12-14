@@ -8,8 +8,9 @@ authorization code and the link that disconnects the grant among them (#1153), i
 its SHA-256, with its grant, its kind, when it expires and, for a code, the PKCE challenge and
 redirect URI its exchange checks, so the file holds no value an agent could use.
 
-It also keeps which Household is the Demo Household and its password (#1155), as a salted PBKDF2
-hash only, which `sudo admin demo password` sets and the sign-in checks.
+It also keeps which Household is the Demo Household and the password of each of its reviewer
+addresses (#1155, #1242), as a salted PBKDF2 hash only, which `sudo admin demo password` sets and
+the sign-in checks.
 
 The service reads and writes it; `sudo admin agents` (ops/gateway/admin) lists and revokes grants
 in it as root, and so do `admin remove` and `admin household … recipients`. Each change holds an
@@ -52,6 +53,11 @@ GRANT_DAYS = 30
 # The Demo Household's one Recipient (#1155), which no Brief or code is ever mailed to: the address
 # its reviewers type on the authorize page, which then asks for its password.
 DEMO_ADDRESS = "demo@parentrecap.com"
+# A second reviewer address on the Demo Household (#1242), with a password of its own: an app
+# directory may want two test users (Muse does). Only these addresses can ever have a password,
+# so none is ever asked of a family.
+REVIEW_ADDRESS = "review@parentrecap.com"
+DEMO_ADDRESSES = (DEMO_ADDRESS, REVIEW_ADDRESS)
 # The Demo Household's password is kept as PBKDF2-HMAC-SHA256 with this many iterations
 # (OWASP's 2023 advice), a random salt of its own, and the count kept with it.
 PASSWORD_ITERATIONS = 600_000
@@ -173,36 +179,40 @@ class Grants:
         found = self._read().get("clients", {}) if self.path.exists() else {}
         return len(found) if isinstance(found, dict) else 0
 
-    # ── The Demo Household's password (#1155)
+    # ── The Demo Household's passwords (#1155, #1242)
 
-    def set_demo(self, household: str, password: str) -> None:
+    def set_demo(self, household: str, password: str, address: str = DEMO_ADDRESS) -> None:
         """Makes `household` the Demo Household, the only one whose agent signs in with a
-        password, which is kept only hashed; its grants made with an earlier password are
-        revoked."""
+        password, and sets the password of its reviewer `address`, kept only hashed; the grants
+        that address confirmed with an earlier one are revoked. The other address's password is
+        kept, unless the Demo Household was another Household."""
+        if address not in DEMO_ADDRESSES:
+            raise ValueError(f"only {' and '.join(DEMO_ADDRESSES)} sign in with a password")
         if len(password) < MIN_PASSWORD:
             raise ValueError(f"the password must be at least {MIN_PASSWORD} characters")
         salt = secrets.token_bytes(16)
         digest = _pbkdf2(password, salt, PASSWORD_ITERATIONS)
         with self._change(create=True) as data:
-            data["demo"] = {"household": household, "address": DEMO_ADDRESS,
-                            "password": f"pbkdf2_sha256${PASSWORD_ITERATIONS}${salt.hex()}${digest.hex()}"}
+            found = _demo(data)
+            passwords = found[1] if found and found[0] == household else {}
+            passwords[address] = f"pbkdf2_sha256${PASSWORD_ITERATIONS}${salt.hex()}${digest.hex()}"
+            data["demo"] = {"household": household, "passwords": passwords}
             _delete(data, {gid for gid, entry in data["grants"].items()
-                           if isinstance(entry, dict) and entry.get("household") == household})
+                           if isinstance(entry, dict) and entry.get("household") == household
+                           and entry.get("address") == address})
 
-    def demo(self) -> tuple[str, str] | None:
-        """The Demo Household and the address its agent signs in with, once it has a password."""
-        found = self._read().get("demo") if self.path.exists() else None
-        if not (isinstance(found, dict) and isinstance(found.get("household"), str)
-                and isinstance(found.get("address"), str) and isinstance(found.get("password"), str)):
-            return None
-        return found["household"], found["address"]
+    def demo(self, address: str) -> str | None:
+        """The Demo Household, when `address` is one of its reviewer addresses with a password."""
+        found = _demo(self._read()) if self.path.exists() else None
+        return found[0] if found and address in found[1] else None
 
-    def demo_password(self, password: str) -> str | None:
-        """The Demo Household, when `password` is its password; None for any other."""
-        found = self._read().get("demo") if self.path.exists() else None
-        if not isinstance(found, dict) or not isinstance(found.get("household"), str):
+    def demo_password(self, address: str, password: str) -> str | None:
+        """The Demo Household, when `password` is its reviewer `address`'s password; None for any
+        other."""
+        found = _demo(self._read()) if self.path.exists() else None
+        if not found or address not in found[1]:
             return None
-        kind, _, rest = str(found.get("password", "")).partition("$")
+        kind, _, rest = found[1][address].partition("$")
         iterations, _, rest = rest.partition("$")
         salt, _, digest = rest.partition("$")
         try:
@@ -210,15 +220,15 @@ class Grants:
                 _pbkdf2(password, bytes.fromhex(salt), int(iterations)), bytes.fromhex(digest))
         except ValueError:
             return None
-        return found["household"] if right else None
+        return found[0] if right else None
 
     def forget_demo(self, household: str) -> bool:
-        """Whether `household` was the Demo Household, whose password is now gone."""
+        """Whether `household` was the Demo Household, whose passwords are now gone."""
         if not self.path.exists():
             return False
         with self._change() as data:
-            found = data.get("demo")
-            if not (isinstance(found, dict) and found.get("household") == household):
+            found = _demo(data)
+            if not (found and found[0] == household):
                 return False
             del data["demo"]
         return True
@@ -368,6 +378,19 @@ def _pbkdf2(password: str, salt: bytes, iterations: int) -> bytes:
     if not 1 <= iterations <= 10_000_000:
         raise ValueError("not a password's iteration count")
     return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations)
+
+
+def _demo(data: dict[str, Any]) -> tuple[str, dict[str, str]] | None:
+    """The Demo Household and its reviewer addresses' password hashes, from the file's `demo`.
+    A file written before #1242 kept one address and its password beside the Household."""
+    found = data.get("demo")
+    if not (isinstance(found, dict) and isinstance(found.get("household"), str)):
+        return None
+    passwords = found.get("passwords")
+    if not isinstance(passwords, dict):
+        passwords = {found.get("address"): found.get("password")}
+    return found["household"], {a: h for a, h in passwords.items()
+                                if a in DEMO_ADDRESSES and isinstance(h, str)}
 
 
 def _hash(token: str) -> str:
