@@ -166,8 +166,9 @@ secrets_lib=/usr/local/lib/parent-recap-secrets
 vault=/etc/parent-recap-secrets/vault.env
 # The Households' users are in this group (household-user), so it exists before the first one.
 getent group parent-recap-households >/dev/null || groupadd --system parent-recap-households
-python3 -c 'import ensurepip, venv' 2>/dev/null ||
-  { echo "python3-venv is missing: apt-get install python3-venv (host-setup.sh does)" >&2; exit 1; }
+# host-setup.sh installs it, but a server built before #1229 gets it here: `admin deploy` runs only
+# this script.
+python3 -c 'import ensurepip, venv' 2>/dev/null || apt-get install -y -q python3-venv
 install -d -m 0755 "$secrets_lib"
 [ -x "$secrets_lib/venv/bin/python" ] || python3 -m venv "$secrets_lib/venv"
 # Root runs it, so only prebuilt packages at the versions and checksums of secrets-requirements.txt
