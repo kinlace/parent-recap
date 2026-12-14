@@ -159,7 +159,8 @@ def _load_service():
     return module
 
 
-svc = _load_service()
+# The service is Linux's (it imports grp); this file is posix-only, but Windows still collects it.
+svc = _load_service() if importlib.util.find_spec("grp") else None
 
 
 class FakeVault:
