@@ -747,14 +747,28 @@ def upcoming(cfg: Config, now: datetime, days: int = UPCOMING_DAYS, kid: str | N
     agent = AgentFilter(cfg, [m for e in evenings for m in e.messages])
     kids = [k.called() for k in cfg.kids]
     rows: list[tuple[str | None, date, int, dict[str, Any]]] = []
-    homework = [(m, due) for m in shown if (due := _homework_due(m)) and due in window]
-    listed = {(m.source, m.external_id) for m, _ in homework}
-    for m, due in homework:
-        who = _kid_of(cfg, m)
-        rows.append((who if who in kids else None, due, 1, _homework_item(agent, m, due)))
+    # Wilma's homework by when it is due: the day a Brief's Action Item for it gave, as the model read
+    # the teacher's words, or else the day _homework_due reads from them. That Action Item is then
+    # left out, so the homework shows once, by one date.
+    homework = [m for m in shown if _homework_due(m)]
+    keys = {(m.source, m.external_id) for m in homework}
+    briefs_due: dict[tuple[str, str], date] = {}
+    if homework:
+        wide = [today + timedelta(days=n) for n in range(-week_ahead.NIGHTS_BACK, _HOMEWORK_DUE_WITHIN.days + 1)]
+        for item in week_ahead.household_items(cfg, wide, [], Brief(), [], nights):
+            if item.due and item.refs and set(item.refs) <= keys:
+                for key in item.refs:
+                    briefs_due.setdefault(key, item.day)
+    homework_listed = False
+    for m in homework:
+        due = briefs_due.get((m.source, m.external_id)) or _homework_due(m)
+        if due in window:
+            homework_listed = True
+            who = _kid_of(cfg, m)
+            rows.append((who if who in kids else None, due, 1, _homework_item(agent, m, due)))
     for item in week:
-        if item.due and item.refs and set(item.refs) <= listed:
-            continue  # the Brief's Action Item for homework listed above: once, as homework
+        if item.due and item.refs and set(item.refs) <= keys:
+            continue  # the Brief's Action Item for homework, listed as homework
         rows.append((item.kid if item.kid in kids else None, item.day, 1, _week_item(agent, item)))
     for who, hours, m in _changed_hours(cfg, shown, set(window)):
         rows.append((who, hours.day, 0, {
@@ -784,10 +798,10 @@ def upcoming(cfg: Config, now: datetime, days: int = UPCOMING_DAYS, kid: str | N
              "Kid. Items come from what Parent Recap already collected: the Sources' events and exams and "
              "the evening Briefs of the last four weeks. A to-do done since still shows, and something moved "
              "since may show on both days."]
-    if homework:
-        notes.append("A homework item's date is when it is due: the date or weekday its text names, or else the "
-                     "school day after the lesson it was given in (given), as Wilma gives homework no due date. "
-                     "Homework done since still shows.")
+    if homework_listed:
+        notes.append("A homework item's date is when it is due, as Wilma gives homework no due date: the one the "
+                     "evening Brief gave it, or the date or weekday its text names, or else the school day after "
+                     "the lesson it was given in (given). Homework done since still shows.")
     if result["as_of"] is None:
         notes.append("The archive has no evening yet: the evening run hasn't archived anything, so nothing "
                      "is known to be coming up.")
@@ -839,10 +853,14 @@ _EXAM_TIME = re.compile(r"^Time: (\d{1,2})[:.](\d{2})\b", re.MULTILINE)
 # What a teacher's homework text says it is due by (#1252): a day and month, "15.10." or
 # "15.10.2026", or a school weekday as Finnish says "for Thursday", "torstaiksi".
 _HOMEWORK_DATE = re.compile(r"(?<![\d.])(\d{1,2})\.(\d{1,2})\.(?:(\d{4})(?!\d))?")
-_HOMEWORK_WEEKDAY = re.compile(r"\b(maanantai|tiistai|keskiviiko|torstai|perjantai)ksi\b", re.IGNORECASE)
+# A number such as "kpl 3.4." or "s. 12.3." after one of these words is a chapter, page or exercise.
+_NOT_A_DATE = re.compile(r"\b(?:kpl|kappale|luku|s|sivu|sivut|sivuja|teht|tehtävä|tehtävät|harj)\.?\s*$",
+                         re.IGNORECASE)
+# Monday to Friday as their "for …" form stems: keskiviikko (Wednesday) gives keskiviikoksi.
 _WEEKDAYS_FI = ("maanantai", "tiistai", "keskiviiko", "torstai", "perjantai")
-# How far past its lesson a date in a homework's text may be to count as its due date, so a chapter
-# number such as "3.2." isn't read as one.
+_HOMEWORK_WEEKDAY = re.compile(rf"\b({'|'.join(_WEEKDAYS_FI)})ksi\b", re.IGNORECASE)
+# How far past its lesson a date in a homework's text may be to count as its due date, so a number
+# _NOT_A_DATE misses, such as a chapter "3.2." in September, isn't read as one.
 _HOMEWORK_DUE_WITHIN = timedelta(days=120)
 _HOMEWORK_LINE = re.compile(r"^Homework: (.*)$", re.MULTILINE)
 
@@ -859,18 +877,21 @@ def _homework_due(m: Message) -> date | None:
         return None
     text = _homework_text(m)
     for found in _HOMEWORK_DATE.finditer(text):
+        if _NOT_A_DATE.search(text[:found.start()]):
+            continue
         day, month, year = int(found[1]), int(found[2]), found[3]
         for y in ([int(year)] if year else [lesson.year, lesson.year + 1]):
             try:
                 due = date(y, month, day)
             except ValueError:
-                break
+                continue  # no such day that year; 29.2. may be the next
             if lesson < due <= lesson + _HOMEWORK_DUE_WITHIN:
                 return due
     if weekday := _HOMEWORK_WEEKDAY.search(text):
         wanted = _WEEKDAYS_FI.index(weekday[1].casefold())
         return lesson + timedelta(days=(wanted - lesson.weekday() - 1) % 7 + 1)
-    return next(lesson + timedelta(days=n) for n in range(1, 4) if (lesson + timedelta(days=n)).weekday() < 5)
+    following = (lesson + timedelta(days=n) for n in range(1, 4))
+    return next(day for day in following if day.weekday() < 5)
 
 
 def _homework_text(m: Message) -> str:
@@ -886,7 +907,7 @@ def _homework_item(agent: AgentFilter, m: Message, due: date) -> dict[str, Any]:
         "ref": reference(m.source, m.external_id),
         "kind": "homework",
         "date": due.isoformat(),
-        "given": str(m.metadata["lesson_date"]),
+        "given": str(m.metadata.get("lesson_date")),
         "source": sources.label_of(m.source),
         "subject": agent.text((m.subject or "").removeprefix("Homework").lstrip(": ")) or None,
         "text": agent.text(_homework_text(m)),
