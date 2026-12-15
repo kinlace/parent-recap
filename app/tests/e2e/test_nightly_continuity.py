@@ -327,6 +327,28 @@ def test_with_daily_re_reminders_an_action_item_told_a_week_ago_and_not_yet_due_
     assert len(harness.sent) == 1
 
 
+def test_a_notice_told_two_weeks_ago_about_tomorrows_hours_reaches_tonights_model(harness):
+    # #1272: a message announced special hours for a day two weeks ahead, and that evening's Brief
+    # made it a Notice. The evening before the day, the timetable shows the usual hours; the model
+    # gets the old Notice too, so it gives the message's hours instead of calling the day usual.
+    only_the_timetable(harness)
+    harness.write_archive("2026-09-13", {"summary": {"per_kid": [{"kid": "Mia", "notices": [
+        {"text": "主题周特殊课表：9月28日 周一 09:00–14:00，9月29日 周二 09:00–13:00", "refs": []},
+        {"text": "10月5日 周一 班级照相", "refs": []}], "action_items": []}]}})
+    harness.model_reply = {"per_kid": [{"kid": "Kid A", "notices": [
+        {"text": "明天 9月28日 周一 09:00–14:00 上课（之前的消息说的特殊课表；课表显示 08:15–09:45）",
+         "refs": []}], "action_items": []}], "calendar_events": [], "message_digest": ""}
+
+    assert harness.run() == 0
+
+    assert harness.model_payload()["earlier_briefs"] == [
+        {"date": "2026-09-13", "per_kid": [{"kid": "Kid A", "notices": [
+            {"text": "主题周特殊课表：9月28日 周一 09:00–14:00，9月29日 周二 09:00–13:00", "refs": []}],
+            "action_items": []}]}]
+    [email] = harness.sent
+    assert "明天 9月28日 周一 09:00–14:00 上课" in email.text
+
+
 def test_broken_archive_is_skipped(harness):
     normal_night(harness)
     harness.write_archive("2026-09-26", "{not json")

@@ -96,11 +96,14 @@ def recent_points(cfg: Config, today: str, days: int = 3) -> list[EarlierBrief]:
     uses them to stay consistent with what it already said and to re-remind a to-do on the
     evening before it is due (#1051). An older night, back as far as the Week Ahead reads, gives
     only its to-dos due tomorrow, so one told a week ahead still comes again on its eve; with
-    `re_reminders: daily` (#1054), every to-do not yet due, so it comes again every evening.
+    `re_reminders: daily` (#1054), every to-do not yet due, so it comes again every evening. It
+    also gives its notices that name tomorrow's date (#1272): a day's special school hours, told
+    weeks ahead, then still beat the timetable on the evening before.
     Briefs that were never delivered are skipped: the parents were not told, and their Messages
     come round again tonight. Archives from before the flag count as delivered. Each night's
     `third_parties` are the people its Messages came from, for the AI filter, not for the model."""
     base = date.fromisoformat(today)
+    tomorrow = base + timedelta(days=1)
     out: list[EarlierBrief] = []
     for i in range(max(days, NIGHTS_BACK), 0, -1):
         day = (base - timedelta(days=i)).isoformat()
@@ -112,12 +115,31 @@ def recent_points(cfg: Config, today: str, days: int = 3) -> list[EarlierBrief]:
             continue
         brief, _ = from_archive(data.get("summary"))
         kids = brief.kids if i <= days else [
-            KidSection(k.kid, [], [a for a in k.action_items if _to_remind(a, today, cfg.re_reminders)])
+            KidSection(k.kid, [n for n in k.notices if names_day(n.text, tomorrow)],
+                       [a for a in k.action_items if _to_remind(a, today, cfg.re_reminders)])
             for k in brief.kids]
         kids = [k for k in kids if k.notices or k.action_items]
         if kids:
             out.append(EarlierBrief(day, kids, third_parties(cfg, data.get("messages") or [])))
     return out
+
+
+_MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+
+def names_day(text: str, day: date) -> bool:
+    """Whether `text` names `day` by its day and month, as the model writes a date in the Brief's
+    languages: 2026-12-16, 16.12., 12月16日, 16 Dec, December 16th. A weekday alone or a range
+    (14.–18.12.) doesn't name it."""
+    d, m = day.day, day.month
+    month = _MONTHS[m - 1]
+    return any(re.search(p, text, re.IGNORECASE) for p in (
+        rf"(?<!\d){day.isoformat()}(?!\d)",
+        rf"(?<![\d.:–-])0?{d}\.\s?0?{m}\.(?:\d{{4}})?(?!\d)",
+        rf"(?<!\d)0?{m}\s*月\s*0?{d}\s*[日号號]",
+        rf"(?<!\d)0?{d}(?:st|nd|rd|th)?\.?\s+(?:of\s+)?{month}[a-z]*\b",
+        rf"\b{month}[a-z]*\.?\s+0?{d}(?:st|nd|rd|th)?(?!\d)",
+    ))
 
 
 def _to_remind(item: ActionItem, today: str, re_reminders: ReReminders) -> bool:
