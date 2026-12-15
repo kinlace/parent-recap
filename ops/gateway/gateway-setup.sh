@@ -101,6 +101,18 @@ systemctl daemon-reload
 systemctl enable brief-relay
 systemctl restart brief-relay
 
+# ── The Agent Relay (README "The Agent Relay", ADR 0062, #1260)
+# Installed beside the Brief relay, whose Bifrost client it uses, but off: it is
+# enabled and started only once a maintainer wrote /etc/agent-relay/agent-relay.env
+# (agent-relay.env.example), and the SNI route on 443 is set up by hand.
+install -m 0644 "$here/agent_relay.py" /usr/local/lib/brief-relay/agent_relay.py
+install -m 0644 "$here/agent-relay.service" /etc/systemd/system/agent-relay.service
+systemctl daemon-reload
+if [ -f /etc/agent-relay/agent-relay.env ]; then
+  systemctl enable agent-relay
+  systemctl restart agent-relay
+fi
+
 # ── The nightly check (README "The nightly check", #745)
 # `admin check --mail` at 23:00 Finnish time, after the evening runs: it mails
 # the maintainers, from the Brief's address, only when something is wrong. Their

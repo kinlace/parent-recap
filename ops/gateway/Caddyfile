@@ -1,5 +1,5 @@
-# Only inference, sending the Brief (with its send-only keys), the sign-up page and the hosted
-# Agent Connector are public.
+# Only inference, sending the Brief (with its send-only keys), the sign-up page, the hosted
+# Agent Connector and the Agent Relay's connection for local Households' computers are public.
 # Bifrost's admin API and UI stay on 127.0.0.1 (ssh -L). No access log: request lines are not worth keeping.
 {$GATEWAY_HOST} {
 	handle /v1/messages {
@@ -26,6 +26,12 @@
 	@agents path /mcp /.well-known/oauth-* /oauth/*
 	handle @agents {
 		reverse_proxy 127.0.0.1:8083
+	}
+	# The Agent Relay (ADR 0062): a local Household's computer opens its one connection here, with
+	# its Gateway Key, and the relay upgrades it. Off unless the agent-relay unit runs, so 502 until
+	# then. Agents' connections for relay hostnames never come here: they reach the relay by SNI.
+	handle /v1/relay/connect {
+		reverse_proxy 127.0.0.1:8084
 	}
 	# Muse's proof that we run this host, for its connector directory's review: one plain-text
 	# file, nothing secret in it.
