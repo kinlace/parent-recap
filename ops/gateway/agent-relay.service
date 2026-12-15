@@ -1,0 +1,36 @@
+[Unit]
+Description=Parent Recap Agent Relay (ADR 0062): SNI forwarding to local Households' computers
+After=network-online.target bifrost.service
+Wants=network-online.target
+
+[Service]
+DynamicUser=true
+# Bifrost's admin login, to check Gateway Keys; the provider key in the same file is not this
+# service's to see.
+EnvironmentFile=/etc/bifrost/bifrost.env
+# The relay's own settings (agent-relay.env.example). Off until a maintainer writes this file:
+# gateway-setup.sh enables the unit only when it is there, and without AGENT_RELAY_SNI_LISTEN the
+# service exits 78 (README "The Agent Relay").
+EnvironmentFile=/etc/agent-relay/agent-relay.env
+UnsetEnvironment=ANTHROPIC_API_KEY
+# Beside brief_relay.py, whose Bifrost client it uses.
+ExecStart=/usr/bin/python3 /usr/local/lib/brief-relay/agent_relay.py
+Restart=on-failure
+RestartPreventExitStatus=78
+RestartSec=5
+# Each Gateway Key's relay hostname (relay-hosts.json); nothing of what passes is ever written.
+StateDirectory=agent-relay
+StateDirectoryMode=0700
+# To listen on a port below 1024, if AGENT_RELAY_SNI_LISTEN names one.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

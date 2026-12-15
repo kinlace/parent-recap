@@ -1,0 +1,302 @@
+"""The Agent Relay's SNI forwarding (ops/gateway/agent_relay.py, ADR 0062, #1260), driven end to end
+on real sockets: a test computer opens its outbound connection with the Mac's side
+(family_brief/agent_relay.py) under its Gateway Key, which a fake Bifrost admin API checks; it
+gets its relay hostname, and serves TLS for that name with its own certificate. An agent then
+opens a TLS connection to that name at the gateway's SNI listener and must see the test
+computer's certificate and answer: the gateway forwards encrypted bytes and holds no certificate.
+
+Also: a wrong or revoked key is refused, the hostname is stable across reconnects and restarts, a
+name with no computer fails and nothing is answered or stored, a newer connection with the same
+key replaces the older one, and the log has only times and byte counts per Household."""
+from __future__ import annotations
+
+import asyncio
+import datetime
+import importlib.util
+import json
+import logging
+import ssl
+import sys
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
+from family_brief import agent_relay as mac
+from test_brief_relay import br  # noqa: F401 - loads ops/gateway/brief_relay.py, which the relay imports
+
+SOURCE = Path(__file__).resolve().parents[3] / "ops" / "gateway" / "agent_relay.py"
+_spec = importlib.util.spec_from_file_location("agent_relay", SOURCE)
+gw = sys.modules["agent_relay"] = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(gw)
+
+KEY = "sk-bf-relay-household-one"
+OTHER_KEY = "sk-bf-relay-household-two"
+DOMAIN = "relay.example"
+QUESTION = b"GET /mcp HTTP/1.1\r\nHost: x\r\n\r\nwhat do the kids need tomorrow"
+ANSWER = b"HTTP/1.1 200 OK\r\nContent-Length: 18\r\n\r\ngym clothes for Leo"
+
+
+class FakeKeys:
+    """Bifrost's virtual-key list, as brief_relay.Bifrost reads it through its admin API."""
+
+    def __init__(self) -> None:
+        self.keys = [{"id": "id-1", "name": "household-1", "value": KEY, "is_active": True},
+                     {"id": "id-2", "name": "household-2", "value": OTHER_KEY, "is_active": True}]
+
+    def __call__(self, path: str, body: dict | None = None) -> dict:
+        return {"virtual_keys": self.keys, "total_count": len(self.keys)}
+
+    def revoke(self, value: str) -> None:
+        for k in self.keys:
+            if k["value"] == value:
+                k["is_active"] = False
+
+
+def certificate(host: str, tmp_path: Path) -> tuple[ssl.SSLContext, bytes, ssl.SSLContext]:
+    """A self-signed certificate for `host`, as the test computer's own: its server context, the
+    certificate's DER, and a client context that trusts only it."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, host)])
+    now = datetime.datetime.now(datetime.UTC)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+            .public_key(key.public_key()).serial_number(x509.random_serial_number())
+            .not_valid_before(now - datetime.timedelta(minutes=5))
+            .not_valid_after(now + datetime.timedelta(days=1))
+            .add_extension(x509.SubjectAlternativeName([x509.DNSName(host)]), critical=False)
+            .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+            .sign(key, hashes.SHA256()))
+    pem = cert.public_bytes(serialization.Encoding.PEM)
+    cert_file, key_file = tmp_path / f"{host}.pem", tmp_path / f"{host}.key"
+    cert_file.write_bytes(pem)
+    key_file.write_bytes(key.private_bytes(serialization.Encoding.PEM,
+                                           serialization.PrivateFormat.PKCS8,
+                                           serialization.NoEncryption()))
+    server = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server.load_cert_chain(cert_file, key_file)
+    client = ssl.create_default_context(cadata=pem.decode())
+    return server, cert.public_bytes(serialization.Encoding.DER), client
+
+
+class Computer:
+    """A test computer: its outbound connection to the gateway, and a TLS server for its relay
+    hostname, with its own certificate, that answers ANSWER (or `answer`) to whatever it reads."""
+
+    def __init__(self, connection: Any, tmp_path: Path, answer: bytes = ANSWER) -> None:
+        self.connection = connection
+        self.host = connection.host
+        self.answer = answer
+        self.heard: list[bytes] = []
+        self.server_ctx, self.der, self.client_ctx = certificate(self.host, tmp_path)
+
+    async def start(self) -> None:
+        self.server = await asyncio.start_server(self._serve, "127.0.0.1", 0, ssl=self.server_ctx)
+        port = self.server.sockets[0].getsockname()[1]
+        self.task = asyncio.create_task(self.connection.serve(("127.0.0.1", port)))
+
+    async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        self.heard.append(await reader.read(65536))
+        writer.write(self.answer)
+        await writer.drain()
+        writer.close()
+
+    async def stop(self) -> None:
+        self.connection.close()
+        await asyncio.wait_for(self.task, 5)
+        self.server.close()
+
+
+async def gateway(tmp_path: Path, keys: FakeKeys, **kw: Any) -> Any:
+    relay = gw.AgentRelay(br.Bifrost("http://bifrost", "u", "p", fetch=keys), tmp_path / "state",
+                          DOMAIN, **kw)
+    await relay.start(("127.0.0.1", 0), ("127.0.0.1", 0))
+    return relay
+
+
+async def connect(relay: Any, key: str = KEY) -> Any:
+    host, port = relay.connect_address
+    return await mac.open_connection(f"http://{host}:{port}", key)
+
+
+async def ask(relay: Any, host: str, client_ctx: ssl.SSLContext,
+              question: bytes = QUESTION) -> tuple[bytes, bytes]:
+    """An agent's TLS connection to `host` at the gateway's SNI listener: the certificate it was
+    shown (DER) and the answer."""
+    sni_host, sni_port = relay.sni_address
+    reader, writer = await asyncio.wait_for(
+        asyncio.open_connection(sni_host, sni_port, ssl=client_ctx, server_hostname=host), 5)
+    shown = writer.get_extra_info("ssl_object").getpeercert(binary_form=True)
+    writer.write(question)
+    await writer.drain()
+    answer = await asyncio.wait_for(reader.read(), 5)
+    writer.close()
+    return shown, answer
+
+
+def run(scenario: Callable[[], Awaitable[None]]) -> None:
+    asyncio.run(asyncio.wait_for(scenario(), 30))
+
+
+def test_a_valid_key_gets_a_random_relay_hostname_and_the_agent_reaches_the_computer(tmp_path):
+    async def scenario() -> None:
+        relay = await gateway(tmp_path, FakeKeys())
+        computer = Computer(await connect(relay), tmp_path)
+        await computer.start()
+
+        shown, answer = await ask(relay, computer.host, computer.client_ctx)
+
+        assert computer.host.endswith("." + DOMAIN)
+        assert len(computer.host.split(".")[0]) >= 10 and computer.host.count(".") == 2
+        assert shown == computer.der  # the computer's own certificate: TLS ends there
+        assert answer == ANSWER and computer.heard == [QUESTION]
+        await computer.stop()
+        await relay.stop()
+
+    run(scenario)
+
+
+def test_the_gateway_holds_no_certificate_for_relay_names():
+    assert not hasattr(gw.AgentRelay, "ssl_context")
+    source = SOURCE.read_text()
+    assert "load_cert_chain" not in source and "wrap_socket" not in source
+
+
+def test_a_wrong_or_revoked_key_is_refused(tmp_path):
+    async def scenario() -> None:
+        keys = FakeKeys()
+        relay = await gateway(tmp_path, keys)
+        with pytest.raises(mac.RelayRefused):
+            await connect(relay, "sk-bf-not-a-key")
+        keys.revoke(KEY)
+        with pytest.raises(mac.RelayRefused):
+            await connect(relay, KEY)
+        await relay.stop()
+
+    run(scenario)
+
+
+def test_a_key_revoked_while_connected_closes_the_connection(tmp_path):
+    async def scenario() -> None:
+        keys = FakeKeys()
+        relay = await gateway(tmp_path, keys, recheck_every=0.1)
+        computer = Computer(await connect(relay), tmp_path)
+        await computer.start()
+        keys.revoke(KEY)
+
+        await asyncio.wait_for(computer.task, 5)  # serve() returns once the gateway closed it
+        with pytest.raises((ssl.SSLError, ConnectionError, OSError, asyncio.IncompleteReadError)):
+            await ask(relay, computer.host, computer.client_ctx)
+        await relay.stop()
+
+    run(scenario)
+
+
+def test_the_hostname_is_stable_across_reconnects_and_restarts_and_differs_per_household(tmp_path):
+    async def scenario() -> None:
+        relay = await gateway(tmp_path, FakeKeys())
+        first = await connect(relay)
+        first.close()
+        again = await connect(relay)
+        other = await connect(relay, OTHER_KEY)
+        await relay.stop()
+        restarted = await gateway(tmp_path, FakeKeys())
+        after_restart = await connect(restarted)
+
+        assert first.host == again.host == after_restart.host
+        assert other.host != first.host
+        for c in (again, other, after_restart):
+            c.close()
+        await restarted.stop()
+
+    run(scenario)
+
+
+def test_a_hostname_with_no_connected_computer_fails_and_nothing_is_stored(tmp_path):
+    async def scenario() -> None:
+        relay = await gateway(tmp_path, FakeKeys())
+        computer = Computer(await connect(relay), tmp_path)
+        await computer.start()
+        await ask(relay, computer.host, computer.client_ctx)
+        await computer.stop()
+        await asyncio.sleep(0.1)
+
+        # Trusting any certificate, so only the gateway closing the connection fails it.
+        anything = ssl.create_default_context()
+        anything.check_hostname, anything.verify_mode = False, ssl.CERT_NONE
+        for host in (computer.host, "nobody00000." + DOMAIN, "gateway.example"):
+            with pytest.raises((ConnectionError, ssl.SSLEOFError, asyncio.IncompleteReadError)):
+                await ask(relay, host, anything)
+        await relay.stop()
+
+        kept = {p.name: p.read_text() for p in (tmp_path / "state").rglob("*") if p.is_file()}
+        assert list(kept) == ["relay-hosts.json"]
+        assert json.loads(kept["relay-hosts.json"]) == {"id-1": computer.host.split(".")[0]}
+
+    run(scenario)
+
+
+def test_a_newer_connection_with_the_same_key_replaces_the_older_one(tmp_path):
+    async def scenario() -> None:
+        relay = await gateway(tmp_path, FakeKeys())
+        (tmp_path / "older").mkdir()
+        (tmp_path / "newer").mkdir()
+        older = Computer(await connect(relay), tmp_path / "older", answer=b"older")
+        await older.start()
+        newer = Computer(await connect(relay), tmp_path / "newer", answer=b"newer")
+        await newer.start()
+
+        await asyncio.wait_for(older.task, 5)  # the older one was closed
+        shown, answer = await ask(relay, newer.host, newer.client_ctx)
+
+        assert newer.host == older.host
+        assert shown == newer.der and answer == b"newer" and older.heard == []
+        await newer.stop()
+        await relay.stop()
+
+    run(scenario)
+
+
+def test_many_streams_pass_at_once_and_large_answers_arrive_whole(tmp_path):
+    big = b"HTTP/1.1 200 OK\r\n\r\n" + bytes(range(256)) * 2000
+
+    async def scenario() -> None:
+        relay = await gateway(tmp_path, FakeKeys())
+        computer = Computer(await connect(relay), tmp_path, answer=big)
+        await computer.start()
+
+        answers = await asyncio.gather(*(ask(relay, computer.host, computer.client_ctx)
+                                         for _ in range(8)))
+
+        assert [a for _, a in answers] == [big] * 8
+        await computer.stop()
+        await relay.stop()
+
+    run(scenario)
+
+
+def test_only_times_and_byte_counts_are_logged_per_household(tmp_path, caplog):
+    caplog.set_level(logging.DEBUG)
+
+    async def scenario() -> None:
+        relay = await gateway(tmp_path, FakeKeys())
+        computer = Computer(await connect(relay), tmp_path)
+        await computer.start()
+        await ask(relay, computer.host, computer.client_ctx)
+        await computer.stop()
+        await asyncio.sleep(0.1)
+        await relay.stop()
+
+    run(scenario)
+    lines = [r.getMessage() for r in caplog.records if r.name == "agent-relay"]
+    assert any("household-1" in line and "connected" in line for line in lines)
+    stream, = [line for line in lines if "stream" in line]
+    assert "household-1" in stream and "seconds=" in stream
+    assert f"bytes_in={len(QUESTION)}" not in stream  # TLS bytes, not the plain request
+    assert "bytes_in=" in stream and "bytes_out=" in stream
+    text = caplog.text
+    for secret in (b"kids need tomorrow", b"gym clothes", KEY.encode()):
+        assert secret.decode() not in text
