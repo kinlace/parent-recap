@@ -73,12 +73,16 @@ The step on the Mac that every AI call of the evening Brief goes through: Third 
 _Avoid_: anonymizer, redaction, masking (in user-facing text), 脱敏
 
 **Agent Connector** (zh AI 助手连接器, fi tekoälyavustajan liitin):
-The read-only way a parent's own AI agent asks Parent Recap about their Household's Sources and Briefs, as an MCP server on the family's computer, or, for a Hosted Household, on the maintainers' server, which the parent's agent connects to with a code mailed to one of the Household's Recipients (ADR 0058). It answers from the archive, and refreshes on the family's computer only Sources without side effects (ADR 0055) and on the server only Wilma, at most every 15 minutes (ADR 0060), and shows the Household's Kids by name and Third Parties as readable placeholders (ADR 0056). A cloud agent reaches a local Household's through the Agent Relay (ADR 0062). It never sends anything on the parent's behalf.
+The read-only way a parent's own AI agent asks Parent Recap about their Household's Sources and Briefs, as an MCP server on the family's computer, or, for a Hosted Household, on the maintainers' server, which the parent's agent connects to with a code mailed to one of the Household's Recipients (ADR 0058). It answers from the archive, and refreshes on the family's computer only Sources without side effects (ADR 0055) and on the server only Wilma, at most every 15 minutes (ADR 0060); on the server it also reads more of Wilma by Live Reads (ADR 0063), and shows the Household's Kids by name and Third Parties as readable placeholders (ADR 0056). A cloud agent reaches a local Household's through the Agent Relay (ADR 0062). It never sends anything on the parent's behalf.
 _Avoid_: API, plugin (for this part), integration
 
 **Agent Relay** (zh 助手中转, fi avustajan välitys):
 The gateway's pass-through that lets a cloud agent, such as ChatGPT or Muse, reach a local Household's Agent Connector: the family's computer keeps one outbound connection to the gateway, authenticated with its Gateway Key, the agent signs in as to the hosted Agent Connector, and each question is answered on the computer and passed back. The gateway stores nothing from it; when the computer is off, the answer only says it is offline (ADR 0062). Off by default; the parent turns it on with `manage`.
 _Avoid_: tunnel, proxy, Brief relay (that one sends the Brief's mail), 云端同步
+
+**Live Read** (zh 现读, fi suora luku):
+An Agent Connector answer on a Hosted Household that reads Wilma when the parent asks, such as a grade, an absence, a whole message or an attachment, on the Household's existing Wilma session instead of a new sign-in, and through the AI filter (ADR 0063). Nothing it reads is kept.
+_Avoid_: live mode, sync, 实时同步
 
 **Gateway Key** (zh 网关密钥, fi gateway-avain):
 The key with which the maintainers' gateway does things for a Household: writes its Briefs instead of the Household's own Claude or ChatGPT subscription (ADR 0014), and sends them from Parent Recap's own address (ADR 0028, ADR 0032). Every Household that sends through the gateway needs one; one whose AI is its own may send from its own Gmail instead and need none (ADR 0034). A key that writes the Brief comes from the maintainers with an invitation; a Household whose AI is its own gets a send-only one from the gateway on request, which sends only to the Recipients who confirmed their address by email (ADR 0033).
