@@ -27,6 +27,10 @@ Wilma only, at most once every 15 minutes, keeping the time of the last one besi
 run's state (ADR 0060), and a range reaches back no further than the archive keeps (ADR 0057),
 saying which dates it has. Its `list_sources` says so and, as its instructions do, that there is
 nothing to connect for a Source the hosted version can't have, such as WhatsApp (#1180).
+
+A Hosted Household's agent also gets Live Reads, which read Wilma now on the Household's existing
+Wilma session, within the limits of live_reads.py (ADR 0063):
+- `school_record`: the Kids' grades and lesson notes of the last days, for one Kid or all.
 """
 from __future__ import annotations
 
@@ -45,7 +49,8 @@ from pathlib import Path
 from typing import IO, Any
 from zoneinfo import ZoneInfo
 
-from . import __version__, agent_connector_calls, held_back, render, run, run_lock, school_hours, sources, week_ahead
+from . import (__version__, agent_connector_calls, held_back, live_reads, render, run, run_lock, school_hours,
+               sources, week_ahead)
 from .actions import archive
 from .agent_filter import AgentFilter
 from .brief import Brief, from_archive
@@ -70,6 +75,8 @@ MAX_DAYS = 31
 # in the Household's own folder, that keeps when it last did: the command runs anew for each request.
 HOSTED_REFRESH_EVERY = timedelta(minutes=15)
 REFRESHED_FILE = "agent-connector-refreshed.json"
+# How many days back school_record reads by default, counting today (ADR 0063).
+SCHOOL_RECORD_DAYS = 14
 
 
 class ToolError(Exception):
@@ -955,6 +962,135 @@ def _week_item(agent: AgentFilter, item: week_ahead.WeekItem) -> dict[str, Any]:
     return {k: v for k, v in out.items() if v is not None or k == "source"}
 
 
+# ── school_record, a Live Read (ADR 0063)
+
+
+def school_record(cfg: Config, now: datetime, days: int = SCHOOL_RECORD_DAYS, kid: str | None = None
+                  ) -> dict[str, Any]:
+    """A Hosted Household's Kids' grades and lesson notes of the last `days` days, counting today,
+    read from Wilma now on its existing Wilma session within the Live Reads' limits (live_reads.py),
+    through the AI filter for agents: the Kids by name, teachers as placeholders, and a lesson note
+    that looks sensitive held back and only counted. Grades are shown. Only graded exams are listed.
+    Nothing read is kept or logged."""
+    from .collectors import wilma
+
+    _check_days(days)
+    want_kid = _kid_named(cfg, kid) if kid else None
+    source = sources.named("wilma")
+    state = State(cfg.resolved_state_path())  # never saved
+    unread = sources.unread(cfg, state)
+    if source is None or not (source.connected(cfg) or source.name in unread):
+        raise ToolError("This family's Parent Recap doesn't read Wilma, so it has no grades or lesson notes to give.")
+    if source.name in unread:
+        raise ToolError(f"Wilma can't be read now: it {unread[source.name].reason}, which the parent asks the "
+                        "Parent Recap team about.")
+    tz = ZoneInfo(cfg.timezone)
+    now = now.astimezone(tz)
+    first, today = now.date() - timedelta(days=days - 1), now.date()
+    try:
+        with live_reads.one(cfg, now, _last_refresh(cfg)):
+            record = wilma.school_record(cfg, first, today)
+    except live_reads.Refused as e:
+        raise ToolError(e.said(tz)) from None
+    except wilma.WilmaError as e:
+        raise ToolError(f"Wilma couldn't be read just now: {_failure(source, str(e))}. Try again later; what "
+                        "the evening runs read is in recent_messages.") from None
+
+    def in_span(item: dict[str, Any]) -> date | None:
+        try:
+            day = date.fromisoformat(str(item.get("date") or ""))
+        except ValueError:
+            return None
+        return day if first <= day <= today else None
+
+    def kid_of(student: dict[str, Any]) -> str:
+        name = student.get("name")
+        return _kid_by_name(cfg, name) or str(name or "")
+
+    grades = [(kid_of(s), day, g) for s, g in record.grades
+              if (day := in_span(g)) and _given(g.get("grade"), g.get("verbalGrade"))]
+    notes: list[tuple[str, date, Message]] = []
+    for n, (student, note) in enumerate(record.notes):
+        if (day := in_span(note)) is not None:
+            notes.append((kid_of(student), day, _lesson_note(n, student, note, now)))
+    if want_kid:
+        grades = [g for g in grades if g[0] == want_kid]
+        notes = [n for n in notes if n[0] == want_kid]
+    shown, held = held_back.hold_back([m for _, _, m in notes], words=cfg.ai_filter.enabled)
+    kept = {id(m) for m in shown}
+    agent = AgentFilter(cfg, [*({"source": "wilma", "sender": g.get("teacher")} for _, _, g in grades),
+                              *(m.to_dict() for m in shown)])
+
+    listed = [want_kid] if want_kid else [k.called() for k in cfg.kids]
+    listed += sorted({who for who, _, _ in [*grades, *notes] if who not in listed})
+    kids = []
+    for who in listed:
+        kids.append({
+            "kid": who,
+            "grades": [_grade(agent, day, g) for k, day, g in sorted(grades, key=lambda g: g[1], reverse=True)
+                       if k == who],
+            "lesson_notes": [_note(agent, day, m) for k, day, m in sorted(notes, key=lambda n: n[1], reverse=True)
+                             if k == who and id(m) in kept],
+        })
+    notes_said = ["Read from Wilma now (as_of); nothing of it is kept. grades lists the exams of these days that "
+                  "have a grade; lesson_notes are what teachers marked for a lesson, such as an absence, a late "
+                  "arrival, forgotten homework or feedback."]
+    if record.problems:
+        notes_said.append("One of this family's Wilma sign-ins couldn't be read just now, so its Kids may be "
+                          "missing here.")
+    if held:
+        notes_said.append("Some lesson notes were held back because they look sensitive (health, special support, "
+                          "bullying, child welfare); they are counted in held_back with where to read them.")
+    return {
+        "as_of": now.isoformat(timespec="seconds"),
+        "days": days,
+        "from": first.isoformat(),
+        "to": today.isoformat(),
+        "kids": kids,
+        "held_back": [{"source": source.label(), "count": len(held),
+                       "where": "Read them in Wilma itself, on its lesson notes (Tuntimerkinnät)."}] if held else [],
+        "notes": notes_said + _filter_notes(cfg),
+    }
+
+
+def _given(*grades: Any) -> bool:
+    return any(isinstance(g, (str, int, float)) and not isinstance(g, bool) and str(g).strip() for g in grades)
+
+
+def _lesson_note(n: int, student: dict[str, Any], note: dict[str, Any], now: datetime) -> Message:
+    """A lesson note as a Message, as the evening run makes it (collectors/wilma.py), for the AI filter's
+    hold-back to check its words, its sender and its subject; never archived."""
+    subject, kind = str(note.get("subject") or ""), str(note.get("typeLabel") or "")
+    return Message(source="wilma", external_id=f"note:live:{n}", timestamp=now,
+                   sender=str(note.get("teacher") or "") or None,
+                   subject=f"Lesson note: {subject}" + (f" – {kind}" if kind else ""),
+                   body=" ".join(str(note.get("note") or "").split()), chat_name="notes",
+                   kid_hint=student.get("name"), metadata={"wilma_kind": "note", "lesson": note})
+
+
+def _grade(agent: AgentFilter, day: date, g: dict[str, Any]) -> dict[str, Any]:
+    out = {"date": day.isoformat(), "subject": agent.text(_str(g.get("subject"))), "exam": agent.text(_str(g.get("name"))),
+           "grade": _str(g.get("grade")), "verbal_grade": agent.text(_str(g.get("verbalGrade"))),
+           "info": agent.text(_str(g.get("info"))), "teacher": agent.sender(_str(g.get("teacher")))}
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def _note(agent: AgentFilter, day: date, m: Message) -> dict[str, Any]:
+    note = m.metadata["lesson"]
+    start, end = _str(note.get("start")), _str(note.get("end"))
+    out = {"date": day.isoformat(), "lesson": f"{start}–{end}" if start and end else start,
+           "subject": agent.text(_str(note.get("subject"))), "kind": agent.text(_str(note.get("typeLabel"))),
+           "teacher": agent.sender(m.sender), "note": agent.text(m.body or None)}
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def _str(value: Any) -> str | None:
+    """A field the wilma CLI printed, as text, or None when it is missing or empty."""
+    if value is None or isinstance(value, (bool, dict, list)):
+        return None
+    return str(value).strip() or None
+
+
 # ── The tools as the agent sees them
 
 _SOURCE_LABELS = ", ".join(s.label() for s in sources.ALL)
@@ -1102,6 +1238,33 @@ _HOSTED_REFRESH: dict[str, Any] = {
     },
 }
 
+# A Hosted Household's Live Read of grades and lesson notes (ADR 0063). It reads Wilma itself, beyond the
+# archive: the open world, as refresh.
+_SCHOOL_RECORD: dict[str, Any] = {
+    "name": "school_record",
+    "title": "Grades and lesson notes from Wilma, read now",
+    "description": (
+        "Each kid's exam grades (arvosanat) and lesson notes (tuntimerkinnät) in Wilma for the last days "
+        f"({SCHOOL_RECORD_DAYS} by default, today included), read from Wilma now: each graded exam with its "
+        "subject, date and grade, and what teachers marked for a lesson, such as an absence (poissaolo), a "
+        "late arrival (myöhästyminen), forgotten homework or books, or feedback. For questions such as \"what "
+        "grade did the older one get in the maths test?\", \"was anyone marked absent or late today?\" or "
+        "\"did a teacher note anything this week?\". For one kid or all. It signs in to Wilma only when the "
+        "family's Wilma session has ended, at most once every 15 minutes, and reads Wilma at most "
+        f"{live_reads.MOST} times in 15 minutes for this family; an answer it can't give now says from when it "
+        f"can. {_PEOPLE} Sensitive lesson notes are only counted, with where to read them. {_AS_OF}"),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "kid": {"type": "string", "description": "Only this Kid, by name. Leave it out for all of them."},
+            "days": {"type": "integer", "minimum": 1, "maximum": MAX_DAYS, "default": SCHOOL_RECORD_DAYS,
+                     "description": "How many days back, counting today."},
+        },
+        "additionalProperties": False,
+    },
+    "annotations": {**_READS_ONLY, "openWorldHint": True},
+}
+
 # The server's instructions, which an agent reads once when it connects: the same over stdio and from
 # the hosted service (agent_service.py), which answers initialize itself. A Hosted Household's
 # refresh reads Wilma only, at most every 15 minutes (ADR 0060); the rest is the last evening run's.
@@ -1118,11 +1281,12 @@ INSTRUCTIONS = (
     "WhatsApp groups, MyClub and Eepos again on request. The tools only read: none sends a message, "
     "replies to a teacher or signs anything. Each answer's as_of says when its data was collected.")
 HOSTED_INSTRUCTIONS = (
-    _ASKED_ABOUT + "Each tool but refresh answers in one call from the archive of this family's evening runs, "
-    "so its answers are as of the last evening run, which each answer's as_of gives; none of them signs in "
-    f"to Wilma or any other Source. refresh reads {_hosted_refreshed()} again on request, at most every "
-    f"{_HOSTED_EVERY}. The tools only read: none sends a message, replies to a teacher or signs anything. "
-    + _hosted_sources_note())
+    _ASKED_ABOUT + "Each tool but refresh and school_record answers in one call from the archive of this "
+    "family's evening runs, so its answers are as of the last evening run, which each answer's as_of gives; "
+    f"none of them signs in to Wilma or any other Source. refresh reads {_hosted_refreshed()} again on "
+    f"request, at most every {_HOSTED_EVERY}. school_record reads the kids' grades and lesson notes from "
+    "Wilma now, on the family's existing Wilma session. The tools only read: none sends a message, replies "
+    "to a teacher or signs anything. " + _hosted_sources_note())
 
 
 def tools(cfg: Config) -> list[dict[str, Any]]:
@@ -1131,6 +1295,8 @@ def tools(cfg: Config) -> list[dict[str, Any]]:
     keeps (ADR 0057)."""
     if not cfg.hosted:
         return TOOLS
+    # Live Reads, a Hosted Household's only (ADR 0063); the Demo Household's answers come with #1256.
+    live = [] if cfg.demo else [_SCHOOL_RECORD]
     out = []
     for tool in TOOLS:
         if tool["name"] == "refresh":
@@ -1140,7 +1306,7 @@ def tools(cfg: Config) -> list[dict[str, Any]]:
             days = {**schema["properties"]["days"], "maximum": _max_days(cfg)}
             tool = {**tool, "inputSchema": {**schema, "properties": {**schema["properties"], "days": days}}}
         out.append(tool)
-    return out
+    return [*out, *live]
 
 
 def _call(cfg: Config, now: Callable[[], datetime], name: str, arguments: dict[str, Any]) -> dict[str, Any]:
@@ -1158,6 +1324,8 @@ def _call(cfg: Config, now: Callable[[], datetime], name: str, arguments: dict[s
         return refresh(cfg, now(), arguments.get("source"))
     if name == "upcoming":
         return upcoming(cfg, now(), days=arguments.get("days", UPCOMING_DAYS), kid=arguments.get("kid"))
+    if name == "school_record":
+        return school_record(cfg, now(), days=arguments.get("days", SCHOOL_RECORD_DAYS), kid=arguments.get("kid"))
     raise ToolError(f"No tool is called {name!r}.")
 
 

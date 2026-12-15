@@ -6,6 +6,7 @@ import logging
 import subprocess
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
@@ -234,7 +235,7 @@ def list_kids(config: Path | None = None) -> list[dict[str, Any]]:
 
 # What a student's block lists its items under: `items` in wilma CLI 1.x, and from 2.0 what the
 # command lists.
-_ITEMS = ("items", "messages", "news", "lessons", "exams", "notes", "homework")
+_ITEMS = ("items", "messages", "news", "lessons", "exams", "notes", "homework", "grades")
 
 
 def _walk_students(payload: Any) -> list[tuple[dict, list[dict]]]:
@@ -700,6 +701,35 @@ def _past_header(day: date, today: date) -> str:
     ago = (today - day).days
     rel = {0: "today", 1: "yesterday"}.get(ago, f"{ago} days ago")
     return f"[{day.isoformat()} {_WEEKDAYS[day.weekday()]} · {rel}]"
+
+
+@dataclass(frozen=True)
+class SchoolRecord:
+    """What Wilma gives now of the Kids' school record for a span of days, each item with the
+    student it is of: the exams of those days as wilma-client's ExamGrade (date, subject, name,
+    grade, verbalGrade, info, teacher), and the lesson notes as its LessonNote (date, start, end,
+    subject, typeLabel, teacher, note). `problems` counts the sign-ins that didn't answer while
+    another did."""
+    grades: list[tuple[dict, dict]]
+    notes: list[tuple[dict, dict]]
+    problems: int
+
+
+def school_record(cfg: Config, first: date, last: date) -> SchoolRecord:
+    """A Live Read of the Kids' grades and lesson notes from `first` to `last` (ADR 0063), in one
+    reading of Wilma, which continues its saved session. Nothing is marked seen, kept or logged of
+    what it reads. Raises WilmaError when Wilma can't be read."""
+    span = ["--from", first.isoformat(), "--to", last.isoformat()]
+    with signed_in(cfg):
+        grades = _run(["grades", *span])
+        notes = _run(["notes", *span])
+
+    def items(payload: Any) -> list[tuple[dict, dict]]:
+        return [(student, it) for student, listed in _walk_students(payload) for it in listed
+                if isinstance(it, dict)]
+
+    problems = max((len(p.get("problems") or []) for p in (grades, notes) if isinstance(p, dict)), default=0)
+    return SchoolRecord(items(grades), items(notes), problems)
 
 
 # How many of the newest homework the evening asks Wilma for: more than two Kids' lessons give in
