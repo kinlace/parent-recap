@@ -17,13 +17,13 @@ A Hosted Household's server has five tools. Its `refresh` reads Wilma only; the 
 
 All tools return the result as JSON text in `content` and as `structuredContent`. Every result has `as_of` (when the data was collected: by the last evening run, or by `refresh` just now; or null) and `notes` (plain-English hints to the agent).
 
-| Tool              | Use it for                                            | Arguments                                    |
-| ----------------- | ----------------------------------------------------- | -------------------------------------------- |
-| `list_sources`    | What is read, and how fresh it is                     | none                                         |
-| `recent_messages` | Messages of the last days                             | `days` (1 to 30, default 3), `source`, `kid` |
-| `brief`           | The evening Brief, the latest or one date             | `date` (`YYYY-MM-DD`)                        |
-| `refresh`         | Wilma's news since the last evening run, read now     | `source` (only `Wilma`)                      |
-| `upcoming`        | Events, exams, changed school hours and to-dos coming | `days` (1 to 31, default 7), `kid`           |
+| Tool              | Use it for                                                      | Arguments                                    |
+| ----------------- | --------------------------------------------------------------- | -------------------------------------------- |
+| `list_sources`    | What is read, and how fresh it is                               | none                                         |
+| `recent_messages` | Messages of the last days                                       | `days` (1 to 30, default 3), `source`, `kid` |
+| `brief`           | The evening Brief, the latest or one date                       | `date` (`YYYY-MM-DD`)                        |
+| `refresh`         | Wilma's news since the last evening run, read now               | `source` (only `Wilma`)                      |
+| `upcoming`        | Events, exams, homework, changed school hours and to-dos coming | `days` (1 to 31, default 7), `kid`           |
 
 The examples below are trimmed and use made-up data in the style of the Demo Household's fixture.
 
@@ -193,14 +193,16 @@ Result fields: `as_of` (now), `since` (the last evening run), `refreshed` (the S
 
 ### `upcoming`
 
-What is coming up per Kid from today through the next `days` days, counting today: events, exams, days with changed school hours and to-dos with a due date. It is gathered from the archive alone, as the Sunday Week Ahead gathers it (ADR 0053).
+What is coming up per Kid from today through the next `days` days, counting today: events, exams, homework, days with changed school hours and to-dos with a due date. It is gathered from the archive alone, as the Sunday Week Ahead gathers it (ADR 0053), on local and Hosted Households alike.
+
+Homework is what the evening run read from Wilma. Wilma gives homework only the date of the lesson it was given in, so its `date` is the date or Finnish weekday ("torstaiksi") its text names, or else the school day after that lesson. A Brief's to-do for the same homework isn't listed beside it.
 
 | Argument | Type    | Default | Limits                                                |
 | -------- | ------- | ------- | ----------------------------------------------------- |
 | `days`   | integer | 7       | 1 to 31. Counts today.                                |
 | `kid`    | string  | all     | One Kid by name. Items for the whole family are kept. |
 
-Result fields: `from`, `to`, `days`, `as_of`, `kids` (a list of `kid`, a name or null for the whole family, and `items`), `held_back`, `missing_days`, `notes`. Each item has `ref`, `kind` (`event`, `exam`, `school_hours` or `due`), `date`, `time` (when it has one), `source`, `text` and sometimes `detail`. Items are by date, and an item's `ref` matches the message it came from in `recent_messages`.
+Result fields: `from`, `to`, `days`, `as_of`, `kids` (a list of `kid`, a name or null for the whole family, and `items`), `held_back`, `missing_days`, `notes`. Each item has `ref`, `kind` (`event`, `exam`, `homework`, `school_hours` or `due`), `date`, `time` (when it has one), `source`, `text` and sometimes `detail`; a homework item also has `subject` and `given`, the date of its lesson. Items are by date, and an item's `ref` matches the message it came from in `recent_messages`.
 
 ```json
 { "name": "upcoming", "arguments": { "days": 7 } }
@@ -223,6 +225,15 @@ Result fields: `from`, `to`, `days`, `as_of`, `kids` (a list of `kid`, a name or
           "source": "Wilma",
           "text": "Exam: English – Spelling test",
           "detail": "Spelling, words of chapter 4"
+        },
+        {
+          "ref": "m-3f9a61c0b274",
+          "kind": "homework",
+          "date": "2026-12-11",
+          "given": "2026-12-10",
+          "source": "Wilma",
+          "subject": "Matematiikka",
+          "text": "Tehtävät 5–7"
         },
         {
           "ref": "m-5be7720f09c3",

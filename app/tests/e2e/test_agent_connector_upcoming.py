@@ -227,6 +227,114 @@ def test_before_the_first_evening_run_the_agent_is_told_there_is_nothing_yet(cli
     assert any("hasn't archived" in note for note in result["notes"])
 
 
+# ── Homework (#1252)
+
+
+def homework(ext: str, kid: str, lesson: str, subject: str, text: str) -> dict[str, Any]:
+    """A homework Message as the Wilma collector archives it: headed by its lesson's date."""
+    return msg("wilma", ext, f"{lesson}T17:00:00+03:00",
+               f"[{lesson} Fri · yesterday]\nSubject: {subject}\nTeacher: {TEACHER}\nHomework: {text}",
+               sender=TEACHER, subject=f"Homework: {subject}", chat="homework", kid=kid,
+               metadata={"wilma_kind": "homework", "raw_id": ext.rsplit(":", 1)[-1],
+                         "student_number": "7731905", "lesson_date": lesson}).to_dict()
+
+
+ENGLISH = "homework:kilo:aa11"   # Friday's, due by the next school day: Monday
+MATHS = "homework:kilo:bb22"     # Leo's, due "torstaiksi": Thursday
+ESSAY = "homework:kilo:cc33"     # due on the date it names, past a week
+OLD = "homework:kilo:dd44"       # due last week
+# Saturday's evening: the homework the evening run read, and the Brief's Action Item for the
+# English one, which is listed once, as homework.
+HOMEWORK_EVENING = {
+    "generated_at": "2026-09-26T21:00:00",
+    "messages": [
+        homework(ENGLISH, "Mia Virtanen-Example", "2026-09-25", "Englanti", "Kirja s. 24–25, tehtävät 3 ja 4."),
+        homework(MATHS, "Leo Virtanen-Example", "2026-09-24", "Matematiikka", "Tehtävät 5–7 torstaiksi."),
+        homework(ESSAY, "Mia Virtanen-Example", "2026-09-25", "Äidinkieli", "Kirjoita essee, palautus 15.10."),
+    ],
+    "summary": {"per_kid": [{"kid": "Mia", "notices": [], "action_items": [
+        {"what": "English homework: book pp. 24–25, exercises 3 and 4", "by": "2026-09-28",
+         "refs": [ENGLISH], "ref_sources": {ENGLISH: ["wilma"]}, "source": ["wilma"]}]}],
+        "message_digest": ""},
+    "calendar_created": [],
+    "delivered": True,
+}
+OLD_EVENING = {
+    "generated_at": "2026-09-18T21:00:00",
+    "messages": [homework(OLD, "Mia Virtanen-Example", "2026-09-17", "Englanti", "Sanat kpl 3.")],
+    "summary": {"per_kid": [], "message_digest": ""}, "calendar_created": [], "delivered": True,
+}
+
+
+def archive_with_homework(harness) -> None:
+    archive(harness)
+    harness.write_archive("2026-09-26", HOMEWORK_EVENING)
+    harness.write_archive("2026-09-18", OLD_EVENING)
+
+
+def homework_items(result: dict[str, Any], kid: str | None) -> list[dict[str, Any]]:
+    return [i for i in kid_items(result, kid) if i["kind"] == "homework"]
+
+
+def test_homework_is_listed_per_kid_by_its_due_date_with_its_subject_and_ref(harness, client):
+    archive_with_homework(harness)
+
+    result = upcoming(client)
+
+    [english] = homework_items(result, "Mia")
+    assert english == {"ref": reference("wilma", ENGLISH), "kind": "homework", "date": "2026-09-28",
+                       "given": "2026-09-25", "source": "Wilma", "subject": "Englanti",
+                       "text": "Kirja s. 24–25, tehtävät 3 ja 4."}
+    [maths] = homework_items(result, "Leo")
+    assert (maths["date"], maths["subject"], maths["ref"]) == ("2026-10-01", "Matematiikka",
+                                                               reference("wilma", MATHS))
+    # The Brief's Action Item for the English homework isn't listed beside it.
+    assert "English homework" not in text_of(result)
+    # By date among the Kid's other items.
+    assert [i["date"] for i in kid_items(result, "Mia")] == sorted(i["date"] for i in kid_items(result, "Mia"))
+    assert any("homework" in note and "given" in note for note in result["notes"])
+
+
+def test_homework_due_past_the_window_or_already_due_is_left_out(harness, client):
+    archive_with_homework(harness)
+
+    week = text_of(upcoming(client))
+    month = upcoming(client, days=30)
+
+    assert "essee" not in week and "Sanat" not in week
+    [essay] = [i for i in homework_items(month, "Mia") if i["subject"] == "Äidinkieli"]
+    assert essay["date"] == "2026-10-15"
+    assert "Sanat" not in text_of(month)
+
+
+def test_one_kid_s_homework(harness, client):
+    archive_with_homework(harness)
+
+    result = upcoming(client, kid="Leo")
+
+    assert [k["kid"] for k in result["kids"]] == ["Leo"]
+    assert [i["subject"] for i in homework_items(result, "Leo")] == ["Matematiikka"]
+    assert "Englanti" not in text_of(result)
+
+
+def test_homework_reaches_a_hosted_household_s_agent_too_with_the_teacher_masked(harness, client):
+    archive_with_homework(harness)
+    harness.config["hosted"] = True
+
+    result = upcoming(client)
+
+    assert [i["subject"] for i in homework_items(result, "Mia")] == ["Englanti"]
+    assert TEACHER not in text_of(result) and "7731905" not in text_of(result)
+
+
+def test_the_description_mentions_homework(client):
+    answers = client.session({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+
+    tool = next(t for t in answers[2]["result"]["tools"] if t["name"] == "upcoming")
+    assert "homework" in tool["description"] and "läksyt" in tool["description"]
+    assert "homework" in tool["description"].split("each with its kind")[1]
+
+
 def test_no_secret_reaches_the_agent_or_the_log(harness, client):
     archive(harness)
 

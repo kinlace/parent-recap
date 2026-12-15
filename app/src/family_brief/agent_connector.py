@@ -16,7 +16,8 @@ Tools:
   Never Wilma or eVaka, and never the evening run's state: a message the agent saw still reaches
   that evening's Brief.
 - `upcoming`: the events, exams, Changed School Hours and Action Items due in the next days, per
-  Kid, gathered from the archive as Sunday's Week Ahead gathers them (ADR 0053).
+  Kid, gathered from the archive as Sunday's Week Ahead gathers them (ADR 0053), and the homework
+  Wilma gave, by when it is due (#1252).
 
 Each call of a tool is counted per day (agent_connector_calls.py), by the tool's name only.
 
@@ -711,7 +712,8 @@ def upcoming(cfg: Config, now: datetime, days: int = UPCOMING_DAYS, kid: str | N
     events, exams and Changed School Hours, and the Action Items due, through the AI filter for
     agents. The items are gathered as the Week Ahead gathers them (ADR 0053), from the archive
     alone: the Sources' events the evening Briefs listed and Wilma's exams and timetables, newest
-    evening first, then the Briefs of the last evenings that reached the parents, each thing once."""
+    evening first, then the Briefs of the last evenings that reached the parents, each thing once.
+    Wilma's homework is listed by when it is due, in place of a Brief's Action Item for it."""
     _check_days(days)
     want_kid = _kid_named(cfg, kid) if kid else None
     tz = ZoneInfo(cfg.timezone)
@@ -745,7 +747,14 @@ def upcoming(cfg: Config, now: datetime, days: int = UPCOMING_DAYS, kid: str | N
     agent = AgentFilter(cfg, [m for e in evenings for m in e.messages])
     kids = [k.called() for k in cfg.kids]
     rows: list[tuple[str | None, date, int, dict[str, Any]]] = []
+    homework = [(m, due) for m in shown if (due := _homework_due(m)) and due in window]
+    listed = {(m.source, m.external_id) for m, _ in homework}
+    for m, due in homework:
+        who = _kid_of(cfg, m)
+        rows.append((who if who in kids else None, due, 1, _homework_item(agent, m, due)))
     for item in week:
+        if item.due and item.refs and set(item.refs) <= listed:
+            continue  # the Brief's Action Item for homework listed above: once, as homework
         rows.append((item.kid if item.kid in kids else None, item.day, 1, _week_item(agent, item)))
     for who, hours, m in _changed_hours(cfg, shown, set(window)):
         rows.append((who, hours.day, 0, {
@@ -775,6 +784,10 @@ def upcoming(cfg: Config, now: datetime, days: int = UPCOMING_DAYS, kid: str | N
              "Kid. Items come from what Parent Recap already collected: the Sources' events and exams and "
              "the evening Briefs of the last four weeks. A to-do done since still shows, and something moved "
              "since may show on both days."]
+    if homework:
+        notes.append("A homework item's date is when it is due: the date or weekday its text names, or else the "
+                     "school day after the lesson it was given in (given), as Wilma gives homework no due date. "
+                     "Homework done since still shows.")
     if result["as_of"] is None:
         notes.append("The archive has no evening yet: the evening run hasn't archived anything, so nothing "
                      "is known to be coming up.")
@@ -822,6 +835,63 @@ def _exam_event(cfg: Config, m: Message, tz: ZoneInfo) -> CalendarEvent | None:
 
 
 _EXAM_TIME = re.compile(r"^Time: (\d{1,2})[:.](\d{2})\b", re.MULTILINE)
+
+# What a teacher's homework text says it is due by (#1252): a day and month, "15.10." or
+# "15.10.2026", or a school weekday as Finnish says "for Thursday", "torstaiksi".
+_HOMEWORK_DATE = re.compile(r"(?<![\d.])(\d{1,2})\.(\d{1,2})\.(?:(\d{4})(?!\d))?")
+_HOMEWORK_WEEKDAY = re.compile(r"\b(maanantai|tiistai|keskiviiko|torstai|perjantai)ksi\b", re.IGNORECASE)
+_WEEKDAYS_FI = ("maanantai", "tiistai", "keskiviiko", "torstai", "perjantai")
+# How far past its lesson a date in a homework's text may be to count as its due date, so a chapter
+# number such as "3.2." isn't read as one.
+_HOMEWORK_DUE_WITHIN = timedelta(days=120)
+_HOMEWORK_LINE = re.compile(r"^Homework: (.*)$", re.MULTILINE)
+
+
+def _homework_due(m: Message) -> date | None:
+    """When a Wilma homework Message is due, or None for any other Message. Wilma gives homework the
+    date of its lesson only, so it is the date or weekday the teacher's text names after that
+    lesson, or else the school day after it, when homework is usually due."""
+    if m.source != "wilma" or m.metadata.get("wilma_kind") != "homework":
+        return None
+    try:
+        lesson = date.fromisoformat(str(m.metadata.get("lesson_date")))
+    except ValueError:
+        return None
+    text = _homework_text(m)
+    for found in _HOMEWORK_DATE.finditer(text):
+        day, month, year = int(found[1]), int(found[2]), found[3]
+        for y in ([int(year)] if year else [lesson.year, lesson.year + 1]):
+            try:
+                due = date(y, month, day)
+            except ValueError:
+                break
+            if lesson < due <= lesson + _HOMEWORK_DUE_WITHIN:
+                return due
+    if weekday := _HOMEWORK_WEEKDAY.search(text):
+        wanted = _WEEKDAYS_FI.index(weekday[1].casefold())
+        return lesson + timedelta(days=(wanted - lesson.weekday() - 1) % 7 + 1)
+    return next(lesson + timedelta(days=n) for n in range(1, 4) if (lesson + timedelta(days=n)).weekday() < 5)
+
+
+def _homework_text(m: Message) -> str:
+    """What a homework Message says to do: its body's "Homework:" line, as the collector writes it."""
+    found = _HOMEWORK_LINE.search(m.body or "")
+    return found[1].strip() if found else (m.body or "")
+
+
+def _homework_item(agent: AgentFilter, m: Message, due: date) -> dict[str, Any]:
+    """A homework as the agent reads it: when it is due, the lesson it was given in, its subject,
+    what to do and the ref recent_messages gives its Message."""
+    out: dict[str, Any] = {
+        "ref": reference(m.source, m.external_id),
+        "kind": "homework",
+        "date": due.isoformat(),
+        "given": str(m.metadata["lesson_date"]),
+        "source": sources.label_of(m.source),
+        "subject": agent.text((m.subject or "").removeprefix("Homework").lstrip(": ")) or None,
+        "text": agent.text(_homework_text(m)),
+    }
+    return {k: v for k, v in out.items() if v is not None}
 
 
 def _changed_hours(cfg: Config, messages: list[Message], window: set[date]
@@ -968,13 +1038,14 @@ TOOLS: list[dict[str, Any]] = [
         "title": "Coming up for the kids: exams, trips, things to bring, days off",
         "description": (
             "What is coming up for each kid from today through the next days (7 by default, today "
-            "included): exams (koe, kokeet), trips (retki), days off and days with changed school hours, "
-            "school and club events such as a parents' evening (vanhempainilta) or hobby practice "
-            "(harrastus), and to-dos with their due date, such as what to bring or pack, a permission slip "
-            "to sign or a reply a teacher asked for. For questions such as \"what does the younger one need "
-            "to bring tomorrow?\", \"when is the next exam?\", \"what's coming up this week?\" or \"does "
-            "school finish early on Monday?\". Items are grouped by kid and dated, each with its kind "
-            "(event, exam, school_hours or due), Source and a stable ref; an item with kid null is for the "
+            "included): exams (koe, kokeet), homework (läksyt) with its subject and due date, trips (retki), "
+            "days off and days with changed school hours, school and club events such as a parents' evening "
+            "(vanhempainilta) or hobby practice (harrastus), and to-dos with their due date, such as what to "
+            "bring or pack, a permission slip to sign or a reply a teacher asked for. For questions such as "
+            "\"what does the younger one need to bring tomorrow?\", \"when is the next exam?\", \"is there "
+            "homework for Monday?\", \"what's coming up this week?\" or \"does school finish early on "
+            "Monday?\". Items are grouped by kid and dated, each with its kind (event, exam, homework, "
+            "school_hours or due), Source and a stable ref; an item with kid null is for the "
             f"whole family. {_ONE_CALL} Other people appear as placeholders such as \"teacher B\". {_AS_OF}"),
         "inputSchema": {
             "type": "object",
