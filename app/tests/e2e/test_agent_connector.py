@@ -729,10 +729,10 @@ def test_a_hosted_household_s_refresh_reads_wilma_at_most_every_15_minutes(harne
     answers = client.session({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 
     tools = {t["name"]: t for t in answers[2]["result"]["tools"]}
-    assert list(tools) == ["list_sources", "recent_messages", "brief", "refresh", "upcoming"]
+    assert list(tools) == ["list_sources", "recent_messages", "brief", "refresh", "upcoming", "school_record"]
     for name, tool in tools.items():
         assert tool["annotations"] == {"readOnlyHint": True, "destructiveHint": False,
-                                       "openWorldHint": name == "refresh"}, name
+                                       "openWorldHint": name in ("refresh", "school_record")}, name
     assert tools["recent_messages"]["inputSchema"]["properties"]["days"]["maximum"] == 30
     description = tools["refresh"]["description"]
     assert "Wilma" in description and "15 minutes" in description

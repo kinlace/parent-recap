@@ -65,8 +65,10 @@ PROGRAM = "/usr/local/lib/parent-recap/bin/parent-recap"
 AGENT_CONNECTOR = [PROGRAM, "agent-connector"]
 HOUSEHOLD = re.compile(r"ph-[0-9a-f]{8}")  # a Hosted Household's user, as signup/host.py makes it
 CALL_SECONDS = 30
-# A refresh signs in to Wilma and reads it (ADR 0060), which takes longer than reading the archive.
+# A refresh signs in to Wilma and reads it (ADR 0060), and a Live Read reads it and may sign in
+# (ADR 0063), which takes longer than reading the archive.
 REFRESH_SECONDS = 90
+READS_WILMA = frozenset({"refresh", "school_record"})
 WAIT_SECONDS = 5  # how long a call waits for its Household's, or the server's, turn before 429
 AT_ONCE = 4
 CALLS_PER_HOUR, CALLS_PER_DAY = 60, 500  # per connection: its grant, whose access token changes hourly
@@ -233,7 +235,7 @@ class Service:
                           ensure_ascii=False) + "\n"
         params = request.get("params")
         refreshing = (request.get("method") == "tools/call" and isinstance(params, dict)
-                      and params.get("name") == "refresh")
+                      and params.get("name") in READS_WILMA)
         seconds = self.refresh_seconds if refreshing else self.call_seconds
         try:
             code, out = self.host.run_as(household, AGENT_CONNECTOR, line, seconds)

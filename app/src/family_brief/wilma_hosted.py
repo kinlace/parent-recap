@@ -32,6 +32,7 @@ import json
 import logging
 import os
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -73,6 +74,39 @@ def v1_keys(url: str, username: str, password: str) -> set[str]:
     addresses = {a[:-1] if a.endswith("/") else a for a in (url, setup_wilma.normalized(url))}
     return {hashlib.sha256(f"{a}\n{username.lower()}\n{password}".encode()).hexdigest()
             for a in addresses}
+
+
+def v2_keys(url: str, username: str) -> set[str]:
+    """The v2 keys the CLI saves a login's session under, which hold nothing of the password: with
+    the address as `v1_keys` takes it."""
+    from . import setup_wilma
+    addresses = {a[:-1] if a.endswith("/") else a for a in (url, setup_wilma.normalized(url))}
+    return {hashlib.sha256(f"wilmai-session-v2\n{a}\n{username.lower()}".encode()).hexdigest()
+            for a in addresses}
+
+
+# How old a saved session the CLI still tries (SESSION_TTL_MS in session-store.js): an older one it
+# doesn't, and signs in again.
+SESSION_TTL = timedelta(hours=6)
+
+
+def session_saved_at(url: str, username: str, now: datetime, path: Path | None = None) -> datetime | None:
+    """When the CLI saved the session of the login it continues, which it saves only when it signs
+    in (`onLogin` in wilma-client, `rememberSession` in agent-data.js): so when it last signed in. None
+    when it has no session it would try at `now`, so its next command signs in."""
+    try:
+        saved = json.loads((path or sessions_path()).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(saved, dict):
+        return None
+    times = [entry["savedAt"] for key in v2_keys(url, username)
+             if isinstance(entry := saved.get(key), dict) and isinstance(entry.get("state"), str)
+             and isinstance(entry.get("savedAt"), (int, float)) and not isinstance(entry["savedAt"], bool)]
+    if not times:
+        return None
+    at = datetime.fromtimestamp(max(times) / 1000, tz=timezone.utc)
+    return at if now - at <= SESSION_TTL else None
 
 
 def sessions_path() -> Path:
