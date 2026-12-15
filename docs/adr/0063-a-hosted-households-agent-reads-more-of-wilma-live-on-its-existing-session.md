@@ -9,10 +9,10 @@ A Hosted Household's agent could answer about Wilma only from the evening run's 
 So a Hosted Household's Agent Connector gets Live Reads: two more tools that read Wilma when the parent asks, through the wilma CLI, out through the Wilma egress (ADR 0046), and through the AI filter like every other answer (ADR 0056). The connector then has seven tools:
 
 - **`school_record`**, for one Kid or all and a span of days: grades and the gradebook, lesson notes (absences, late arrivals, forgotten homework and the teachers' feedback), and the printouts Wilma lists, each printout with a `ref`.
-- **`open`**, for one `ref` from `recent_messages`, `upcoming` or `school_record`: the whole Wilma message or news item, or one attachment or printout, read from Wilma now.
+- **`open`**, for one `ref` from `recent_messages`, `upcoming` or `school_record`: the whole Wilma message or news item, or one attachment or printout. It never marks anything read in Wilma: Wilma marks a message read whenever its text is fetched, even as JSON, and offers no way to read it unread, so `open` gives a message's text from the archive, where the evening run or `refresh` put it. A message that came after them is still unread in Wilma, and `open` says so and leaves it: only `refresh`, which reads new messages as the evening run does, opens it. News items, their attachments and printouts have no read state in Wilma, so `open` reads those from Wilma now.
 - Homework joins `upcoming`, from the evening run's archive, which already reads it.
 
-The existing five tools keep answering from the archive; only `refresh`, `school_record` and `open` reach Wilma.
+The existing five tools keep answering from the archive; only `refresh`, `school_record` and `open` reach Wilma, and only `refresh` changes anything there.
 
 ## The limits
 
@@ -32,7 +32,7 @@ ADR 0060's 15 minutes bounded sign-ins: each `refresh` signed in to Wilma from t
 
 ## Consequences
 
-- Opening a Wilma message marks it read in Wilma, as the evening run already does (#1177).
+- `open` keeps the parent's unread badge in Wilma as it was, so the connector's read-only promise holds for it; a message newer than the last evening run or `refresh` can't be opened until one of them has read it (#1177).
 - A lesson note that looks sensitive, such as about special support, is held back from the agent like a Held-back Message and only counted; grades are shown.
 - Attachments and printouts pass through the server to the agent and aren't kept; the archive stays as ADR 0057 has it.
 - More Wilma traffic leaves through the home Mac (ADR 0046); if Visma objects or the proxy struggles, the 20 shrinks or Live Reads go away, as ADR 0060 said of `refresh`.
