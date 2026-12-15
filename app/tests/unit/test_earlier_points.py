@@ -1,11 +1,14 @@
 """The earlier Briefs' points tonight's Brief gets (archive.recent_points), and whether one of
 their to-dos makes a quiet night worth a Brief (archive.has_re_reminder). An earlier to-do is
 re-reminded only on the evening before it is due (#1051), however long ago it was first told,
-unless the Household chose to be re-reminded every evening until then (#1054)."""
+unless the Household chose to be re-reminded every evening until then (#1054). An older night's
+notice comes again when it names tomorrow's date (#1272)."""
 from __future__ import annotations
 
 import json
 from datetime import date, timedelta
+
+import pytest
 
 from conftest import default_config
 from family_brief.actions import archive
@@ -97,3 +100,36 @@ def test_with_daily_a_to_do_due_later_makes_a_quiet_night_worth_a_brief(tmp_path
     points = archive.recent_points(cfg, TODAY)
     assert archive.has_re_reminder(points, TODAY, "daily")
     assert not archive.has_re_reminder(points, TODAY, "once")
+
+
+# ── An older night's notices that name tomorrow (#1272)
+
+def test_an_older_night_gives_its_notices_that_name_tomorrow(tmp_path):
+    # A day's special hours told two weeks ahead still reach the evening before that day.
+    cfg = _config(tmp_path)
+    _night(cfg, 14, notice="Theme week: Mon 12 Oct 9:00–14:00, Tue 13 Oct 9:00–13:00")
+    _night(cfg, 10, notice="Class photo on Wed 14 Oct")
+
+    assert _points(cfg) == [("2026-09-27", ["Theme week: Mon 12 Oct 9:00–14:00, Tue 13 Oct 9:00–13:00"], [])]
+
+
+@pytest.mark.parametrize("text, named", [
+    ("2026-10-12 short day", True),
+    ("ma 12.10. koulua klo 9.00–14.00", True),
+    ("12.10.2026 koulua", True),
+    ("10月12日 周一 09:00–14:00", True),
+    ("10 月 12 号上课", True),
+    ("Mon 12 Oct 9:00–14:00", True),
+    ("October 12th: short day", True),
+    ("12th of October", True),
+    ("Monday: usual hours", False),
+    ("12.11. retki", False),
+    ("koulua klo 12.10 alkaen", False),
+    ("10.–12.10. teemaviikko", False),
+    ("2026-10-120", False),
+    ("10月2日 周五", False),
+    ("Oct 1", False),
+    ("112 Oct", False),
+])
+def test_a_notice_names_a_day_by_its_day_and_month(text, named):
+    assert archive.names_day(text, date(2026, 10, 12)) is named
