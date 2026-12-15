@@ -239,21 +239,23 @@ def homework(ext: str, kid: str, lesson: str, subject: str, text: str) -> dict[s
                          "student_number": "7731905", "lesson_date": lesson}).to_dict()
 
 
-ENGLISH = "homework:kilo:aa11"   # Friday's, due by the next school day: Monday
+ENGLISH = "homework:kilo:aa11"   # Friday's, due when the Brief's Action Item for it says: Tuesday
 MATHS = "homework:kilo:bb22"     # Leo's, due "torstaiksi": Thursday
 ESSAY = "homework:kilo:cc33"     # due on the date it names, past a week
 OLD = "homework:kilo:dd44"       # due last week
+READING = "homework:kilo:ee55"   # Leo's Friday's, naming chapters only: due the next school day, Monday
 # Saturday's evening: the homework the evening run read, and the Brief's Action Item for the
-# English one, which is listed once, as homework.
+# English one, which is listed once, as homework, by the Action Item's day.
 HOMEWORK_EVENING = {
     "generated_at": "2026-09-26T21:00:00",
     "messages": [
         homework(ENGLISH, "Mia Virtanen-Example", "2026-09-25", "Englanti", "Kirja s. 24–25, tehtävät 3 ja 4."),
         homework(MATHS, "Leo Virtanen-Example", "2026-09-24", "Matematiikka", "Tehtävät 5–7 torstaiksi."),
         homework(ESSAY, "Mia Virtanen-Example", "2026-09-25", "Äidinkieli", "Kirjoita essee, palautus 15.10."),
+        homework(READING, "Leo Virtanen-Example", "2026-09-25", "Ympäristöoppi", "Lue kpl 12.1."),
     ],
     "summary": {"per_kid": [{"kid": "Mia", "notices": [], "action_items": [
-        {"what": "English homework: book pp. 24–25, exercises 3 and 4", "by": "2026-09-28",
+        {"what": "English homework: book pp. 24–25, exercises 3 and 4", "by": "2026-09-29",
          "refs": [ENGLISH], "ref_sources": {ENGLISH: ["wilma"]}, "source": ["wilma"]}]}],
         "message_digest": ""},
     "calendar_created": [],
@@ -282,10 +284,11 @@ def test_homework_is_listed_per_kid_by_its_due_date_with_its_subject_and_ref(har
     result = upcoming(client)
 
     [english] = homework_items(result, "Mia")
-    assert english == {"ref": reference("wilma", ENGLISH), "kind": "homework", "date": "2026-09-28",
+    assert english == {"ref": reference("wilma", ENGLISH), "kind": "homework", "date": "2026-09-29",
                        "given": "2026-09-25", "source": "Wilma", "subject": "Englanti",
                        "text": "Kirja s. 24–25, tehtävät 3 ja 4."}
-    [maths] = homework_items(result, "Leo")
+    reading, maths = homework_items(result, "Leo")
+    assert (reading["date"], reading["subject"]) == ("2026-09-28", "Ympäristöoppi")  # chapters aren't dates
     assert (maths["date"], maths["subject"], maths["ref"]) == ("2026-10-01", "Matematiikka",
                                                                reference("wilma", MATHS))
     # The Brief's Action Item for the English homework isn't listed beside it.
@@ -313,7 +316,7 @@ def test_one_kid_s_homework(harness, client):
     result = upcoming(client, kid="Leo")
 
     assert [k["kid"] for k in result["kids"]] == ["Leo"]
-    assert [i["subject"] for i in homework_items(result, "Leo")] == ["Matematiikka"]
+    assert [i["subject"] for i in homework_items(result, "Leo")] == ["Ympäristöoppi", "Matematiikka"]
     assert "Englanti" not in text_of(result)
 
 

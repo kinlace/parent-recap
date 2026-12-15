@@ -195,7 +195,7 @@ Result fields: `as_of` (now), `since` (the last evening run), `refreshed` (the S
 
 What is coming up per Kid from today through the next `days` days, counting today: events, exams, homework, days with changed school hours and to-dos with a due date. It is gathered from the archive alone, as the Sunday Week Ahead gathers it (ADR 0053), on local and Hosted Households alike.
 
-Homework is what the evening run read from Wilma. Wilma gives homework only the date of the lesson it was given in, so its `date` is the date or Finnish weekday ("torstaiksi") its text names, or else the school day after that lesson. A Brief's to-do for the same homework isn't listed beside it.
+Homework is what the evening run read from Wilma. Wilma gives homework only the date of the lesson it was given in, so its `date` is the due date an evening Brief's to-do for it gave, or else the date ("15.10.") or Finnish weekday ("torstaiksi") its text names, or else the school day after that lesson. That to-do isn't listed beside it.
 
 | Argument | Type    | Default | Limits                                                |
 | -------- | ------- | ------- | ----------------------------------------------------- |
