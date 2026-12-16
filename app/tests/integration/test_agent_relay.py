@@ -15,6 +15,7 @@ reaches it in moments; and the agents service, alone, can ask which key a connec
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime
 import importlib.util
 import json
@@ -434,3 +435,167 @@ def test_the_agents_service_alone_learns_which_key_a_connected_hostname_is(tmp_p
         await without.stop()
 
     run(scenario)
+
+
+# ── Rate limits and flow control (#1267)
+
+class Answering(Computer):
+    """A test computer whose answer depends on the question: `answers` maps a word in it to the
+    answer, and anything else gets ANSWER."""
+
+    def __init__(self, connection: Any, tmp_path: Path, answers: dict[bytes, bytes]) -> None:
+        super().__init__(connection, tmp_path)
+        self.answers = answers
+
+    async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        question = await reader.read(65536)
+        self.heard.append(question)
+        writer.write(next((a for word, a in self.answers.items() if word in question), ANSWER))
+        with contextlib.suppress(ConnectionError, OSError):
+            await writer.drain()
+        writer.close()
+
+
+def test_a_hostname_opening_streams_too_fast_is_cut_off_and_other_households_are_not(tmp_path, caplog):
+    caplog.set_level(logging.INFO)
+
+    async def scenario() -> None:
+        relay = await gateway(tmp_path, FakeKeys(), limits=gw.Limits(streams_per_minute=6, stream_burst=3))
+        (tmp_path / "one").mkdir()
+        (tmp_path / "two").mkdir()
+        one = Computer(await connect(relay), tmp_path / "one")
+        two = Computer(await connect(relay, OTHER_KEY), tmp_path / "two")
+        await one.start()
+        await two.start()
+
+        for _ in range(3):
+            assert (await ask(relay, one.host, one.client_ctx))[1] == ANSWER
+        with pytest.raises((ConnectionError, ssl.SSLError, asyncio.IncompleteReadError)):
+            await ask(relay, one.host, one.client_ctx)  # the fourth within the minute: closed unanswered
+        assert len(one.heard) == 3
+        assert (await ask(relay, two.host, two.client_ctx))[1] == ANSWER  # another Household's own limit
+
+        await one.stop()
+        await two.stop()
+        await relay.stop()
+
+    run(scenario)
+    limited = [r.getMessage() for r in caplog.records if r.name == "agent-relay" and "limited" in r.getMessage()]
+    assert limited == ["relay limited household=household-1 limit=streams"]
+
+
+def test_a_key_that_reconnects_too_often_gets_429_before_bifrost_is_asked(tmp_path):
+    async def scenario() -> None:
+        keys = FakeKeys()
+        asked: list[str] = []
+
+        def counting(path: str, body: dict | None = None) -> dict:
+            asked.append(path)
+            return keys(path, body)
+        relay = await gateway(tmp_path, counting, limits=gw.Limits(connects_per_hour=60, connect_burst=2))
+        for _ in range(2):
+            (await connect(relay)).close()
+        before = len(asked)
+        with pytest.raises(mac.RelayLimited) as limited:
+            await connect(relay)
+        assert limited.value.retry_after >= 1
+        assert not isinstance(limited.value, mac.RelayRefused)
+        assert len(asked) == before  # the key wasn't even looked up
+        (await connect(relay, OTHER_KEY)).close()  # another key has its own
+        await relay.stop()
+
+    run(scenario)
+
+
+def test_a_households_bytes_are_paced_to_its_rate(tmp_path):
+    big = b"HTTP/1.1 200 OK\r\n\r\n" + b"x" * 600_000
+
+    async def scenario() -> None:
+        relay = await gateway(tmp_path, FakeKeys(),
+                              limits=gw.Limits(bytes_per_second=400_000, byte_burst=200_000))
+        computer = Computer(await connect(relay), tmp_path, answer=big)
+        await computer.start()
+
+        since = asyncio.get_running_loop().time()
+        assert (await ask(relay, computer.host, computer.client_ctx))[1] == big
+        assert asyncio.get_running_loop().time() - since >= 0.9  # (600 kB - 200 kB) at 400 kB/s
+        await computer.stop()
+        await relay.stop()
+
+    run(scenario)
+
+
+def test_an_agent_that_stops_reading_loses_its_stream_without_stalling_the_households_others(tmp_path):
+    huge = b"HTTP/1.1 200 OK\r\n\r\n" + b"y" * (48 * 1024 * 1024)
+
+    async def scenario() -> None:
+        relay = await gateway(tmp_path, FakeKeys())
+        computer = Answering(await connect(relay), tmp_path, {b"huge": huge})
+        await computer.start()
+
+        sni_host, sni_port = relay.sni_address
+        reader, writer = await asyncio.open_connection(sni_host, sni_port, ssl=computer.client_ctx,
+                                                       server_hostname=computer.host)
+        writer.write(b"GET /huge HTTP/1.1\r\n\r\n")  # and never reads the answer
+        await writer.drain()
+        await until(lambda: len(computer.heard) == 1)
+
+        assert (await ask(relay, computer.host, computer.client_ctx))[1] == ANSWER
+        writer.close()
+        await computer.stop()
+        await relay.stop()
+
+    run(scenario)
+
+
+def test_a_stream_the_computers_server_doesnt_read_is_closed_and_the_connection_keeps_serving(tmp_path):
+    async def scenario() -> None:
+        relay = await gateway(tmp_path, FakeKeys())
+        connection = await connect(relay)
+        server_ctx, _, client_ctx = certificate(connection.host, tmp_path)
+        stuck = asyncio.Event()
+
+        async def never_reads(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            first = await reader.read(5)
+            if first.startswith(b"GET /"):
+                writer.write(ANSWER)
+                await writer.drain()
+                writer.close()
+                return
+            stuck.set()
+            await asyncio.sleep(60)
+        server = await asyncio.start_server(never_reads, "127.0.0.1", 0, ssl=server_ctx)
+        serving = asyncio.create_task(connection.serve(("127.0.0.1", server.sockets[0].getsockname()[1])))
+
+        sni_host, sni_port = relay.sni_address
+        reader, writer = await asyncio.open_connection(sni_host, sni_port, ssl=client_ctx,
+                                                       server_hostname=connection.host)
+
+        async def flood() -> None:
+            with contextlib.suppress(ConnectionError, OSError, ssl.SSLError):
+                for _ in range(64 * 16):
+                    writer.write(b"z" * 65536)
+                    await writer.drain()
+        flooding = asyncio.create_task(flood())
+        await asyncio.wait_for(stuck.wait(), 5)
+        try:  # closed by the computer's side, which the agent sees as an end or a broken pipe
+            assert await asyncio.wait_for(reader.read(), 20) == b""
+        except (ConnectionError, ssl.SSLError):
+            pass
+        flooding.cancel()
+        await asyncio.gather(flooding, return_exceptions=True)
+
+        assert (await ask(relay, connection.host, client_ctx, question=b"GET / HTTP/1.1\r\n\r\n"))[1] == ANSWER
+        connection.close()
+        await serving
+        server.close()
+        await relay.stop()
+
+    run(scenario)
+
+
+def test_limits_come_from_the_settings_file():
+    limits = gw.Limits.from_env({"AGENT_RELAY_STREAMS_PER_MINUTE": "30", "AGENT_RELAY_CONNECTS_PER_HOUR": "12",
+                                 "AGENT_RELAY_BYTES_PER_SECOND": "1000"})
+    assert (limits.streams_per_minute, limits.connects_per_hour, limits.bytes_per_second) == (30, 12, 1000)
+    assert gw.Limits.from_env({}) == gw.Limits()

@@ -31,8 +31,17 @@ And the service, alone, may ask on CONNECT_LISTEN which Gateway Key a connected 
 Recipients. Both are under the key the service shares with the relays (AGENTS_MAIL_KEY); without
 it, neither is asked or answered.
 
-Nothing of a stream is kept, and the log has per Household only when its computer connected and
-disconnected, and for each stream its byte counts and how long it lasted.
+Rate limits (#1267), so that one computer or agent can't load the gateway (`Limits`, set in the
+settings file): a key may connect only so often, counted before Bifrost is asked, and gets 429
+with Retry-After past it; a hostname may have only so many streams opened a minute, and the ones
+past it are closed unanswered; and each Household's bytes, both ways, are paced to a rate. A
+stream whose agent stops reading is closed once MAX_BUFFERED bytes wait for it, rather than
+holding up the Household's other streams.
+
+Nothing of a stream is kept, and the log has metadata only: per Household (by its key's name) when
+its computer connected and disconnected, when a limit cut it off, and for each stream its byte
+counts and how long it lasted. Never a key, an agent's address or a byte of a stream, which is
+encrypted for the computer anyway.
 
 Python's standard library only, like brief_relay.py, beside which it is installed and whose
 Bifrost client it uses.
@@ -41,6 +50,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import json
 import logging
 import os
@@ -51,7 +61,8 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any
 
@@ -85,8 +96,86 @@ MAX_RECORD = 16384 + 256
 RECHECK_EVERY = 300.0
 PING_EVERY = 30.0
 DEAD_AFTER = 90.0
-# Streams one computer may have open at once (rate limits per key are #1267's).
+# Streams one computer may have open at once.
 MAX_STREAMS = 100
+# Bytes that may wait for an agent that isn't reading before its stream is closed (#1267).
+MAX_BUFFERED = 4 * 1024 * 1024
+# How long a limit's refusal isn't logged again for the same Household.
+LIMITED_LOG_EVERY = 60.0
+
+
+# ── Rate limits (#1267)
+
+@dataclass(frozen=True)
+class Limits:
+    """Per key: connections a computer may open (an hour, and at once in a burst). Per hostname:
+    agents' streams opened (a minute, and a burst), and bytes both ways (a second, and a burst)."""
+
+    connects_per_hour: float = 60
+    connect_burst: float = 10
+    streams_per_minute: float = 120
+    stream_burst: float = 60
+    bytes_per_second: float = 1024 * 1024
+    byte_burst: float = 8 * 1024 * 1024
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str]) -> Limits:
+        """From AGENT_RELAY_CONNECTS_PER_HOUR and the like, each the field's name in capitals."""
+        given = {f.name: float(env[f"AGENT_RELAY_{f.name.upper()}"]) for f in fields(cls)
+                 if env.get(f"AGENT_RELAY_{f.name.upper()}")}
+        return cls(**given)
+
+
+class Bucket:
+    """A token bucket: `rate` a second, at most `burst` saved up."""
+
+    def __init__(self, rate: float, burst: float, clock: Callable[[], float] = time.monotonic) -> None:
+        self.rate, self.burst, self.clock = rate, burst, clock
+        self.tokens, self.at = burst, clock()
+
+    def _fill(self) -> None:
+        now = self.clock()
+        self.tokens = min(self.burst, self.tokens + (now - self.at) * self.rate)
+        self.at = now
+
+    def take(self, n: float = 1) -> bool:
+        """Takes `n` if there are; whether there were."""
+        self._fill()
+        if self.tokens < n:
+            return False
+        self.tokens -= n
+        return True
+
+    def retry_after(self, n: float = 1) -> float:
+        self._fill()
+        return max(0.0, (n - self.tokens) / self.rate)
+
+    def owe(self, n: float) -> float:
+        """Takes `n`, into debt if need be; how long to wait until the debt is paid."""
+        self._fill()
+        self.tokens -= n
+        return max(0.0, -self.tokens / self.rate)
+
+    @property
+    def full(self) -> bool:
+        self._fill()
+        return self.tokens >= self.burst
+
+
+class Buckets:
+    """A bucket per name, made full when first asked; full ones are let go now and then, so the
+    names a stranger makes up don't pile up."""
+
+    def __init__(self, rate: float, burst: float) -> None:
+        self.rate, self.burst = rate, burst
+        self.by_name: dict[str, Bucket] = {}
+
+    def __getitem__(self, name: str) -> Bucket:
+        if name not in self.by_name:
+            if len(self.by_name) >= 10_000:
+                self.by_name = {n: b for n, b in self.by_name.items() if not b.full}
+            self.by_name[name] = Bucket(self.rate, self.burst)
+        return self.by_name[name]
 
 
 # ── The ClientHello's server name
@@ -164,8 +253,9 @@ class Tunnel:
     """One computer's connection: the streams forwarded over it."""
 
     def __init__(self, key: Key, value: str, host: str, reader: asyncio.StreamReader,
-                 writer: asyncio.StreamWriter) -> None:
+                 writer: asyncio.StreamWriter, pace: Bucket | None = None) -> None:
         self.key, self.value, self.host = key, value, host
+        self.pace = pace
         self.reader, self.writer = reader, writer
         self.streams: dict[int, Counted] = {}
         self.next_id = 0
@@ -209,10 +299,12 @@ class Tunnel:
             if kind == DATA:
                 agent = self.streams.get(stream)
                 if agent is not None:
-                    try:
+                    await self.paced(len(payload))
+                    # Not waiting for this agent to read, which would hold up the others: one that
+                    # falls MAX_BUFFERED behind loses its stream.
+                    if not agent.closing:
                         agent.write(payload)
-                        await agent.drain()
-                    except ConnectionError:
+                    if agent.closing or agent.buffered > MAX_BUFFERED:
                         self.close_stream(stream)
                         await self.send(CLOSE, stream)
             elif kind == CLOSE:
@@ -221,6 +313,11 @@ class Tunnel:
                 await self.send(PONG, stream)
             elif kind != PONG:
                 return
+
+    async def paced(self, n: int) -> None:
+        """Waits for `n` bytes of the Household's rate."""
+        if self.pace is not None and (wait := self.pace.owe(n)) > 0:
+            await asyncio.sleep(wait)
 
 
 # ── The relay
@@ -233,8 +330,14 @@ class AgentRelay:
     def __init__(self, keys: Bifrost, state: Path, domain: str,
                  recheck_every: float = RECHECK_EVERY, ping_every: float = PING_EVERY,
                  dead_after: float = DEAD_AFTER, grants: Callable[[], dict[str, Any]] | None = None,
-                 grants_every: float = GRANTS_EVERY, agents_key: str = "") -> None:
+                 grants_every: float = GRANTS_EVERY, agents_key: str = "",
+                 limits: Limits | None = None) -> None:
         self.keys, self.domain = keys, domain.lower().strip(".")
+        self.limits = limits or Limits()
+        self.connects = Buckets(self.limits.connects_per_hour / 3600, self.limits.connect_burst)
+        self.opened = Buckets(self.limits.streams_per_minute / 60, self.limits.stream_burst)
+        self.paces = Buckets(self.limits.bytes_per_second, self.limits.byte_burst)
+        self.limited_at: dict[tuple[str, str], float] = {}
         self.hosts = Hosts(state)
         self.recheck_every, self.ping_every, self.dead_after = recheck_every, ping_every, dead_after
         self.grants, self.grants_every, self.agents_key = grants, grants_every, agents_key
@@ -289,13 +392,14 @@ class AgentRelay:
             try:
                 key, value = await self._key(head)
             except Refused as e:
-                writer.write(f"HTTP/1.1 {e.status} {e.reason}\r\nContent-Length: 0\r\n"
+                retry = f"Retry-After: {e.extra['retry_after']}\r\n" if "retry_after" in e.extra else ""
+                writer.write(f"HTTP/1.1 {e.status} {e.reason}\r\nContent-Length: 0\r\n{retry}"
                              "Connection: close\r\n\r\n".encode())
                 await writer.drain()
                 log.info("relay refused outcome=%s", e.status)
                 return
             host = f"{self.hosts.label(key.id)}.{self.domain}"
-            tunnel = Tunnel(key, value, host, reader, writer)
+            tunnel = Tunnel(key, value, host, reader, writer, self.paces[host])
             older = self.by_key.get(key.id)
             if older is not None:
                 older.close()
@@ -322,6 +426,12 @@ class AgentRelay:
         if headers.get("upgrade", "").lower() != UPGRADE:
             raise Refused(426, "Upgrade Required")
         value = headers.get("x-api-key", "")
+        if value:
+            # Counted by the key as given, before Bifrost is asked, so a computer reconnecting
+            # in a loop loads neither.
+            bucket = self.connects[hashlib.sha256(value.encode()).hexdigest()]
+            if not bucket.take():
+                raise Refused(429, "Too Many Requests", retry_after=max(1, round(bucket.retry_after())))
         key = await asyncio.to_thread(self.keys.key, value) if value else None
         if key is None:
             raise Refused(401, "Unauthorized")
@@ -435,12 +545,25 @@ class AgentRelay:
             except (TimeoutError, asyncio.IncompleteReadError, ConnectionError):
                 return
             tunnel = self.by_host.get(name or "")
-            stream = tunnel.open_stream(writer) if tunnel is not None else None
-            if tunnel is None or stream is None:
+            if tunnel is None:
+                return
+            if not self.opened[tunnel.host].take():
+                self._limited(tunnel, "streams")
+                return
+            stream = tunnel.open_stream(writer)
+            if stream is None:
+                self._limited(tunnel, "open-streams")
                 return
             await self._forward(tunnel, stream, hello, reader)
         finally:
             writer.close()
+
+    def _limited(self, tunnel: Tunnel, limit: str) -> None:
+        """Logs, at most once a minute per Household and limit, that a limit cut it off."""
+        now, at = time.monotonic(), (tunnel.key.id, limit)
+        if now - self.limited_at.get(at, -LIMITED_LOG_EVERY) >= LIMITED_LOG_EVERY:
+            self.limited_at[at] = now
+            log.info("relay limited household=%s limit=%s", tunnel.key.name, limit)
 
     async def _forward(self, tunnel: Tunnel, stream: int, hello: bytes,
                        reader: asyncio.StreamReader) -> None:
@@ -454,6 +577,7 @@ class AgentRelay:
                 if not chunk:
                     break
                 bytes_in += len(chunk)
+                await tunnel.paced(len(chunk))
                 await tunnel.send(DATA, stream, chunk)
             if stream in tunnel.streams:
                 tunnel.streams.pop(stream)
@@ -478,8 +602,13 @@ class Counted:
         self.written += len(data)
         self.writer.write(data)
 
-    async def drain(self) -> None:
-        await self.writer.drain()
+    @property
+    def buffered(self) -> int:
+        return self.writer.transport.get_write_buffer_size()
+
+    @property
+    def closing(self) -> bool:
+        return self.writer.is_closing()
 
     def close(self) -> None:
         self.writer.close()
@@ -536,7 +665,7 @@ def main() -> None:
     relay = AgentRelay(keys, Path(env.get("STATE_DIRECTORY", ".")),
                        env.get("AGENT_RELAY_DOMAIN", "relay.parentrecap.com"),
                        grants=read_grants(env.get("AGENT_RELAY_GRANTS_URL", GRANTS_URL), agents_key)
-                       if agents_key else None, agents_key=agents_key)
+                       if agents_key else None, agents_key=agents_key, limits=Limits.from_env(env))
     asyncio.run(serve(relay, _address(env.get("AGENT_RELAY_CONNECT_LISTEN", "127.0.0.1:8084")),
                       _address(sni)))
 

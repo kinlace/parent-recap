@@ -13,8 +13,14 @@ Let's Encrypt's TLS-ALPN-01 challenge reaches the certificate keeper (relay_cert
 The frames match ops/gateway/agent_relay.py's: kind, stream id and payload length, then the
 payload. The gateway also sends, in CONTROL frames, its public key and the Household's grants as
 they stand, which `Connection.access` keeps, to check each agent's access token without asking the
-gateway (relay_tokens.py, #1262). Nothing here runs unless a caller opens the connection; the Agent Relay is off by
-default, and the resident process that will keep it open is #1264.
+gateway (relay_tokens.py, #1262).
+
+A stream whose server on the computer stops reading is closed once MAX_BUFFERED bytes wait for
+it, so it can't fill the computer's memory or hold up the other streams; the gateway does the same
+for an agent that stops reading, and limits how often a key connects (RelayLimited) (#1267).
+Nothing here logs, so nothing of a stream can reach a log. Nothing here runs unless a caller
+opens the connection; the Agent Relay is off by default, and the resident process that will keep
+it open is #1264.
 """
 from __future__ import annotations
 
@@ -35,6 +41,8 @@ UPGRADE = "parent-recap-relay"
 CONNECT_PATH = "/v1/relay/connect"
 TIMEOUT = 20.0
 MAX_RECORD = 5 + 16384 + 256
+# Bytes that may wait for the computer's own server before its stream is closed (#1267).
+MAX_BUFFERED = 4 * 1024 * 1024
 
 Address = tuple[str, int]
 Local = Address | Callable[[bytes], Address]
@@ -85,6 +93,14 @@ class RelayRefused(RelayError):
     """The gateway refused the Gateway Key: wrong, or turned off."""
 
 
+class RelayLimited(RelayError):
+    """The key connected too often; the gateway takes it again after `retry_after` seconds."""
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(f"the gateway takes this key's connection again in {retry_after} seconds")
+        self.retry_after = retry_after
+
+
 class Connection:
     """The open connection to the gateway; `host` is the Household's relay hostname, and `access`
     checks agents' tokens for its address with what the gateway sent."""
@@ -96,6 +112,8 @@ class Connection:
         self.reader, self.writer = reader, writer
         self.lock = asyncio.Lock()
         self.streams: dict[int, asyncio.Queue[bytes | None]] = {}
+        self.waiting: dict[int, int] = {}  # each stream's bytes not yet passed to its server
+        self.running: dict[int, asyncio.Task[None]] = {}
         self.tasks: set[asyncio.Task[None]] = set()
 
     async def send(self, kind: int, stream: int, payload: bytes = b"") -> None:
@@ -121,11 +139,23 @@ class Connection:
                     self.streams[stream] = queue
                     task = asyncio.create_task(self._stream(stream, queue, local))
                     self.tasks.add(task)
+                    self.running[stream] = task
                     task.add_done_callback(self.tasks.discard)
+                    task.add_done_callback(lambda _, s=stream: self.running.pop(s, None))
                 elif kind == DATA and stream in self.streams:
-                    self.streams[stream].put_nowait(payload)
+                    self.waiting[stream] = self.waiting.get(stream, 0) + len(payload)
+                    if self.waiting[stream] > MAX_BUFFERED:
+                        # Its server isn't reading: the stream goes, the others carry on.
+                        self.streams.pop(stream)
+                        self.waiting.pop(stream, None)
+                        if (task := self.running.get(stream)) is not None:
+                            task.cancel()
+                        await self.send(CLOSE, stream)
+                    else:
+                        self.streams[stream].put_nowait(payload)
                 elif kind == CLOSE and stream in self.streams:
                     self.streams.pop(stream).put_nowait(None)
+                    self.waiting.pop(stream, None)
                 elif kind == PING:
                     await self.send(PONG, stream)
                 elif kind == CONTROL:
@@ -163,6 +193,8 @@ class Connection:
             while (chunk := await queue.get()) is not None:
                 writer.write(chunk)
                 await writer.drain()
+                if stream in self.waiting:
+                    self.waiting[stream] -= len(chunk)
 
         async def outbound() -> None:
             while chunk := await reader.read(MAX_PAYLOAD):
@@ -176,6 +208,7 @@ class Connection:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             writer.close()
+            self.waiting.pop(stream, None)
             if self.streams.pop(stream, None) is not None:
                 with contextlib.suppress(ConnectionError, OSError):
                     await self.send(CLOSE, stream)
@@ -211,4 +244,10 @@ async def open_connection(gateway_url: str, key: str,
     writer.close()
     if status == "401":
         raise RelayRefused("the gateway refused the Gateway Key")
+    if status == "429":
+        try:
+            retry = max(1, int(headers.get("retry-after", "")))
+        except ValueError:
+            retry = 60
+        raise RelayLimited(retry)
     raise RelayError(f"the gateway answered {status or 'nothing'}")

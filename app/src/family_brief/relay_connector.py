@@ -19,7 +19,10 @@ token is taken (503).
 
 A call that passes is answered by `agent_connector.handle` with the Household's config read
 anew, as `parent-recap agent-connector` over stdio answers it: the same tools, the AI filter for
-agents (ADR 0056), the names switch and the local refresh rules (ADR 0055). One call at a time;
+agents (ADR 0056), the names switch and the local refresh rules (ADR 0055). The answer to
+`initialize` also tells the agent that an unreachable connector means the computer is off, asleep
+or offline, and that a family with a Hosted Household can add the hosted connector too
+(`agent_connector.RELAY_NOTE`, #1267). One call at a time;
 another waits a few seconds, then gets 429. A call gets 30 seconds, a refresh 90.
 
 Nothing here runs unless a caller starts it; the Agent Relay is off by default, and the resident
@@ -74,7 +77,11 @@ def local(load: Callable[[], Config]) -> Answer:
     read anew for each, so a change in `manage` applies to the next call."""
     def answer(request: dict[str, Any]) -> dict[str, Any] | None:
         cfg = load()
-        return agent_connector.handle(cfg, request, lambda: datetime.now(ZoneInfo(cfg.timezone)))
+        out = agent_connector.handle(cfg, request, lambda: datetime.now(ZoneInfo(cfg.timezone)))
+        result = out.get("result") if out is not None and request.get("method") == "initialize" else None
+        if isinstance(result, dict) and isinstance(result.get("instructions"), str):
+            result["instructions"] += " " + agent_connector.RELAY_NOTE
+        return out
     return answer
 
 
