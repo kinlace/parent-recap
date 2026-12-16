@@ -32,6 +32,9 @@ A Hosted Household's agent also gets Live Reads, which read Wilma now on the Hou
 Wilma session, within the limits of live_reads.py (ADR 0063):
 - `school_record`: the Kids' grades and lesson notes of the last days, their gradebooks and the
   printouts Wilma lists, each printout with a ref, for one Kid or all.
+- `open`: one whole Wilma message or news item by its ref. It never marks anything read in Wilma: a
+  message's text comes from the archive only, and a news item, which has no read state, is read
+  from Wilma now.
 """
 from __future__ import annotations
 
@@ -979,14 +982,7 @@ def school_record(cfg: Config, now: datetime, days: int = SCHOOL_RECORD_DAYS, ki
 
     _check_days(days)
     want_kid = _kid_named(cfg, kid) if kid else None
-    source = sources.named("wilma")
-    state = State(cfg.resolved_state_path())  # never saved
-    unread = sources.unread(cfg, state)
-    if source is None or not (source.connected(cfg) or source.name in unread):
-        raise ToolError("This family's Parent Recap doesn't read Wilma, so it has no grades or lesson notes to give.")
-    if source.name in unread:
-        raise ToolError(f"Wilma can't be read now: it {unread[source.name].reason}, which the parent asks the "
-                        "Parent Recap team about.")
+    source = _wilma_read(cfg, "no grades or lesson notes")
     tz = ZoneInfo(cfg.timezone)
     now = now.astimezone(tz)
     first, today = now.date() - timedelta(days=days - 1), now.date()
@@ -1085,6 +1081,147 @@ def printout_reference(student_number: str, printout_id: str) -> str:
     """A Wilma printout's stable reference, which `open` takes (#1255): the same for it in every
     result, one for each Kid it is listed under, and without Wilma's id or the student number."""
     return "p-" + hashlib.sha256(f"wilma\0printout\0{student_number}\0{printout_id}".encode()).hexdigest()[:12]
+
+
+# ── open, a Live Read of news items (ADR 0063)
+
+_MESSAGE_REF = re.compile(r"m-[0-9a-f]{12}")
+_PRINTOUT_REF = re.compile(r"p-[0-9a-f]{12}")
+
+
+def open_ref(cfg: Config, now: datetime, ref: Any) -> dict[str, Any]:
+    """The whole Wilma message or news item a ref of recent_messages, upcoming or refresh names,
+    through the AI filter for agents, a Held-back Message only counted. It never marks anything
+    read in Wilma: Wilma marks a message read whenever its text is read, so a message's text comes
+    from the archive only, and one not archived yet is said to be still unread (or already read),
+    with refresh as the parent's choice. A news item has no read state, so it is read whole from
+    Wilma now, a Live Read within live_reads.py's limits; so is the list that finds an item not
+    archived. Wilma's other archived items (exams, homework, lesson notes, the timetable) come from
+    the archive. Nothing read is kept or logged."""
+    from .collectors import wilma
+
+    if not isinstance(ref, str) or not ref.strip():
+        raise ToolError("open needs a ref: the ref of a Wilma message or news item, as recent_messages, upcoming "
+                        "and refresh give them.")
+    ref = ref.strip()
+    if _PRINTOUT_REF.fullmatch(ref):
+        raise ToolError("This ref is a Wilma printout's, from school_record, and printouts can't be opened yet; "
+                        "the parent finds it in Wilma under Tulosteet (printouts).")
+    if not _MESSAGE_REF.fullmatch(ref):
+        raise ToolError(f"{ref!r} isn't a ref open takes: it opens a Wilma message or news item by the ref "
+                        "recent_messages, upcoming and refresh give it, such as m-0123456789ab.")
+    tz = ZoneInfo(cfg.timezone)
+    now = now.astimezone(tz)
+    found = _archived_ref(cfg, ref)
+    if found is not None:
+        m, evening = found
+        if m.source != "wilma":
+            label = sources.label_of(m.source)
+            raise ToolError(f"This ref is a {label} item's. Only Wilma's messages and news items open here; "
+                            f"recent_messages gives the {label} item as the evening run archived it.")
+        if _wilma_kind(m) != "news" or not (m.metadata.get("raw_id") and m.metadata.get("student_number")):
+            return _opened(cfg, m, evening.generated_at, "archive", tz)
+
+    try:
+        source = _wilma_read(cfg, "no Wilma message or news item")
+    except ToolError as e:
+        raise ToolError(f"{ref} can't be opened now. {e}") from None
+    try:
+        with live_reads.one(cfg, now, _last_refresh(cfg)), wilma.signed_in(cfg):
+            if found is not None:
+                m = found[0]
+                live = wilma.news_item(cfg, m.external_id, m.metadata["raw_id"],
+                                       {"studentNumber": m.metadata["student_number"], "name": m.kid_hint},
+                                       m.timestamp)
+            else:
+                item = wilma.listed(cfg, lambda key: reference("wilma", key) == ref)
+                if item is None:
+                    raise ToolError(f"No Wilma message or news item has the ref {ref}: it is neither in this "
+                                    "family's archive nor among what Wilma lists now, so it may be older than the "
+                                    "archive keeps or gone from Wilma. recent_messages and upcoming give the refs "
+                                    "there are.")
+                if item.kind == "message":
+                    return _not_archived_message(cfg, ref, item, now)
+                live = wilma.news_item(cfg, item.key, item.item.get("wilmaId"), item.student, now)
+    except live_reads.Refused as e:
+        raise ToolError(e.said(tz)) from None
+    except wilma.WilmaError as e:
+        raise ToolError(f"Wilma couldn't be read just now: {_failure(source, str(e))}. Try again later; what "
+                        "the evening runs read is in recent_messages.") from None
+    return _opened(cfg, live, now.isoformat(timespec="seconds"), "Wilma", tz)
+
+
+def _wilma_read(cfg: Config, nothing: str) -> sources.Source:
+    """The Wilma Source, when this Household reads it and it can be read now; else a ToolError,
+    which says the Household has `nothing` when it doesn't read Wilma."""
+    source = sources.named("wilma")
+    state = State(cfg.resolved_state_path())  # never saved
+    unread = sources.unread(cfg, state)
+    if source is None or not (source.connected(cfg) or source.name in unread):
+        raise ToolError(f"This family's Parent Recap doesn't read Wilma, so it has {nothing} to give.")
+    if source.name in unread:
+        raise ToolError(f"Wilma can't be read now: it {unread[source.name].reason}, which the parent asks the "
+                        "Parent Recap team about.")
+    return source
+
+
+def _archived_ref(cfg: Config, ref: str) -> tuple[Message, _Evening] | None:
+    """The archived Message whose ref is `ref`, with the newest evening that archived it, or None."""
+    days = _archived_days(cfg)
+    for evening in reversed(_evenings(cfg, days[0], days[-1]) if days else []):
+        for raw in evening.messages:
+            if reference(str(raw.get("source")), str(raw.get("external_id"))) != ref:
+                continue
+            try:
+                return Message.from_dict(raw), evening
+            except (KeyError, TypeError, ValueError):
+                continue
+    return None
+
+
+def _wilma_kind(m: Message) -> str:
+    """What kind of Wilma item `m` is: message, news, exam, homework, note or the timetable's."""
+    kind = m.metadata.get("wilma_kind")
+    return kind if isinstance(kind, str) and kind else m.external_id.split(":", 1)[0]
+
+
+def _opened(cfg: Config, m: Message, as_of: str | None, read_from: str, tz: ZoneInfo) -> dict[str, Any]:
+    """The Wilma item `m`, whole, as open gives it: through the AI filter for agents, or only
+    counted when it is held back."""
+    shown, held = held_back.hold_back([m], words=cfg.ai_filter.enabled)
+    head = {"as_of": as_of, "ref": reference(m.source, m.external_id), "source": sources.label_of(m.source),
+            "kind": _wilma_kind(m)}
+    if held:
+        return {**head, "opened": False, "held_back": _held_back(held), "notes": [_HELD_BACK_NOTE]}
+    agent = AgentFilter(cfg, [m.to_dict() for m in shown])
+    whence = ("Its text is as the evening run archived it, on the evening of as_of; open never reads a Wilma "
+              "message from Wilma itself." if read_from == "archive" else
+              "Read from Wilma now (as_of), whole; nothing of it is kept.")
+    return {**head, **_item(agent, m, _kid_of(cfg, m), tz), "opened": True, "read_from": read_from,
+            "held_back": [], "notes": [whence, *_filter_notes(cfg)]}
+
+
+def _not_archived_message(cfg: Config, ref: str, item: Any, now: datetime) -> dict[str, Any]:
+    """What open says of a Wilma message that came after the last evening run, which it doesn't
+    read: Wilma would mark it read. Whether Wilma shows it as unread, and the parent's choices."""
+    from .collectors import wilma
+
+    tz = ZoneInfo(cfg.timezone)
+    sent = wilma._parse_ts(item.item.get("sentAt"))
+    unread = item.item.get("unread") is not False
+    why = ("This Wilma message came after the last evening run, so Parent Recap hasn't archived its text, and open "
+           "never reads a message from Wilma: Wilma marks a message read whenever its text is read. ")
+    if unread:
+        why += ("It is still unread in Wilma. refresh would read it, and Wilma would then mark it read, as it does "
+                "when the evening run reads it: that is the parent's choice. Otherwise the parent reads it in Wilma, "
+                "or open gives it after the next evening run.")
+    else:
+        why += ("Wilma shows it as already read in Wilma, so refresh, which reads the messages that came since the "
+                "last evening run, gives its text; otherwise open gives it after the next evening run.")
+    return {"as_of": now.isoformat(timespec="seconds"), "ref": ref, "source": "Wilma", "kind": "message",
+            "kid": _kid_by_name(cfg, item.student.get("name")),
+            "date": sent.astimezone(tz).isoformat(timespec="minutes") if sent else None,
+            "opened": False, "held_back": [], "notes": [why]}
 
 
 def _graded(row: Any) -> bool:
@@ -1327,6 +1464,34 @@ _SCHOOL_RECORD: dict[str, Any] = {
     "annotations": {**_READS_ONLY, "openWorldHint": True},
 }
 
+# A Hosted Household's Live Read of one whole Wilma message or news item (ADR 0063). A message comes from
+# the archive, never read from Wilma, as Wilma marks a message read whenever its text is read; a news
+# item, which has no read state, from Wilma now: the open world, as school_record.
+_OPEN: dict[str, Any] = {
+    "name": "open",
+    "title": "Open a whole Wilma message or news item",
+    "description": (
+        "The whole of one Wilma message or news item (Wilma-viesti, tiedote) by its ref, as recent_messages, "
+        "upcoming and refresh give it: its full text with its sender, subject and date. For questions such as "
+        "\"what exactly did the teacher write about the trip?\" or \"what does the whole tiedote say?\". A Wilma "
+        "message's text comes from what the evening runs archived, so opening it never marks it read in Wilma; "
+        "one that came after the last evening run isn't archived yet, and the answer says so and what the parent "
+        "can do. A news item is read from Wilma now, on the family's existing Wilma session, within the same "
+        f"limits as school_record ({live_reads.MOST} reads of Wilma in 15 minutes for this family); an answer it "
+        "can't give now says from when it can. Only Wilma's items open. "
+        f"{_PEOPLE} A sensitive message is only counted, with where to read it. {_AS_OF}"),
+    "inputSchema": {
+        "type": "object",
+        "properties": {
+            "ref": {"type": "string", "description": "The item's ref, such as m-0123456789ab, from "
+                    "recent_messages, upcoming or refresh."},
+        },
+        "required": ["ref"],
+        "additionalProperties": False,
+    },
+    "annotations": {**_READS_ONLY, "openWorldHint": True},
+}
+
 # The server's instructions, which an agent reads once when it connects: the same over stdio and from
 # the hosted service (agent_service.py), which answers initialize itself. A Hosted Household's
 # refresh reads Wilma only, at most every 15 minutes (ADR 0060); the rest is the last evening run's.
@@ -1343,11 +1508,12 @@ INSTRUCTIONS = (
     "WhatsApp groups, MyClub and Eepos again on request. The tools only read: none sends a message, "
     "replies to a teacher or signs anything. Each answer's as_of says when its data was collected.")
 HOSTED_INSTRUCTIONS = (
-    _ASKED_ABOUT + "Each tool but refresh and school_record answers in one call from the archive of this "
+    _ASKED_ABOUT + "Each tool but refresh, school_record and open answers in one call from the archive of this "
     "family's evening runs, so its answers are as of the last evening run, which each answer's as_of gives; "
     f"none of them signs in to Wilma or any other Source. refresh reads {_hosted_refreshed()} again on "
     f"request, at most every {_HOSTED_EVERY}. school_record reads the kids' grades, gradebooks, lesson "
-    "notes and printouts from Wilma now, on the family's existing Wilma session. The tools only read: none "
+    "notes and printouts from Wilma now, on the family's existing Wilma session. open gives one whole Wilma "
+    "message, as the evening runs archived it, or one whole news item, read from Wilma now. The tools only read: none "
     "sends a message, replies to a teacher or signs anything. " + _hosted_sources_note())
 
 
@@ -1358,7 +1524,7 @@ def tools(cfg: Config) -> list[dict[str, Any]]:
     if not cfg.hosted:
         return TOOLS
     # Live Reads, a Hosted Household's only (ADR 0063); the Demo Household's answers come with #1256.
-    live = [] if cfg.demo else [_SCHOOL_RECORD]
+    live = [] if cfg.demo else [_SCHOOL_RECORD, _OPEN]
     out = []
     for tool in TOOLS:
         if tool["name"] == "refresh":
@@ -1388,6 +1554,8 @@ def _call(cfg: Config, now: Callable[[], datetime], name: str, arguments: dict[s
         return upcoming(cfg, now(), days=arguments.get("days", UPCOMING_DAYS), kid=arguments.get("kid"))
     if name == "school_record":
         return school_record(cfg, now(), days=arguments.get("days", SCHOOL_RECORD_DAYS), kid=arguments.get("kid"))
+    if name == "open":
+        return open_ref(cfg, now(), arguments.get("ref"))
     raise ToolError(f"No tool is called {name!r}.")
 
 

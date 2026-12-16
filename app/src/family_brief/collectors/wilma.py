@@ -9,7 +9,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Callable, Iterator
 from zoneinfo import ZoneInfo
 
 from .. import own_node, school_hours, wilma_egress, wilma_hosted
@@ -741,6 +741,53 @@ def school_record(cfg: Config, first: date, last: date) -> SchoolRecord:
     return SchoolRecord(items(grades), items(notes), problems,
                         None if gradebook is None else items(gradebook),
                         None if printouts is None else items(printouts))
+
+
+@dataclass(frozen=True)
+class Listed:
+    """A Wilma message or news item as Wilma lists it now: its kind (message or news), its id as the
+    evening run gives it, the student it is listed under and the item, wilma-client's Message or
+    NewsItem, without its text."""
+    kind: str
+    key: str
+    student: dict
+    item: dict
+
+
+def listed(cfg: Config, wanted: Callable[[str], bool]) -> Listed | None:
+    """A Live Read (ADR 0063): the Wilma message or news item whose id `wanted` takes, among those
+    Wilma lists now as the evening run lists them, or None. It only lists: a message's text is
+    never read, as Wilma marks a message read whenever its text is read. Raises WilmaError when
+    Wilma can't be read."""
+    with signed_in(cfg):
+        wilmas = _Wilmas(set())
+        for kind, command in (("message", ["messages", "list", "--all-students", "--limit", "30"]),
+                              ("news", ["news", "list", "--all-students", "--limit", "20"])):
+            for student, items in _walk_students(_run(command)):
+                scope = _scope(wilmas.of(student))
+                for it in items:
+                    wilma_id = it.get("wilmaId") if isinstance(it, dict) else None
+                    if not wilma_id:
+                        continue
+                    for key in ([f"{kind}:{scope}:{wilma_id}"] if scope else []) + [f"{kind}:{wilma_id}"]:
+                        if wanted(key):
+                            return Listed(kind, key, student, it)
+    return None
+
+
+def news_item(cfg: Config, key: str, wilma_id: Any, student: dict, fallback: datetime) -> Message:
+    """A Live Read (ADR 0063) of one Wilma news item, whole, as a Message the way the evening run
+    makes it but with all of its text, under the id `key`. A news item has no read state in Wilma,
+    so reading it changes nothing there. `fallback` is its time when Wilma gives none. Nothing read
+    is kept or logged. Raises WilmaError when Wilma can't be read."""
+    with signed_in(cfg):
+        detail = _item(_run(["news", "read", str(wilma_id), "--student", str(student.get("studentNumber"))]))
+    subject_key, time_key, sender_key = _FIELDS["news"]
+    return Message(source="wilma", external_id=key, timestamp=_parse_ts(detail.get(time_key)) or fallback,
+                   sender=str(_text(detail, sender_key) or "") or None, subject=str(_text(detail, subject_key) or ""),
+                   body=str(_text(detail, "content") or ""), chat_name="news", kid_hint=student.get("name"),
+                   metadata={"wilma_kind": "news", "raw_id": wilma_id,
+                             "student_number": student.get("studentNumber")})
 
 
 def _run_or_none(args: list[str]) -> Any:
