@@ -33,7 +33,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from . import agent_relay, gateway, relay_certificate, relay_packages, relay_process, send_key
+from . import agent_relay, gateway, relay_certificate, relay_link, relay_packages, relay_process, send_key
 from .config import Config
 from .setup_report import outcome, program, report
 from .system import jobs, profile
@@ -130,7 +130,7 @@ def release(cfg: Config) -> None:
 
 def _forget(where: Path | None = None) -> None:
     folder = where or relay_certificate.folder()
-    for name in CERTIFICATE_FILES:
+    for name in (*CERTIFICATE_FILES, relay_link.FILE):  # the connection's state goes with its address
         (folder / name).unlink(missing_ok=True)
 
 

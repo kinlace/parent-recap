@@ -22,7 +22,8 @@ ExecStart=/usr/bin/python3 /usr/local/lib/brief-relay/agent_relay.py
 Restart=on-failure
 RestartPreventExitStatus=78
 RestartSec=5
-# Each Gateway Key's relay hostname (relay-hosts.json); nothing of what passes is ever written.
+# Each Gateway Key's relay hostname (relay-hosts.json) and when its computer connected and went
+# (relay-connections.json, for `admin relay`); nothing of what passes is ever written.
 StateDirectory=agent-relay
 StateDirectoryMode=0700
 # To listen on a port below 1024, if AGENT_RELAY_SNI_LISTEN names one.

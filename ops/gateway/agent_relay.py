@@ -45,6 +45,11 @@ past it are closed unanswered; and each Household's bytes, both ways, are paced 
 stream whose agent stops reading is closed once MAX_BUFFERED bytes wait for it, rather than
 holding up the Household's other streams.
 
+For `admin relay` (#1266) the relay also keeps, per Gateway Key, whether its computer is connected,
+when it last connected and when it last disconnected (STATE_DIRECTORY/relay-connections.json, with
+the key's name): times only, written when a computer connects or goes. A restart marks every
+computer not connected until it comes back; a released hostname's record goes with it.
+
 Nothing of a stream is kept, and the log has metadata only: per Household (by its key's name) when
 its computer connected and disconnected, when a limit cut it off, and for each stream its byte
 counts and how long it lasted. Never a key, an agent's address or a byte of a stream, which is
@@ -70,6 +75,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -92,6 +98,8 @@ GRANTS_URL = "http://127.0.0.1:8083/v1/relay/grants"
 # Where the agents service revokes a hostname's grants when its computer turns the relay off (#1265).
 REVOKE_URL = "http://127.0.0.1:8083/v1/relay/revoke"
 HOSTS = "relay-hosts.json"
+# Each key's connection times, for `admin relay` (#1266).
+CONNECTIONS = "relay-connections.json"
 # 12 characters of 36: unguessable enough that a name in a CT log says nothing of the others.
 LABEL_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
 LABEL_LENGTH = 12
@@ -257,11 +265,55 @@ class Hosts:
             self._write()
 
     def _write(self) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        part = self.path.with_suffix(".part")
-        part.write_text(json.dumps(self.labels, indent=1, sort_keys=True))
-        part.chmod(0o600)
-        part.replace(self.path)
+        _write_json(self.path, self.labels)
+
+
+class Connections:
+    """Each key's computer: connected or not, and when it last connected and disconnected
+    (STATE_DIRECTORY/relay-connections.json), for `admin relay` (#1266). Made with none connected,
+    as a relay that just started has no computer yet."""
+
+    def __init__(self, state: Path) -> None:
+        self.path = state / CONNECTIONS
+        try:
+            self.by_key: dict[str, dict[str, Any]] = json.loads(self.path.read_text())
+        except (FileNotFoundError, ValueError):
+            self.by_key = {}
+        if any(c.get("connected") for c in self.by_key.values()):
+            for record in self.by_key.values():
+                record["connected"] = False
+            self._write()
+
+    def connected(self, key: Key) -> None:
+        self.by_key[key.id] = {**self.by_key.get(key.id, {}), "name": key.name, "connected": True,
+                               "last_connected": _now()}
+        self._write()
+
+    def disconnected(self, key: Key) -> None:
+        record = self.by_key.get(key.id)
+        if record is not None:
+            record.update(connected=False, last_disconnected=_now())
+            self._write()
+
+    def forget(self, key_id: str) -> None:
+        if self.by_key.pop(key_id, None) is not None:
+            self._write()
+
+    def _write(self) -> None:
+        _write_json(self.path, self.by_key)
+
+
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
+
+
+def _write_json(path: Path, data: Any) -> None:
+    """Writes `data` to `path` whole, readable by the relay alone."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_suffix(".part")
+    part.write_text(json.dumps(data, indent=1, sort_keys=True))
+    part.chmod(0o600)
+    part.replace(path)
 
 
 # ── A computer's connection
@@ -357,6 +409,7 @@ class AgentRelay:
         self.paces = Buckets(self.limits.bytes_per_second, self.limits.byte_burst)
         self.limited_at: dict[tuple[str, str], float] = {}
         self.hosts = Hosts(state)
+        self.connections = Connections(state)
         self.recheck_every, self.ping_every, self.dead_after = recheck_every, ping_every, dead_after
         self.grants, self.grants_every, self.agents_key = grants, grants_every, agents_key
         self.revoke = revoke
@@ -429,6 +482,7 @@ class AgentRelay:
                 older.close()
                 log.info("relay replaced household=%s", key.name)
             self.by_key[key.id] = self.by_host[host] = tunnel
+            self.connections.connected(key)
             writer.write(("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\n"
                           f"Upgrade: {UPGRADE}\r\nX-Relay-Host: {host}\r\n\r\n").encode())
             await writer.drain()
@@ -479,6 +533,7 @@ class AgentRelay:
                 log.warning("relay grants unrevoked household=%s (%s)", key.name, e.__class__.__name__)
                 raise Refused(503, "Service Unavailable") from None
         self.hosts.release(key.id)
+        self.connections.forget(key.id)
         log.info("relay released household=%s", key.name)
 
     def _household(self, head: bytes) -> tuple[int, str, dict[str, Any]]:
@@ -559,6 +614,7 @@ class AgentRelay:
             if self.by_key.get(tunnel.key.id) is tunnel:
                 del self.by_key[tunnel.key.id]
                 del self.by_host[tunnel.host]
+                self.connections.disconnected(tunnel.key)
             log.info("relay disconnected household=%s seconds=%.0f", tunnel.key.name,
                      time.monotonic() - since)
 
