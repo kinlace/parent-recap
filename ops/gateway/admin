@@ -33,7 +33,9 @@ same mail says so first: how many of HOSTED_CAP are used, and what the maintaine
 `agents` lists the hosted Agent Connector's grants (ADR 0058, #1154), the agents a Household
 connected, from the service's grants file, through the shared program's agent_grants.py, and
 `agents revoke` revokes them; each line names the confirming address only as `<address>`, so it can
-be pasted. `remove` revokes a Household's grants before it removes the rest, and
+be pasted. A relay Household's grants are under its relay hostname (ADR 0062, #1262), and revoking
+one reaches its computer through the Agent Relay. `remove` revokes a Household's grants before it
+removes the rest, and
 `household … recipients` revokes, once the Recipients changed, each grant whose confirming address
 is no longer one of them.
 
@@ -104,9 +106,11 @@ usage: sudo admin <task> [arguments]
                                              links; recipients or myclub changes them, asked
                                              for on the terminal
   remove ph-XXXXXXXX                         remove a Hosted Household with everything of it
-  agents [ph-XXXXXXXX]                       the agents each Household connected through the
-                                             Agent Connector: client, connected, last used
-  agents revoke ph-XXXXXXXX GRANT|--all      disconnect one of a Household's agents, or all
+  agents [ph-XXXXXXXX|RELAY-HOST]            the agents each Household connected through the
+                                             Agent Connector: client, connected, last used;
+                                             a relay Household's are under its relay hostname
+  agents revoke ph-XXXXXXXX|RELAY-HOST GRANT|--all
+                                             disconnect one of a Household's agents, or all
   demo                                       make the Demo Household, with made-up data, for
                                              the Agent Connector's reviewers
   demo password [review@parentrecap.com]     set a reviewer address's password, asked on the
@@ -135,6 +139,8 @@ CHECKED = ("caddy", "bifrost", "brief-relay", SERVICE)
 # A line of `signup status` that begins a Household's: its mark, then its label.
 HOUSEHOLD_LINE = re.compile(r"(✅|⚠️|❌|❓) ph-[0-9a-f]{8}\b")
 LABEL = re.compile(r"ph-[0-9a-f]{8}")
+# A relay Household's grants are kept under its relay hostname (ADR 0062, #1262).
+RELAY_HOST = re.compile(r"[a-z0-9]{8,63}\.relay\.parentrecap\.com")
 # The sign-up's cap and the count whose sign-up mails the maintainers, unless signup.env's
 # HOSTED_CAP and HOSTED_ALERT say otherwise: family_brief/signup/invites.py's CAP and ALERT, which
 # this can't import.
@@ -462,7 +468,7 @@ def _household(paths: Paths, args: list[str], exec_as: Callable[[list[str], dict
 
 # ── The hosted Agent Connector's grants (ADR 0058, #1154)
 
-AGENTS_USAGE = "agents [ph-XXXXXXXX] | agents revoke ph-XXXXXXXX GRANT|--all"
+AGENTS_USAGE = "agents [ph-XXXXXXXX|RELAY-HOST] | agents revoke ph-XXXXXXXX|RELAY-HOST GRANT|--all"
 GRANT = re.compile(r"g-[0-9a-f]{8}")  # a grant's id, as agent_grants.py makes it
 # What a client calls itself is its own to say: printed without control characters, shortened,
 # and with anything shaped like an address as `<address>`, as the confirming one is.
@@ -473,7 +479,7 @@ ADDRESS_LIKE = re.compile(r"\S+@\S+")
 def _agents(paths: Paths, args: list[str]) -> int:
     if args[:1] == ["revoke"]:
         rest = args[1:]
-        if len(rest) != 2 or not LABEL.fullmatch(rest[0]):
+        if len(rest) != 2 or not _grants_label(rest[0]):
             raise Usage(AGENTS_USAGE)
         label, which = rest
         if which != "--all" and not GRANT.fullmatch(which):
@@ -490,7 +496,7 @@ def _agents(paths: Paths, args: list[str]) -> int:
             return 1
         print(f"{label}: agent connection {which} revoked; its tokens get 401 from now on")
         return 0
-    if len(args) > 1 or (args and not LABEL.fullmatch(args[0])):
+    if len(args) > 1 or (args and not _grants_label(args[0])):
         raise Usage(AGENTS_USAGE)
     grants = _grants(paths)
     listed = grants.list(args[0] if args else None) if grants else []
@@ -504,6 +510,11 @@ def _agents(paths: Paths, args: list[str]) -> int:
         print(f"{g.household}  {g.id}  {_client_name(g.client_name)}, connected "
               f"{_utc(g.created)}, {used}, confirmed by <address>")
     return 0
+
+
+def _grants_label(value: str) -> bool:
+    """Whose grants `value` names: a Hosted Household's label, or a relay Household's hostname."""
+    return bool(LABEL.fullmatch(value) or RELAY_HOST.fullmatch(value))
 
 
 def _grants(paths: Paths, create: bool = False) -> Any:

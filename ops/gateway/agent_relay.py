@@ -20,6 +20,17 @@ Two listeners, both off unless AGENT_RELAY_SNI_LISTEN is set (README "The Agent 
   closed without an answer. The relay has no certificate for relay names: the computer holds its
   own and TLS ends there.
 
+For the agents' sign-in (#1262), the relay also sends each computer, in a CONTROL frame, the
+gateway's public key, with which the computer checks the access tokens the sign-in signed, and
+its own Household's grants as they stand (family_brief/relay_tokens.py): when it connects, and
+again whenever they change. It reads them every GRANTS_EVERY seconds from the hosted Agent
+Connector's service (`GET /v1/relay/grants` on localhost), which holds the grants file, so a grant
+revoked there, by its disconnect link or by `admin`, stops working on the computer in moments.
+And the service, alone, may ask on CONNECT_LISTEN which Gateway Key a connected hostname is
+(`GET /v1/relay/household?host=…`), to mail a sign-in code only to that key's confirmed
+Recipients. Both are under the key the service shares with the relays (AGENTS_MAIL_KEY); without
+it, neither is asked or answered.
+
 Nothing of a stream is kept, and the log has per Household only when its computer connected and
 disconnected, and for each stream its byte counts and how long it lasted.
 
@@ -38,7 +49,11 @@ import signal
 import struct
 import sys
 import time
+import urllib.parse
+import urllib.request
+from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from brief_relay import EX_CONFIG, Bifrost, JournalFormatter, Key, Refused
 
@@ -47,9 +62,15 @@ log = logging.getLogger("agent-relay")
 # The frames after the 101: kind, stream id, payload length, then the payload.
 HEADER = struct.Struct("!BII")
 OPEN, DATA, CLOSE, PING, PONG = 1, 2, 3, 4, 5
+# From the gateway only: JSON, the gateway's public key and the Household's grants (#1262).
+CONTROL = 6
 MAX_PAYLOAD = 64 * 1024
 UPGRADE = "parent-recap-relay"
 CONNECT_PATH = "/v1/relay/connect"
+HOUSEHOLD_PATH = "/v1/relay/household"
+# How often the grants are read from the agents service (#1262).
+GRANTS_EVERY = 2.0
+GRANTS_URL = "http://127.0.0.1:8083/v1/relay/grants"
 HOSTS = "relay-hosts.json"
 # 12 characters of 36: unguessable enough that a name in a CT log says nothing of the others.
 LABEL_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
@@ -151,6 +172,7 @@ class Tunnel:
         self.lock = asyncio.Lock()
         self.closed = asyncio.Event()
         self.heard = time.monotonic()
+        self.sent: dict[str, Any] | None = None  # the last grants sent it
 
     async def send(self, kind: int, stream: int, payload: bytes = b"") -> None:
         async with self.lock:
@@ -204,19 +226,30 @@ class Tunnel:
 # ── The relay
 
 class AgentRelay:
+    """`grants` reads the gateway's public key and every relay Household's grants from the agents
+    service ({"key": …, "households": {hostname: {"serial": n, "grants": [id, …]}}}), and
+    `agents_key` is the key that service asks with; without them, neither is done."""
+
     def __init__(self, keys: Bifrost, state: Path, domain: str,
                  recheck_every: float = RECHECK_EVERY, ping_every: float = PING_EVERY,
-                 dead_after: float = DEAD_AFTER) -> None:
+                 dead_after: float = DEAD_AFTER, grants: Callable[[], dict[str, Any]] | None = None,
+                 grants_every: float = GRANTS_EVERY, agents_key: str = "") -> None:
         self.keys, self.domain = keys, domain.lower().strip(".")
         self.hosts = Hosts(state)
         self.recheck_every, self.ping_every, self.dead_after = recheck_every, ping_every, dead_after
+        self.grants, self.grants_every, self.agents_key = grants, grants_every, agents_key
+        self.latest: dict[str, Any] | None = None  # what `grants` read last
+        self.grants_answer = True
         self.by_key: dict[str, Tunnel] = {}
         self.by_host: dict[str, Tunnel] = {}
         self.servers: list[asyncio.Server] = []
+        self.tasks: list[asyncio.Task[None]] = []
 
     async def start(self, connect: tuple[str, int], sni: tuple[str, int]) -> None:
         self.servers = [await asyncio.start_server(self.computer, *connect),
                         await asyncio.start_server(self.agent, *sni)]
+        if self.grants is not None:
+            self.tasks.append(asyncio.create_task(self._read_grants()))
 
     @property
     def connect_address(self) -> tuple[str, int]:
@@ -227,6 +260,9 @@ class AgentRelay:
         return self.servers[1].sockets[0].getsockname()[:2]
 
     async def stop(self) -> None:
+        for task in self.tasks:
+            task.cancel()
+        await asyncio.gather(*self.tasks, return_exceptions=True)
         for server in self.servers:
             server.close()
         for tunnel in list(self.by_key.values()):
@@ -241,6 +277,14 @@ class AgentRelay:
             try:
                 head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), HELLO_TIMEOUT)
             except (TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, ConnectionError):
+                return
+            target = head.split(b"\r\n", 1)[0].split(b" ")
+            if len(target) > 1 and target[1].split(b"?")[0] == HOUSEHOLD_PATH.encode():
+                status, reason, body = self._household(head)
+                data = json.dumps(body).encode()
+                writer.write(f"HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\n"
+                             f"Content-Length: {len(data)}\r\nConnection: close\r\n\r\n".encode() + data)
+                await writer.drain()
                 return
             try:
                 key, value = await self._key(head)
@@ -260,6 +304,7 @@ class AgentRelay:
             writer.write(("HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\n"
                           f"Upgrade: {UPGRADE}\r\nX-Relay-Host: {host}\r\n\r\n").encode())
             await writer.drain()
+            await self._push(tunnel)  # before any stream: the key and the grants as they stand
             await self._hold(tunnel)
         except (ConnectionError, asyncio.IncompleteReadError):
             pass
@@ -281,6 +326,67 @@ class AgentRelay:
         if key is None:
             raise Refused(401, "Unauthorized")
         return key, value
+
+    def _household(self, head: bytes) -> tuple[int, str, dict[str, Any]]:
+        """GET /v1/relay/household?host=…, for the agents service only: the Gateway Key of the
+        computer connected for that hostname, which the service's sign-in mails a code for."""
+        lines = head.decode("latin-1").split("\r\n")
+        headers = {n.strip().lower(): v.strip() for n, _, v in (line.partition(":") for line in lines[1:])}
+        given = headers.get("x-agents-key", "")
+        if not self.agents_key:
+            return 404, "Not Found", {"error": "not found"}
+        if not given or not secrets.compare_digest(given.encode(), self.agents_key.encode()):
+            return 401, "Unauthorized", {"error": "missing or wrong key"}
+        query = urllib.parse.parse_qs(urllib.parse.urlsplit(lines[0].split(" ")[1]).query)
+        host = (query.get("host") or [""])[0].lower().rstrip(".")
+        tunnel = self.by_host.get(host)
+        if lines[0].split(" ")[0] != "GET" or tunnel is None or tunnel.closed.is_set():
+            return 404, "Not Found", {"error": "no computer is connected for that hostname"}
+        return 200, "OK", {"key_id": tunnel.key.id, "name": tunnel.key.name}
+
+    # The gateway's key and each Household's grants (#1262)
+
+    async def _read_grants(self) -> None:
+        while True:
+            await self._refresh()
+            await asyncio.sleep(self.grants_every)
+
+    async def _refresh(self) -> None:
+        """Reads the grants, and sends each connected computer its own if they changed. When the
+        service doesn't answer, the last ones read stay."""
+        try:
+            got = await asyncio.to_thread(self.grants)  # type: ignore[arg-type]
+            if not isinstance(got, dict) or not isinstance(got.get("key"), str) \
+                    or not isinstance(got.get("households"), dict):
+                raise ValueError("not the grants")
+        except Exception as e:  # noqa: BLE001 - keep the last, ask again
+            if self.grants_answer:
+                log.warning("relay grants unread (%s)", e.__class__.__name__)
+            self.grants_answer = False
+            return
+        if not self.grants_answer:
+            log.info("relay grants read again")
+        self.grants_answer = True
+        self.latest = got
+        for tunnel in list(self.by_key.values()):
+            await self._push(tunnel)
+
+    def _snapshot(self, host: str) -> dict[str, Any] | None:
+        if self.latest is None:
+            return None
+        mine = self.latest["households"].get(host)
+        mine = mine if isinstance(mine, dict) else {}
+        serial, grants = mine.get("serial"), mine.get("grants")
+        return {"key": self.latest["key"], "serial": serial if isinstance(serial, int) else 0,
+                "grants": sorted(g for g in grants if isinstance(g, str)) if isinstance(grants, list) else []}
+
+    async def _push(self, tunnel: Tunnel) -> None:
+        sent = self._snapshot(tunnel.host)
+        if sent is None or sent == tunnel.sent or tunnel.closed.is_set():
+            return
+        tunnel.sent = sent
+        with contextlib.suppress(ConnectionError):
+            await tunnel.send(CONTROL, 0, json.dumps(sent).encode())
 
     async def _hold(self, tunnel: Tunnel) -> None:
         since = time.monotonic()
@@ -381,6 +487,15 @@ class Counted:
 
 # ── The service
 
+def read_grants(url: str, key: str) -> Callable[[], dict[str, Any]]:
+    """The agents service's GET /v1/relay/grants, under the key it shares with the relays."""
+    def read() -> dict[str, Any]:
+        request = urllib.request.Request(url, headers={"x-agents-key": key})
+        with urllib.request.urlopen(request, timeout=5) as r:
+            return json.loads(r.read(1024 * 1024))
+    return read
+
+
 def _address(value: str) -> tuple[str, int]:
     host, _, port = value.rpartition(":")
     return host.strip("[]") or "0.0.0.0", int(port)
@@ -413,8 +528,15 @@ def main() -> None:
         sys.exit(EX_CONFIG)
     keys = Bifrost(env.get("BIFROST_URL", "http://127.0.0.1:8080"),
                    env["BIFROST_ADMIN_USERNAME"], env["BIFROST_ADMIN_PASSWORD"])
+    # The key the agents service shares with the relays (/etc/parent-recap-agents/mail.env): without
+    # it no computer gets the gateway's key or its grants, so none takes a token (#1262).
+    agents_key = env.get("AGENTS_MAIL_KEY", "")
+    if not agents_key:
+        log.warning("AGENTS_MAIL_KEY is not set: no computer gets the sign-in's key or grants")
     relay = AgentRelay(keys, Path(env.get("STATE_DIRECTORY", ".")),
-                       env.get("AGENT_RELAY_DOMAIN", "relay.parentrecap.com"))
+                       env.get("AGENT_RELAY_DOMAIN", "relay.parentrecap.com"),
+                       grants=read_grants(env.get("AGENT_RELAY_GRANTS_URL", GRANTS_URL), agents_key)
+                       if agents_key else None, agents_key=agents_key)
     asyncio.run(serve(relay, _address(env.get("AGENT_RELAY_CONNECT_LISTEN", "127.0.0.1:8084")),
                       _address(sni)))
 

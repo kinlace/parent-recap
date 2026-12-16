@@ -285,7 +285,7 @@ def test_help_lists_every_task_one_line_each(server, capsys):
     for task in ("invite", "households", "keys", "cost", "key new", "key off", "key on",
                  "key name", "find",
                  "remove", "check", "household", "signed-up", "reports", "secrets encrypt",
-                 "agents [ph-XXXXXXXX]", "agents revoke"):
+                 "agents [ph-XXXXXXXX|RELAY-HOST]", "agents revoke"):
         assert sum(line.lstrip().startswith(task + " ") for line in out.splitlines()) == 1, task
 
 
@@ -1498,6 +1498,23 @@ def test_agents_revoke_refuses_another_household_s_grant(server, capsys):
     assert server.admin("agents", "revoke", "ph-0123abcd", grant) == 1
 
     assert "no agent connection" in capsys.readouterr().err and can_read(server, token)
+
+
+def test_agents_lists_and_revokes_a_relay_households_agents_by_its_hostname(server, capsys):
+    # A relay Household's grants are under its relay hostname (ADR 0062, #1262); the Agent Relay
+    # sends its computer each change, so a revocation here reaches it in moments.
+    host = "k3f9x2abcd12.relay.parentrecap.com"
+    gone, _ = connect(server, host)
+    kept, _ = connect(server, "ph-0123abcd")
+
+    assert server.admin("agents", host) == 0
+    assert gone in capsys.readouterr().out
+    assert server.admin("agents", "revoke", host, "--all") == 0
+
+    assert "1 agent connection revoked" in capsys.readouterr().out
+    grants = agent_grants.Grants(server.paths.agents_state)
+    assert [g.id for g in grants.list()] == [kept]
+    assert grants.standing(CONNECTED)[host] == (1, [])
 
 
 @pytest.mark.parametrize("args", [("revoke",), ("revoke", "ph-0123abcd"),

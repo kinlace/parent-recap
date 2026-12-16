@@ -15,6 +15,10 @@ EnvironmentFile=/etc/parent-recap-agents/mail.env
 # SIGNUP_URL, the public Invite Link its code page points a parent not signed up yet at (#1176),
 # set beside the sign-up's cap; without it, no such line.
 EnvironmentFile=-/etc/parent-recap-signup/signup.env
+# The Agent Relay's settings, once a maintainer turned it on (README "The Agent Relay"): their
+# AGENT_RELAY_DOMAIN turns on relay Households' sign-in (#1262), whose access tokens the service
+# signs with a key it makes the first time in its own state (/var/lib/parent-recap-agents/token-key).
+EnvironmentFile=-/etc/agent-relay/agent-relay.env
 ExecStart=/usr/local/lib/parent-recap/bin/parent-recap agents serve
 WorkingDirectory=/var/lib/parent-recap-agents
 UMask=0077

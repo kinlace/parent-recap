@@ -10,20 +10,25 @@ certificate for that hostname, so TLS ends on the computer: the gateway sees onl
 Let's Encrypt's TLS-ALPN-01 challenge reaches the certificate keeper (relay_certificate.py, #1261).
 
 The frames match ops/gateway/agent_relay.py's: kind, stream id and payload length, then the
-payload. Nothing here runs unless a caller opens the connection; the Agent Relay is off by
+payload. The gateway also sends, in CONTROL frames, its public key and the Household's grants as
+they stand, which `Connection.access` keeps, to check each agent's access token without asking the
+gateway (relay_tokens.py, #1262). Nothing here runs unless a caller opens the connection; the Agent Relay is off by
 default, and the resident process that will keep it open is #1264.
 """
 from __future__ import annotations
 
 import asyncio
 import contextlib
+import json
 import ssl
 import struct
 from collections.abc import Callable
 from urllib.parse import urlsplit
 
+from .relay_tokens import Access
+
 HEADER = struct.Struct("!BII")
-OPEN, DATA, CLOSE, PING, PONG = 1, 2, 3, 4, 5
+OPEN, DATA, CLOSE, PING, PONG, CONTROL = 1, 2, 3, 4, 5, 6
 MAX_PAYLOAD = 64 * 1024
 UPGRADE = "parent-recap-relay"
 CONNECT_PATH = "/v1/relay/connect"
@@ -80,11 +85,13 @@ class RelayRefused(RelayError):
 
 
 class Connection:
-    """The open connection to the gateway; `host` is the Household's relay hostname."""
+    """The open connection to the gateway; `host` is the Household's relay hostname, and `access`
+    checks agents' tokens for its address with what the gateway sent."""
 
     def __init__(self, host: str, reader: asyncio.StreamReader,
                  writer: asyncio.StreamWriter) -> None:
         self.host = host
+        self.access = Access(f"https://{host}/mcp")
         self.reader, self.writer = reader, writer
         self.lock = asyncio.Lock()
         self.streams: dict[int, asyncio.Queue[bytes | None]] = {}
@@ -120,6 +127,9 @@ class Connection:
                     self.streams.pop(stream).put_nowait(None)
                 elif kind == PING:
                     await self.send(PONG, stream)
+                elif kind == CONTROL:
+                    with contextlib.suppress(ValueError, UnicodeDecodeError, RecursionError):
+                        self.access.update(json.loads(payload))
         except (asyncio.IncompleteReadError, ConnectionError, OSError):
             return
         finally:

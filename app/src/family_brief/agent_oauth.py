@@ -34,6 +34,17 @@ which the Brief relay counts as it sends it (`RelayMail`). After the code, a con
 the client and what it can read; allowing makes the grant, and mails the confirming address which
 agent was connected, with a link that revokes that grant (`/oauth/disconnect`).
 
+A relay Household's agent signs in here too (ADR 0062, #1262), once the Agent Relay is on
+(`Relays`): its authorization request names the Household's own address,
+`https://<label>.<relay domain>/mcp`, as its resource, and the code is mailed only to an address
+that is a confirmed Recipient of the Household whose computer is connected there, the addresses its
+Gateway Key is bound to and that confirmed (ADR 0033). Its access token isn't kept in the grants
+file: the gateway signs it (relay_tokens.py), for an hour, with scope read and that address as its
+audience, and the computer checks it itself. Its refresh token stays here, as a Hosted Household's
+does. The relays read the grants that stand, to send each computer its own, at `GET
+/v1/relay/grants` on localhost, which Caddy doesn't route. A Hosted Household's sign-in doesn't
+change.
+
 The Demo Household (#1155), with made-up data, alone signs in with a password instead, for
 reviewers who can't get a mailed code: each of its reviewer addresses, DEMO_ADDRESSES (#1242), is
 asked for its own password once `admin demo password` has set one, with the same 5 tries, and its
@@ -73,6 +84,7 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from . import agent_oauth_text as words
 from .agent_grants import ACCESS, CODE, DEMO_ADDRESSES, DISCONNECT, GRANT_DAYS, REFRESH, Grant, Grants
+from .relay_tokens import Signer, SigningError
 
 log = logging.getLogger("family_brief.agent_oauth")
 
@@ -80,6 +92,9 @@ SCOPE = "read"
 PROTECTED_RESOURCE = "/.well-known/oauth-protected-resource"
 AUTHORIZATION_SERVER = "/.well-known/oauth-authorization-server"
 AUTHORIZE, TOKEN, REGISTER, DISCONNECT_PATH = "/oauth/authorize", "/oauth/token", "/oauth/register", "/oauth/disconnect"
+RELAY_GRANTS = "/v1/relay/grants"  # localhost only, for the Agent Relay (#1262)
+# A relay hostname's one label under the relay domain (ops/gateway/agent_relay.py makes 12).
+RELAY_LABEL = re.compile(r"[a-z0-9]{8,63}")
 
 ACCESS_LIFETIME = timedelta(hours=1)
 CODE_LIFETIME = timedelta(minutes=5)  # the authorization code's
@@ -154,6 +169,27 @@ class RelayMail(Mailer):
         except (OSError, ValueError) as e:
             log.warning("The Brief relay couldn't be reached for a sign-in mail: %s", type(e).__name__)
         return False
+
+
+# ── Relay Households (ADR 0062)
+
+
+class Relays:
+    """A relay Household's side of the sign-in, once the Agent Relay is on: the relay hostnames'
+    `domain`, the `signer` of their access tokens, and the `key` the Agent Relay reads the grants
+    with. `recipients` gives the confirmed Recipients, each with their language, of the Household
+    whose computer is connected for a hostname."""
+
+    def __init__(self, domain: str, signer: Signer, key: str) -> None:
+        self.domain, self.signer, self.key = domain.lower().strip("."), signer, key
+
+    def recipients(self, host: str) -> list[tuple[str, str]]:  # pragma: no cover
+        raise NotImplementedError
+
+    def hostname(self, host: str) -> bool:
+        """Whether `host` is a relay hostname: one label under the domain."""
+        label, dot, domain = host.partition(".")
+        return bool(dot) and domain == self.domain and RELAY_LABEL.fullmatch(label) is not None
 
 
 # ── Clients
@@ -370,6 +406,7 @@ class Flow:
     tries: int = 0
     confirmed: bool = False
     demo: bool = False  # the Demo Household's address, which signs in with its password (#1155)
+    resource: str = ""  # what its tokens will be for: /mcp, or a relay Household's address
 
 
 def _hash(value: str) -> str:
@@ -388,8 +425,10 @@ class SignIn:
                  mailer: Mailer, documents: ClientDocuments | None = None,
                  now: Callable[[], datetime] = lambda: datetime.now(UTC),
                  spawn: Callable[[Callable[[], None]], None] | None = None,
-                 clock: Callable[[], float] = time.monotonic, signup_url: str = "") -> None:
+                 clock: Callable[[], float] = time.monotonic, signup_url: str = "",
+                 relays: Relays | None = None) -> None:
         self.issuer = issuer.rstrip("/")
+        self.relays = relays
         # The public Invite Link (#1176), which the code page points a parent not signed up yet
         # at; none without it.
         self.signup_url = signup_url
@@ -419,6 +458,8 @@ class SignIn:
             return _json(HTTPStatus.OK, self.protected_resource())
         if method == "GET" and path == AUTHORIZATION_SERVER:
             return _json(HTTPStatus.OK, self.authorization_server())
+        if method == "GET" and path == RELAY_GRANTS:
+            return self.relay_grants(headers)
         if path not in (AUTHORIZE, TOKEN, REGISTER, DISCONNECT_PATH):
             return None
         language = words.page_language(headers.get("Accept-Language") or "")
@@ -446,24 +487,36 @@ class SignIn:
     def _ip(self, caller: str) -> str:
         return hmac.new(self._salt, caller.encode(), hashlib.sha256).hexdigest()
 
-    def _is_resource(self, given: str | None) -> bool:
-        """Whether `given` names /mcp, the one resource this server protects. The MCP authorization
-        spec (2026-07-28, "Canonical Server URI") says to accept an uppercase scheme and host, so
-        those are compared without case. A missing resource, the bare origin and a trailing slash
-        are taken as /mcp too (RFC 8707 lets the server pick its default): the OpenAI Platform's
-        tool scan was refused with one of them (#1156), and every token is for /mcp whatever was
-        asked. Another host or path is refused, and logged so the next mismatch can be read."""
+    def _resource(self, given: str | None) -> str | None:
+        """The resource `given` names, as its tokens will be for: /mcp, this server's own, or,
+        once the Agent Relay is on, a relay Household's address, `https://<relay hostname>/mcp`;
+        None for any other, which is logged so the next mismatch can be read.
+
+        The MCP authorization spec (2026-07-28, "Canonical Server URI") says to accept an
+        uppercase scheme and host, so those are compared without case. A missing resource is /mcp
+        (RFC 8707 lets the server pick its default), and the bare origin and a trailing slash are
+        taken as the address's /mcp: the OpenAI Platform's tool scan was refused with one of them
+        (#1156)."""
         if not given:
-            return True
+            return self.resource
         try:
             parts, ours = urlsplit(given), urlsplit(self.resource)
+            port = parts.port
         except ValueError:
-            parts = None
+            parts, port = None, None
         if parts is not None and (parts.scheme.lower(), parts.netloc.lower(), parts.query, parts.fragment) == \
                 (ours.scheme, ours.netloc, "", "") and parts.path.rstrip("/") in ("", ours.path):
-            return True
+            return self.resource
+        if parts is not None and self.relays is not None and parts.scheme.lower() == "https" and port is None \
+                and not parts.query and not parts.fragment and parts.path.rstrip("/") in ("", "/mcp") \
+                and self.relays.hostname(parts.netloc.lower()):
+            return f"https://{parts.netloc.lower()}/mcp"
         log.info("An agent asked for a resource other than %s: %r", self.resource, given[:200])
-        return False
+        return None
+
+    def _relay(self, resource: str) -> str | None:
+        """The relay hostname a resource is the address of, or None for /mcp."""
+        return None if resource == self.resource else urlsplit(resource).hostname
 
     # ── Metadata
 
@@ -528,12 +581,13 @@ class SignIn:
         challenge, method = one("code_challenge"), one("code_challenge_method")
         if method != "S256" or not challenge or not CHALLENGE.fullmatch(challenge):
             return refuse("invalid_request", "PKCE with code_challenge_method=S256 is required.")
-        if not self._is_resource(one("resource")):
+        resource = self._resource(one("resource"))
+        if resource is None:
             return refuse("invalid_target", f"resource must be {self.resource}.")
         scope = one("scope")
         if scope is not None and set(scope.split()) - {SCOPE}:
             return refuse("invalid_scope", f"The only scope is {SCOPE}.")
-        flow = Flow(client, redirect_uri, state, challenge, language, self.now())
+        flow = Flow(client, redirect_uri, state, challenge, language, self.now(), resource=resource)
         flow_id = self._keep(flow)
         if flow_id is None:
             return _page(HTTPStatus.TOO_MANY_REQUESTS, language, words.para(t["busy"]))
@@ -616,7 +670,8 @@ class SignIn:
                 return self._address_page(flow_id, flow, t["not_an_address"])
             # The Demo Household's reviewer addresses alone are asked for a password, each only
             # once one is set; every other address gets the same code page, known or not (#1155).
-            demo = self.grants.demo(address)
+            # A relay Household's sign-in has no password: the Demo Household is a hosted one.
+            demo = self.grants.demo(address) if self._relay(flow.resource) is None else None
             with self._lock:  # one address a sign-in, however many posts come at once
                 if flow.address is not None:
                     return self._password_page(flow_id, flow) if flow.demo else self._code_page(flow_id, flow)
@@ -672,9 +727,15 @@ class SignIn:
 
     def _mail_code(self, flow: Flow, address: str) -> None:
         """After the page answered: the code, to an address that gets exactly one Hosted
-        Household's Brief, within its mails an hour."""
+        Household's Brief, or, for a relay Household's address, that is one of its confirmed
+        Recipients, within its mails an hour."""
+        host = self._relay(flow.resource)
         try:
-            found = self.find(address)
+            if host is None:
+                found = self.find(address)
+            else:
+                found = [(host, language) for a, language in self.relays.recipients(host)  # type: ignore[union-attr]
+                         if a.strip().lower() == address][:1]
         except Exception as e:  # noqa: BLE001 - nothing is mailed, and the page has answered
             log.warning("The Households' Recipients couldn't be read: %s", type(e).__name__)
             return
@@ -696,7 +757,8 @@ class SignIn:
         if flow.household is None or flow.address is None:  # a mailed code or the demo's password confirms
             raise RuntimeError("a sign-in confirmed without a Household")
         now = self.now()
-        grant = self.grants.grant(flow.household, flow.client.id, flow.client.name, self.resource, flow.address, now)
+        grant = self.grants.grant(flow.household, flow.client.id, flow.client.name, flow.resource or self.resource,
+                                  flow.address, now)
         code = self.grants.issue(grant, CODE, CODE_LIFETIME, now, challenge=flow.challenge,
                                  redirect_uri=flow.redirect_uri, client_id=flow.client.id)
         link = self.grants.issue(grant, DISCONNECT, timedelta(days=GRANT_DAYS), now,
@@ -716,8 +778,9 @@ class SignIn:
         def refuse(error: str, description: str, status: HTTPStatus = HTTPStatus.BAD_REQUEST) -> Reply:
             return _json(status, {"error": error, "error_description": description})
 
-        resource = form.get("resource")
-        if resource is not None and not self._is_resource(resource):
+        given = form.get("resource")
+        resource = self._resource(given) if given else None
+        if given and resource is None:
             return refuse("invalid_target", f"resource must be {self.resource}.")
         client_id = form.get("client_id", "")
         now = self.now()
@@ -744,14 +807,50 @@ class SignIn:
                 return refuse("invalid_grant", "The refresh token was issued to another client.")
         else:
             return refuse("unsupported_grant_type", "Only authorization_code and refresh_token are supported.")
-        return _json(HTTPStatus.OK, self._tokens(grant, client_id, now), {"Pragma": "no-cache"})
+        # A token is for the address its grant was made for, and no other.
+        if resource is not None and resource != grant.resource:
+            return refuse("invalid_target", f"resource must be {grant.resource}.")
+        if grant.resource != self.resource and (self.relays is None or not self.relays.hostname(
+                urlsplit(grant.resource).hostname or "")):
+            return refuse("invalid_grant", "This connection's address isn't served any more.")
+        try:
+            return _json(HTTPStatus.OK, self._tokens(grant, client_id, now), {"Pragma": "no-cache"})
+        except SigningError as e:
+            log.error("A relay Household's access token couldn't be signed: %s", e)
+            return refuse("server_error", "The access token couldn't be made; connect again later.",
+                          HTTPStatus.INTERNAL_SERVER_ERROR)
 
     def _tokens(self, grant: Grant, client_id: str, now: datetime) -> dict[str, Any]:
-        access = self.grants.issue(grant.id, ACCESS, ACCESS_LIFETIME, now)
-        refresh = self.grants.issue(grant.id, REFRESH, timedelta(days=GRANT_DAYS), now, client_id=client_id)
         ends = grant.expires or now + ACCESS_LIFETIME
+        lifetime = min(ACCESS_LIFETIME, ends - now)
+        if grant.resource == self.resource:
+            access = self.grants.issue(grant.id, ACCESS, ACCESS_LIFETIME, now)
+        else:
+            # A relay Household's: signed, and checked by its computer, not kept here (ADR 0062).
+            # It says which grant it is, not whose.
+            access = self.relays.signer.sign({  # type: ignore[union-attr]
+                "iss": self.issuer, "aud": grant.resource, "scope": SCOPE, "gid": grant.id, "gen": grant.serial,
+                "iat": int(now.timestamp()), "exp": int((now + lifetime).timestamp())})
+        refresh = self.grants.issue(grant.id, REFRESH, timedelta(days=GRANT_DAYS), now, client_id=client_id)
         return {"access_token": access, "token_type": "Bearer", "refresh_token": refresh, "scope": SCOPE,
-                "expires_in": int(min(ACCESS_LIFETIME, ends - now).total_seconds())}
+                "expires_in": int(lifetime.total_seconds())}
+
+    # ── The relay Households' grants, for the Agent Relay (#1262)
+
+    def relay_grants(self, headers: Any) -> Reply:
+        """GET /v1/relay/grants, under the key the relays share with this service: the public key
+        that checks relay Households' access tokens, and for each relay Household, by hostname,
+        the number of its last grant and the ids of those that stand. The Agent Relay reads it
+        every few seconds and sends each computer its own."""
+        if self.relays is None:
+            return Reply(HTTPStatus.NOT_FOUND, b"Not found")
+        given = headers.get("x-agents-key") or ""
+        if not given or not hmac.compare_digest(given.encode(), self.relays.key.encode()):
+            return _json(HTTPStatus.UNAUTHORIZED, {"error": "missing or wrong key"})
+        households = {household: {"serial": serial, "grants": ids}
+                      for household, (serial, ids) in self.grants.standing(self.now()).items()
+                      if self.relays.hostname(household)}
+        return _json(HTTPStatus.OK, {"key": self.relays.signer.public_key, "households": households})
 
     # ── Dynamic Client Registration
 

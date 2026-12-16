@@ -8,6 +8,10 @@ authorization code and the link that disconnects the grant among them (#1153), i
 its SHA-256, with its grant, its kind, when it expires and, for a code, the PKCE challenge and
 redirect URI its exchange checks, so the file holds no value an agent could use.
 
+Each grant also has its number in its Household, one more than the last one made there (the file
+keeps each Household's last number, so a number isn't used twice), which a relay Household's
+computer compares with the latest grants the gateway sent it (relay_tokens.py, ADR 0062).
+
 It also keeps which Household is the Demo Household and the password of each of its reviewer
 addresses (#1155, #1242), as a salted PBKDF2 hash only, which `sudo admin demo password` sets and
 the sign-in checks.
@@ -75,6 +79,7 @@ class Grant:
     created: datetime
     last_used: datetime | None
     expires: datetime | None = None  # None in a grant made before grants expired
+    serial: int = 0  # its number in its Household; 0 in a grant made before grants were numbered
 
 
 class Grants:
@@ -98,11 +103,32 @@ class Grants:
         with self._change(create=True) as data:
             _prune(data, now)
             grant_id = _new_id(data["grants"])
+            serials = data.setdefault("serials", {})
+            serial = serials[household] = int(serials.get(household) or 0) + 1
             data["grants"][grant_id] = {
                 "household": household, "client_id": client_id, "client_name": client_name,
                 "resource": resource, "address": address, "created": _stamp(now),
-                "expires": _stamp(now + timedelta(days=GRANT_DAYS)), "last_used": None}
+                "expires": _stamp(now + timedelta(days=GRANT_DAYS)), "last_used": None,
+                "serial": serial}
         return grant_id
+
+    def standing(self, now: datetime) -> dict[str, tuple[int, list[str]]]:
+        """For each Household that has had a grant: the number of its last grant made, and the
+        ids of its grants that stand now, what a relay Household's computer is sent (ADR 0062). A
+        Household whose grants are all gone keeps its number, so a computer told it has none
+        takes no token of them."""
+        if not self.path.exists():
+            return {}
+        data = self._read()
+        serials = data.get("serials")
+        standing: dict[str, tuple[int, list[str]]] = {
+            household: (int(n), []) for household, n in (serials if isinstance(serials, dict) else {}).items()
+            if isinstance(n, int)}
+        for gid, entry in data["grants"].items():
+            household = entry.get("household") if isinstance(entry, dict) else None
+            if household in standing and ((ends := _time(entry.get("expires"))) is None or ends > now):
+                standing[household][1].append(gid)
+        return {household: (n, sorted(ids)) for household, (n, ids) in standing.items()}
 
     def issue(self, grant_id: str, kind: str, lifetime: timedelta, now: datetime, **kept: str) -> str:
         """A new token of `kind` for the grant, valid for `lifetime` but not past the grant; only
@@ -419,4 +445,5 @@ def _grant(grant_id: str, entry: dict[str, Any]) -> Grant:
                  address=str(entry.get("address", "")),
                  created=_time(entry.get("created")) or datetime.min.replace(tzinfo=UTC),
                  last_used=_time(entry.get("last_used")),
-                 expires=_time(entry.get("expires")))
+                 expires=_time(entry.get("expires")),
+                 serial=int(entry.get("serial") or 0))
