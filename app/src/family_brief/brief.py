@@ -334,8 +334,8 @@ def for_translation(brief: Brief, what: Callable[[str], str]) -> dict[str, Any]:
         } for kid in brief.kids],
         "calendar_events": [event(ev) for ev in brief.events],
         **({"group_digests": [{"group": g.group, "text": g.text} for g in brief.groups]} if brief.groups else {}),
-        **({"personal_notes": [{"kid": n.kid, "text": n.text, "refs": n.refs or []} for n in brief.model_notes()]}
-           if brief.model_notes() else {}),
+        **({"personal_notes": [{"kid": n.kid, "text": n.text, "refs": n.refs or []} for n in notes]}
+           if (notes := brief.model_notes()) else {}),
     }
 
 

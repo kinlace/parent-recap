@@ -55,6 +55,14 @@ def _render_markdown(t: BriefText, date_str: str, brief: Brief,
                      calendar_created: list[dict], messages: list[Message]) -> str:
     lines: list[str] = [f"# {PRODUCT_NAME} · {date_str}", ""]
 
+    if brief.personal:  # first, as in the Brief (#1226); one held back keeps only its sender and link
+        lines += [f"## {t.personal_notes}", ""]
+        for n in brief.personal:
+            head = " · ".join(x for x in (n.kid, n.source, n.sender) if x)
+            text = "🔒" if n.held_back else n.text or t.no_subject
+            lines.append(f"- **{head}** {text}" + (f" {n.link}" if n.link else ""))
+        lines.append("")
+
     if brief.digest:
         lines += [t.archive_digest, "", brief.digest, ""]
 

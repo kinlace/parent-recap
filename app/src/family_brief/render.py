@@ -428,7 +428,7 @@ def _daily_brief_html(brief: Brief, calendar_created: list[dict],
         parts.append(f"<p style='color:#a33'>{warnings}</p>")
     # A message to the Household about one of its Kids comes first of all (#1226).
     parts.append(_personal_html(brief, t, assistant))
-    # Held-back Messages come first: the Brief has only their titles, and Wilma already shows
+    # Held-back Messages come next: the Brief has only their titles, and Wilma already shows
     # them as read, so further down a parent could miss the messages that matter most (#1177).
     if held_back:
         parts.append(f"<h3>{_h.escape(t.held_back)}</h3><p style='color:#666'>"
@@ -511,7 +511,7 @@ def _format_imessage_body(brief: Brief, calendar_created: list[dict], date_str: 
         parts += ["", top_note]
     if personal := _personal_lines(brief, t, assistant):  # first of all, as in the HTML Brief (#1226)
         parts += ["", *personal]
-    if held_back:  # first, as in the HTML Brief (#1177)
+    if held_back:  # next, as in the HTML Brief (#1177)
         parts += ["", *held_back]
     digest = _shown_digest(brief, t)
     if digest:

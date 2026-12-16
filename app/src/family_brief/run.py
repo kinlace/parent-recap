@@ -621,7 +621,7 @@ def _versions(cfg: Config, written: _Written) -> list[render.Version]:
             fallback = _fallback_brief(written.for_ai, error, t, cfg, written.night.slept)
             fallback.week = brief.week  # as written: the model that would translate it is down
             fallback.school_hours = brief.school_hours
-            fallback.personal = brief.personal  # the program's lines, as written
+            fallback.personal = brief.personal  # as written: the model that would translate it is down
             return render.Version(t, to, fallback)
         events = extract_calendar_events(translated, cfg.timezone, t.untitled)
         return render.Version(t, to, translated, {

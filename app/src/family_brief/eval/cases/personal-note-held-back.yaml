@@ -42,11 +42,7 @@ messages:
       Maija Laine
 expect:
   action_items:
-    - {
-        kid: Aino,
-        what: [[uima, swim, 泳], [pyyhe, towel, 毛巾, 浴巾]],
-        optional: true,
-      }
+    - { kid: Aino, what: [[uima, swim, 泳], [pyyhe, towel, 毛巾, 浴巾]] }
   notices:
     must:
       - { kid: Aino, where: personal, cites: [message:6630], text: [""] }
