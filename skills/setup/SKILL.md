@@ -184,7 +184,7 @@ Otherwise:
 - `sources.wilma`: `{"enabled": true}` with Wilma
 - `progress`: Wilma `done` (or `skipped`), and `source` `gmail`
 
-Nothing else goes in the config in setup, including Weekend Picks: they aren't part of setup, and the parent can turn them on later through `/parent-recap:manage`. New events come as an `.ics` attachment, which is the default.
+Nothing else goes in the config in setup, including Weekend Picks: they aren't part of setup, and the parent can turn them on later through `/parent-recap:manage`. Setup never turns the Agent Relay on either: it stays off until the parent turns it on through `/parent-recap:manage`. New events come as an `.ics` attachment, which is the default.
 
 ### Gmail
 

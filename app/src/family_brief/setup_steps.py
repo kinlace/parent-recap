@@ -12,6 +12,8 @@ setup confirm — get a send-only Gateway Key from the gateway when there's none
                 Recipients to it, and say who still has to confirm by email (ADR 0033)
 setup sending — send the Brief from the Household's own Gmail, after checking Gmail takes the App
                 Password, or through the gateway again (ADR 0034)
+setup relay — turn the Agent Relay on, after its notice, or off, or say whether it's on (ADR 0062,
+              in relay_switch.py)
 setup myclub — open MyClub, ask for a Kid's calendar link in a macOS dialog, download it once,
                save it in the owner-only config, in place of the Kid's links or, with --another,
                beside them for another club (#810)
@@ -121,6 +123,9 @@ def register(sub) -> None:
                                 "Claude or ChatGPT and Gmail is connected)")
     psending.add_argument("to", choices=["gmail", "gateway"])
     psending.set_defaults(func=cmd_sending)
+
+    from . import relay_switch
+    relay_switch.register(steps)
 
     # A Source in a folder of its own (ADR 0051) adds its step from there; MyClub's, Eepos's and
     # eVaka's in their place in setup's help, as they have always been listed.

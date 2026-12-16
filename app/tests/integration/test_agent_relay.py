@@ -437,6 +437,70 @@ def test_the_agents_service_alone_learns_which_key_a_connected_hostname_is(tmp_p
     run(scenario)
 
 
+# ── Turning the relay off (#1265)
+
+class FakeRevoke:
+    """The agents service's POST /v1/relay/revoke: each hostname whose grants it revoked."""
+
+    def __init__(self) -> None:
+        self.hosts: list[str] = []
+        self.down = False
+
+    def __call__(self, host: str) -> None:
+        if self.down:
+            raise OSError("the agents service isn't answering")
+        self.hosts.append(host)
+
+
+def url_of(relay: Any) -> str:
+    return "http://%s:%d" % relay.connect_address
+
+
+def test_turning_off_closes_the_connection_revokes_the_grants_and_releases_the_address(tmp_path):
+    async def scenario() -> None:
+        revoke = FakeRevoke()
+        relay = await gateway(tmp_path, FakeKeys(), revoke=revoke)
+        mine, other = await connect(relay), await connect(relay, OTHER_KEY)
+
+        await mac.release(url_of(relay), KEY)
+
+        assert revoke.hosts == [mine.host]
+        await until(lambda: mine.host not in relay.by_host)
+        assert await asyncio.wait_for(mine.reader.read(), 5) == b""  # its connection closed
+        assert other.host in relay.by_host  # another Household's is left alone
+        again = await connect(relay)
+        assert again.host != mine.host  # the address went: turned on again, it gets a new one
+        await mac.release(url_of(relay), KEY)
+        await mac.release(url_of(relay), KEY)  # nothing left to release is no error
+        assert revoke.hosts == [mine.host, again.host]
+        other.close()
+        await relay.stop()
+
+    run(scenario)
+
+
+def test_an_address_whose_grants_couldnt_be_revoked_is_kept_and_a_wrong_key_releases_nothing(tmp_path):
+    async def scenario() -> None:
+        revoke = FakeRevoke()
+        relay = await gateway(tmp_path, FakeKeys(), revoke=revoke)
+        mine = await connect(relay)
+        revoke.down = True
+
+        with pytest.raises(mac.RelayError):
+            await mac.release(url_of(relay), KEY)
+        assert (await connect(relay)).host == mine.host  # still its address, to release again
+
+        with pytest.raises(mac.RelayRefused):
+            await mac.release(url_of(relay), "sk-bf-not-a-key")
+        revoke.down = False
+        with pytest.raises(mac.RelayRefused):
+            await mac.release(url_of(relay), "sk-bf-not-a-key")
+        assert revoke.hosts == []
+        await relay.stop()
+
+    run(scenario)
+
+
 # ── Rate limits and flow control (#1267)
 
 class Answering(Computer):

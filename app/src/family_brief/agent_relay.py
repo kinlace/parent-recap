@@ -222,11 +222,11 @@ class Connection:
                     await self.send(CLOSE, stream)
 
 
-async def open_connection(gateway_url: str, key: str,
-                          context: ssl.SSLContext | None = None) -> Connection:
-    """The connection to the gateway at `gateway_url` (https, or http on a test's localhost),
-    under the Gateway Key `key`. Raises RelayRefused for a key the gateway refuses, RelayError
-    when it can't be reached or answers otherwise."""
+async def _ask(gateway_url: str, request: str, context: ssl.SSLContext | None
+               ) -> tuple[str, dict[str, str], asyncio.StreamReader, asyncio.StreamWriter]:
+    """Sends `request`, the head of a request with `{host}` for the Host header, to the gateway at
+    `gateway_url` (https, or http on a test's localhost); the answer's status and headers, and the
+    open stream."""
     url = urlsplit(gateway_url)
     secure = url.scheme == "https"
     if url.scheme not in ("https", "http") or not url.hostname:
@@ -236,9 +236,7 @@ async def open_connection(gateway_url: str, key: str,
         reader, writer = await asyncio.wait_for(asyncio.open_connection(
             url.hostname, port, ssl=(context or ssl.create_default_context()) if secure else None,
             server_hostname=url.hostname if secure else None), TIMEOUT)
-        writer.write((f"GET {CONNECT_PATH} HTTP/1.1\r\nHost: {url.netloc}\r\n"
-                      f"x-api-key: {key}\r\nConnection: Upgrade\r\nUpgrade: {UPGRADE}\r\n\r\n")
-                     .encode())
+        writer.write(request.replace("{host}", url.netloc, 1).encode())
         await writer.drain()
         head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), TIMEOUT)
     except (TimeoutError, OSError, asyncio.IncompleteReadError, asyncio.LimitOverrunError) as e:
@@ -247,6 +245,17 @@ async def open_connection(gateway_url: str, key: str,
     status = lines[0].split(" ")[1] if len(lines[0].split(" ")) > 1 else ""
     headers = {n.strip().lower(): v.strip()
                for n, _, v in (line.partition(":") for line in lines[1:] if line)}
+    return status, headers, reader, writer
+
+
+async def open_connection(gateway_url: str, key: str,
+                          context: ssl.SSLContext | None = None) -> Connection:
+    """The connection to the gateway at `gateway_url` (https, or http on a test's localhost),
+    under the Gateway Key `key`. Raises RelayRefused for a key the gateway refuses, RelayError
+    when it can't be reached or answers otherwise."""
+    status, headers, reader, writer = await _ask(
+        gateway_url, f"GET {CONNECT_PATH} HTTP/1.1\r\nHost: {{host}}\r\nx-api-key: {key}\r\n"
+        f"Connection: Upgrade\r\nUpgrade: {UPGRADE}\r\n\r\n", context)
     if status == "101" and headers.get("x-relay-host"):
         return Connection(headers["x-relay-host"], reader, writer)
     writer.close()
@@ -258,4 +267,20 @@ async def open_connection(gateway_url: str, key: str,
         except ValueError:
             retry = 60
         raise RelayLimited(retry)
+    raise RelayError(f"the gateway answered {status or 'nothing'}")
+
+
+async def release(gateway_url: str, key: str, context: ssl.SSLContext | None = None) -> None:
+    """Tells the gateway the family turned the relay off (#1265), under the Gateway Key `key`: it
+    closes the key's connection, revokes every grant of the Household's address and forgets the
+    address. Raises RelayRefused for a key the gateway refuses, RelayError when it can't be
+    reached or couldn't revoke the grants yet (the address is then kept, to release again)."""
+    status, _, _, writer = await _ask(
+        gateway_url, f"DELETE {CONNECT_PATH} HTTP/1.1\r\nHost: {{host}}\r\nx-api-key: {key}\r\n"
+        "Content-Length: 0\r\nConnection: close\r\n\r\n", context)
+    writer.close()
+    if status in ("200", "204"):
+        return
+    if status == "401":
+        raise RelayRefused("the gateway refused the Gateway Key")
     raise RelayError(f"the gateway answered {status or 'nothing'}")

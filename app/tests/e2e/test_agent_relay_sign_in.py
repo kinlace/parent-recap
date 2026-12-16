@@ -339,3 +339,74 @@ def test_each_revoked_grant_reaches_the_computer_over_its_connection_and_its_tok
             brief.stop()
 
     asyncio.run(asyncio.wait_for(scenario(), 60))
+
+
+# ── Turning the relay off (#1265)
+
+def revoke(g: Gateway, host: str, key: str | None = AGENTS_KEY) -> Any:
+    """What the Agent Relay asks when a computer turns the relay off: POST /v1/relay/revoke."""
+    return g.request("POST", "/v1/relay/revoke", json.dumps({"host": host}).encode(),
+                     headers={"Content-Type": "application/json",
+                              **({"x-agents-key": key} if key is not None else {})})
+
+
+def test_the_relay_alone_revokes_every_grant_of_a_household_that_turned_the_relay_off(gateway):
+    g = gateway
+    mine = [RelayAgent(g).connect(PARENT_R), RelayAgent(g).connect(PARENT_R)]
+    hosted = Agent(g).connect(PARENT)
+    assert revoke(g, HOST, key=None).status == 401
+    assert revoke(g, HOST, key="wrong").status == 401
+    assert revoke(g, f"{ISSUER}/mcp").status == 400  # only a relay hostname's grants
+    assert len(g.grants.list(HOST)) == 2
+
+    r = revoke(g, HOST)
+
+    assert r.status == 200 and r.json() == {"revoked": 2}
+    assert g.grants.list(HOST) == []
+    assert snapshot_for(g, HOST)["grants"] == []
+    for tokens in mine:
+        assert RelayAgent(g).refresh(tokens["refresh_token"]).status == 400
+    assert g.mcp(hosted["access_token"]).status == 200  # a Hosted Household's are left alone
+    assert revoke(g, HOST).json() == {"revoked": 0}
+
+
+def test_turning_off_on_the_mac_revokes_its_agents_through_the_relay_and_frees_its_address(tmp_path):
+    async def scenario() -> None:
+        service: dict[str, Any] = {}  # the agents service, once it runs
+        relay = gw.AgentRelay(br.Bifrost("http://bifrost", "u", "p", fetch=FakeKeys()), tmp_path / "state",
+                              DOMAIN, grants=lambda: service["grants"](), grants_every=0.1, agents_key=AGENTS_KEY,
+                              revoke=lambda host: service["revoke"](host))
+        await relay.start(("127.0.0.1", 0), ("127.0.0.1", 0))
+        address, port = relay.connect_address
+        url = f"http://{address}:{port}"
+        connection = await mac.open_connection(url, "sk-bf-relay-household-one")
+        serving = asyncio.create_task(connection.serve(("127.0.0.1", 9)))
+        brief = brief_relay(tmp_path, "id-1")
+        real = GatewayRelays(DOMAIN, make_signer(tmp_path), AGENTS_KEY, relay_url=url,
+                             brief_url=f"http://127.0.0.1:{brief.server.server_address[1]}")
+        g = Gateway(tmp_path / "gateway", relays=real)
+        service["grants"] = gw.read_grants(f"{g.server.url}/v1/relay/grants", AGENTS_KEY)
+        service["revoke"] = gw.revoke_grants(f"{g.server.url}/v1/relay/revoke", AGENTS_KEY)
+        resource = f"https://{connection.host}/mcp"
+        try:
+            agent = RelayAgent(g, resource)
+            tokens = await asyncio.to_thread(agent.connect, PARENT_R)
+            assert len(g.grants.list(connection.host)) == 1
+
+            await mac.release(url, "sk-bf-relay-household-one")
+
+            await asyncio.wait_for(serving, 5)  # the gateway closed the connection
+            assert g.grants.list(connection.host) == []
+            refused = await asyncio.to_thread(agent.refresh, tokens["refresh_token"])
+            assert refused.status == 400 and refused.json()["error"] == "invalid_grant"
+            again = await mac.open_connection(url, "sk-bf-relay-household-one")
+            assert again.host != connection.host  # a new address when turned on again
+            again.close()
+        finally:
+            connection.close()
+            await asyncio.gather(serving, return_exceptions=True)
+            await relay.stop()
+            g.stop()
+            brief.stop()
+
+    asyncio.run(asyncio.wait_for(scenario(), 60))

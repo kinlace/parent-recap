@@ -122,6 +122,9 @@ class FakeJobs:
         self.always_starts = 0                 # how often start_always started it after a stop
         self.relay: list[str] | None = None    # the Agent Relay's job's command, if installed
         self.relay_log_dir: Path | None = None
+        # What launchd does when the relay's job is installed (its command) or removed (None): a
+        # test that runs the resident process sets it.
+        self.relay_launchd: Callable[[list[str] | None], None] | None = None
 
     @property
     def OWN_CLOCK(self) -> bool:
@@ -185,9 +188,14 @@ class FakeJobs:
 
     def install_relay(self, program: list[str], log_dir: Path) -> None:
         self.relay, self.relay_log_dir = list(program), log_dir
+        if self.relay_launchd is not None:
+            self.relay_launchd(self.relay)
 
     def remove_relay(self) -> None:
+        was = self.relay
         self.relay, self.relay_log_dir = None, None
+        if was is not None and self.relay_launchd is not None:
+            self.relay_launchd(None)
 
     def relay_status(self) -> jobs.AlwaysStatus:
         return jobs.AlwaysStatus(installed=self.relay is not None, running=self.relay is not None)

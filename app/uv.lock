@@ -519,6 +519,9 @@ google = [
     { name = "google-auth-httplib2" },
     { name = "google-auth-oauthlib" },
 ]
+relay = [
+    { name = "cryptography" },
+]
 test = [
     { name = "playwright" },
     { name = "pytest" },
@@ -530,6 +533,7 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.12" },
+    { name = "cryptography", marker = "extra == 'relay'", specifier = ">=44" },
     { name = "google-api-python-client", marker = "extra == 'google'", specifier = ">=2.130" },
     { name = "google-auth-httplib2", marker = "extra == 'google'", specifier = ">=0.2" },
     { name = "google-auth-oauthlib", marker = "extra == 'google'", specifier = ">=1.2" },
@@ -546,7 +550,7 @@ requires-dist = [
     { name = "time-machine", marker = "extra == 'test'", specifier = ">=2.14" },
     { name = "tzdata" },
 ]
-provides-extras = ["google", "test"]
+provides-extras = ["google", "relay", "test"]
 
 [[package]]
 name = "google-api-core"
