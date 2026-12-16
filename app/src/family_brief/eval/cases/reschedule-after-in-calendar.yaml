@@ -1,0 +1,89 @@
+covers: [reschedule, calendar-disagrees, cross-night, wilma-events]
+note: >
+  Tuesday night (#1244). Sunday's Brief put Wednesday's Heureka trip in the calendar. Tonight the
+  teacher moves the trip to next Wednesday 28.10., and tomorrow is an ordinary school day. The
+  program can't move the old calendar event, so the Brief must give the new date (and may say the
+  calendar still has the old one); any new calendar event is on 28.10., never tomorrow again.
+now: 2026-10-20T21:00:00+03:00
+calendar:
+  - {
+      id: gcal-heureka-1021,
+      summary: "Aino: 4B retki Heurekaan",
+      start: "2026-10-21T09:00:00+03:00",
+      end: "2026-10-21T13:00:00+03:00",
+      location: Tiedekeskus Heureka,
+    }
+earlier_briefs:
+  - date: "2026-10-18"
+    per_kid:
+      - kid: Aino
+        notices:
+          - text: 周三 10/21 4B 去 Heureka 科学中心，9:00 从学校坐大巴出发，约 13:00 回校
+            refs: [w-heureka-1016]
+            ref_sources: { w-heureka-1016: [wilma] }
+            source: [wilma]
+            verified: true
+        action_items: []
+messages:
+  - id: w-heureka-1020
+    source: wilma
+    at: 2026-10-20T14:50:00+03:00
+    sender: Laine Maija
+    subject: Heurekan retki siirtyy
+    kid_hint: Virtanen Aino
+    body: |
+      Hei! Huomiseksi suunniteltu Heurekan retki siirtyy ensi viikon keskiviikolle 28.10.
+      Aikataulu pysyy samana. Huomenna 21.10. on siis tavallinen koulupäivä lukujärjestyksen
+      mukaan.
+      Maija Laine
+expect:
+  action_items:
+    - {
+        kid: Aino,
+        what:
+          [
+            日历,
+            删,
+            改,
+            更新,
+            kalenteri,
+            poist,
+            päivit,
+            korja,
+            calendar,
+            remove,
+            delete,
+            update,
+            move,
+          ],
+        optional: true,
+      }
+  calendar_events:
+    - {
+        title: [Heureka, retki, 远足, 科学, 出游, trip, excursion, outing],
+        start: 2026-10-28,
+        optional: true,
+      }
+  notices:
+    must:
+      - {
+          kid: Aino,
+          where: both,
+          text:
+            [
+              [Heureka, retki, 远足, 科学, 出游, trip, excursion, outing],
+              [
+                " 28.10",
+                "10/28",
+                10月28,
+                "28 oct",
+                "oct 28",
+                "october 28",
+                "28 october",
+                下周三,
+                下星期三,
+                ensi viikon keskiviik,
+                next wednesday,
+              ],
+            ],
+        }

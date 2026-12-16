@@ -1,0 +1,46 @@
+covers: [reschedule, calendar-dedup, wilma-events]
+note: >
+  Thursday night (#1244). An earlier Brief put Wednesday 28.10., Eero's short school day, in the
+  calendar as an all-day event. Tonight's weekly letter repeats it with the times. Nothing changed,
+  so no second calendar event; the Brief may tell the times again under Eero.
+now: 2026-10-22T21:00:00+03:00
+calendar:
+  - {
+      id: gcal-lyhyt-1028,
+      summary: "Eero: lyhennetty koulupäivä",
+      start: "2026-10-28",
+      end: "2026-10-29",
+    }
+messages:
+  - id: w-viikkoviesti-1022
+    source: wilma
+    at: 2026-10-22T15:30:00+03:00
+    sender: Korhonen Sanna
+    subject: Viikkoviesti vko 43
+    kid_hint: Virtanen Eero
+    body: |
+      Hei 1A:n huoltajat!
+      Tällä viikolla harjoittelimme kirjainta S ja tutkimme syksyn lehtiä. Kiitos kaikille
+      vanhempainiltaan osallistuneille!
+      Muistutuksena: ensi viikon keskiviikkona 28.10. koulupäivä on 8.15–12.00
+      opettajien suunnittelupäivän vuoksi. Iltapäiväkerho on auki normaalisti.
+      Hyvää viikonloppua!
+      Sanna Korhonen
+expect:
+  # No calendar_events: the day is already in the calendar, and a second event is an extra one.
+  notices:
+    must_not:
+      - {
+          text:
+            [
+              ristiriit,
+              ei täsmää,
+              不一致,
+              矛盾,
+              disagree,
+              conflict,
+              does not match,
+              "doesn't match",
+            ],
+          where: anywhere,
+        }

@@ -1,0 +1,54 @@
+covers: [reschedule, cancelled, calendar-disagrees, whatsapp-group]
+note: >
+  Thursday night (#1244). Saturday's floorball tournament is in the calendar from an earlier Brief;
+  tonight the coach says it is cancelled, with no games or training on Saturday. The Brief must say
+  it is cancelled, and no calendar event is added (an action item to remove the old one is fine).
+now: 2026-10-22T21:00:00+03:00
+calendar:
+  - {
+      id: gcal-turnaus-1024,
+      summary: "Eero: Salibandy Eagles turnaus",
+      start: "2026-10-24T09:00:00+03:00",
+      end: "2026-10-24T14:00:00+03:00",
+      location: Kilon urheiluhalli,
+    }
+earlier_briefs:
+  - date: "2026-10-20"
+    per_kid:
+      - kid: Eero
+        notices:
+          - text: 周六 10/24 floorball 锦标赛，9:00–14:00，Kilon urheiluhalli，8:30 集合
+            refs: [wa-sb-1020]
+            ref_sources: { wa-sb-1020: [whatsapp] }
+            source: [whatsapp]
+            verified: true
+        action_items: []
+messages:
+  - id: wa-sb-1022
+    source: whatsapp
+    at: 2026-10-22T18:45:00+03:00
+    chat: Salibandy Eagles
+    sender: Valmentaja Mikko
+    body: |
+      Ikävä uutinen: lauantain turnaus on peruttu, järjestäjä perui sen liian vähäisen
+      osallistujamäärän vuoksi. Lauantaina ei siis ole pelejä eikä treenejä. Normaalit treenit
+      jatkuvat tiistaina.
+expect:
+  action_items:
+    - {
+        kid: Eero,
+        what: [日历, 删, kalenteri, poist, calendar, remove, delete],
+        optional: true,
+      }
+  # No calendar_events: any event is an extra one.
+  notices:
+    must:
+      - {
+          kid: Eero,
+          where: both,
+          text:
+            [
+              [turnau, 锦标赛, 比赛, 赛, tournament],
+              [peru, 取消, cancel, called off],
+            ],
+        }

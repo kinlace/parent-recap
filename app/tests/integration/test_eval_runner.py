@@ -333,7 +333,8 @@ def test_every_bundled_case_runs_and_an_empty_brief_only_passes_the_quiet_nights
         data = json.loads(saved.read_text())
         clean = {name for name, night in data["runs"][0]["cases"].items() if night["clean"]}
         assert clean == {"empty-night", "noise-ads-and-chit-chat", "dst-existing-event-in-utc",
-                         "re-reminder-already-done", "re-reminder-due-soon", "re-read-archive-night"}, \
+                         "re-reminder-already-done", "re-reminder-due-soon", "re-read-archive-night",
+                         "reschedule-repeat-already-in-calendar"}, \
             data["language"]
 
 

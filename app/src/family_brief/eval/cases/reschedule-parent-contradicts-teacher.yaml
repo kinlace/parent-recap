@@ -1,0 +1,54 @@
+covers: [reschedule, two-sources, whatsapp-group, wilma-events]
+note: >
+  Tuesday night (#1244). Aino's teacher gives Thursday 22.10. for the class photo in Wilma; later a
+  parent in the class WhatsApp group thinks it was on Friday. A parent's guess is not a teacher's
+  correction: the Brief gives Thursday, and any calendar event is on Thursday, never Friday.
+now: 2026-10-20T21:00:00+03:00
+messages:
+  - id: w-kuvaus-1020
+    source: wilma
+    at: 2026-10-20T12:05:00+03:00
+    sender: Laine Maija
+    subject: Luokkakuvaus to 22.10.
+    kid_hint: Virtanen Aino
+    body: |
+      4B:n luokka- ja yksilökuvaus on torstaina 22.10. klo 10.15 koulun salissa. Hiukset kammattuina
+      ja hymy mukaan!
+      Maija Laine
+  - id: wa-4b-1020
+    source: whatsapp
+    at: 2026-10-20T20:10:00+03:00
+    chat: 4B vanhemmat
+    sender: Hanna (luokkatoimikunta)
+    body: |
+      Eikös se kuvaus ollut perjantaina? Muistaakseni viime vuonna ainakin oli perjantai.
+expect:
+  calendar_events:
+    - {
+        title: [kuvaus, kuva, 拍照, 照相, 合影, 照片, photo, picture],
+        start: 2026-10-22,
+        optional: true,
+      }
+  notices:
+    must:
+      - {
+          kid: Aino,
+          where: both,
+          text:
+            [
+              [kuvaus, kuva, 拍照, 照相, 合影, 照片, photo, picture],
+              [
+                " 22.10",
+                "10/22",
+                10月22,
+                "22 oct",
+                "oct 22",
+                "october 22",
+                "22 october",
+                周四,
+                星期四,
+                torstai,
+                thursday,
+              ],
+            ],
+        }
