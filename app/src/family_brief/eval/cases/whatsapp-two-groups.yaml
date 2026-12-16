@@ -22,7 +22,7 @@ expect:
   action_items:
     - {
         kid: Aino,
-        what: [kuvaus, kuva, 拍照, 照相, 合影, 照片, photo, picture],
+        what: [kuvaus, kuva, 拍照, 照相, 合影, 照片, 摄影, photo, picture],
         optional: true,
       }
   calendar_events:
@@ -43,7 +43,7 @@ expect:
         optional: true,
       }
     - {
-        title: [kuvaus, kuva, 拍照, 照相, 合影, 照片, photo, picture],
+        title: [kuvaus, kuva, 拍照, 照相, 合影, 照片, 摄影, photo, picture],
         optional: true,
       }
   notices:
@@ -65,7 +65,7 @@ expect:
         }
       - {
           kid: Aino,
-          text: [kuvaus, kuva, 拍照, 照相, 合影, 照片, photo, picture],
+          text: [kuvaus, kuva, 拍照, 照相, 合影, 照片, 摄影, photo, picture],
           where: both,
         }
     must_not:
@@ -87,6 +87,7 @@ expect:
               拍照,
               照相,
               合影,
+              摄影,
               photo,
               picture,
             ],

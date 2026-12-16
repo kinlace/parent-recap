@@ -15,7 +15,28 @@ messages:
       iltapäiväkerho on suljettu. Koulu jatkuu normaalisti maanantaina.
 expect:
   action_items:
+    # Both Kids are off: arranging care is a real to-do, fine but not required, once under each
+    # Kid or once for both (#1291).
     - {
+        kid: Aino,
+        what:
+          [
+            看护,
+            照看,
+            安排,
+            托管,
+            hoito,
+            hoid,
+            hoita,
+            järjest,
+            childcare,
+            care,
+            arrange,
+          ],
+        optional: true,
+      }
+    - {
+        kid: Eero,
         what:
           [
             看护,
