@@ -32,21 +32,27 @@ A Hosted Household's agent also gets Live Reads, which read Wilma now on the Hou
 Wilma session, within the limits of live_reads.py (ADR 0063):
 - `school_record`: the Kids' grades and lesson notes of the last days, their gradebooks and the
   printouts Wilma lists, each printout with a ref, for one Kid or all.
-- `open`: one whole Wilma message or news item by its ref. It never marks anything read in Wilma: a
-  message's text comes from the archive only, and a news item, which has no read state, is read
-  from Wilma now.
+- `open`: one whole Wilma message or news item by its ref, or one file of a news item or one
+  printout. It never marks anything read in Wilma: a message's text comes from the archive only,
+  and a news item, its files and a printout, which have no read state, are read from Wilma now. A
+  file comes back as its text when it is text or a PDF with text, as it is (an embedded resource)
+  up to 5 MB, or as a note saying where it is in Wilma; nothing of it is kept.
 """
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
+import io
 import json
 import logging
 import re
 import os
+import shutil
 import sys
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -1092,7 +1098,7 @@ def school_record(cfg: Config, now: datetime, days: int = SCHOOL_RECORD_DAYS, ki
                   "arrival, forgotten homework or feedback. gradebook is the whole of Wilma's gradebook "
                   "(Suoritukset), not only these days: each subject with its course, term and report-card grades, "
                   "the rows without a grade left out. printouts are the documents Wilma offers as PDFs "
-                  "(Tulosteet), such as a report card, each with a ref; what a printout says isn't read here."]
+                  "(Tulosteet), such as a report card, each with a ref; open gives what one says by its ref."]
     unread = [what for what, got in (("gradebook", record.gradebook), ("printouts", record.printouts)) if got is None]
     if unread:
         notes_said.append(f"Wilma's {' and '.join(unread)} couldn't be read just now, so "
@@ -1128,6 +1134,13 @@ def printout_reference(student_number: str, printout_id: str) -> str:
 
 _MESSAGE_REF = re.compile(r"m-[0-9a-f]{12}")
 _PRINTOUT_REF = re.compile(r"p-[0-9a-f]{12}")
+_FILE_REF = re.compile(r"(m-[0-9a-f]{12})/([0-9]{1,3})")  # a news item's file on Wilma: its ref, then its number
+FILE_MOST = 5 * 1024 * 1024  # the largest file open gives, as text or as it is (ADR 0063)
+FILE_MOST_SAID = "5 MB"
+TEXT_MOST = 60_000  # the most characters of a file's text open gives
+PDF_PAGES = 100  # the most pages of a PDF whose text open reads
+OPEN_FOLDER = "agent-connector-open"  # where the wilma CLI saves a download, for the call only
+MORE_CONTENT = "_more_content"  # a result's content beyond its text, such as a file: never structured
 
 
 def open_ref(cfg: Config, now: datetime, ref: Any) -> dict[str, Any]:
@@ -1146,11 +1159,14 @@ def open_ref(cfg: Config, now: datetime, ref: Any) -> dict[str, Any]:
                         "and refresh give them.")
     ref = ref.strip()
     if _PRINTOUT_REF.fullmatch(ref):
-        raise ToolError("This ref is a Wilma printout's, from school_record, and printouts can't be opened yet; "
-                        "the parent finds it in Wilma under Tulosteet (printouts).")
+        return _open_printout(cfg, now, ref)
+    if file := _FILE_REF.fullmatch(ref):
+        return _open_news_file(cfg, now, ref, file.group(1), int(file.group(2)))
     if not _MESSAGE_REF.fullmatch(ref):
         raise ToolError(f"{ref!r} isn't a ref open takes: it opens a Wilma message or news item by the ref "
-                        "recent_messages, upcoming and refresh give it, such as m-0123456789ab.")
+                        "recent_messages, upcoming and refresh give it, such as m-0123456789ab, a news item's "
+                        "file by the ref open gives it, such as m-0123456789ab/1, and a printout by the ref "
+                        "school_record gives it, such as p-0123456789ab.")
     tz = ZoneInfo(cfg.timezone)
     now = now.astimezone(tz)
     found = _archived_ref(cfg, ref)
@@ -1238,8 +1254,30 @@ def _opened(cfg: Config, m: Message, as_of: str | None, read_from: str, tz: Zone
     whence = ("Its text is as the evening run archived it, on the evening of as_of; open never reads a Wilma "
               "message from Wilma itself." if read_from == "archive" else
               "Read from Wilma now (as_of), whole; nothing of it is kept.")
-    return {**head, **_item(agent, m, _kid_of(cfg, m), tz), "opened": True, "read_from": read_from,
-            "held_back": [], "notes": [whence, *_filter_notes(cfg)]}
+    notes = [whence]
+    ref = head["ref"]
+    files = [f for f in m.metadata.get("files") or [] if isinstance(f, dict) and isinstance(f.get("number"), int)]
+    attachments = [{"name": agent.text(str(f.get("label") or "")), "ref": f"{ref}/{f['number']}"} for f in files]
+    if attachments:
+        notes.append("attachments are this news item's files on Wilma, such as a letter or a form; open gives one "
+                     "by its ref, read from Wilma now.")
+    if linked := _wilma_files_linked(m):
+        notes.append(f"Its text links {linked} file{'s' if linked > 1 else ''} on Wilma, which open can't give: the "
+                     "wilma CLI can't fetch the files of a Wilma message, so the parent opens "
+                     f"{'them' if linked > 1 else 'it'} from the message in Wilma (Viestit).")
+    return {**head, **_item(agent, m, _kid_of(cfg, m), tz), **({"attachments": attachments} if attachments else {}),
+            "opened": True, "read_from": read_from, "held_back": [], "notes": [*notes, *_filter_notes(cfg)]}
+
+
+def _wilma_files_linked(m: Message) -> int:
+    """How many links of a Wilma message's text go to a file on the Wilma it came from."""
+    from urllib.parse import urlsplit
+
+    if _wilma_kind(m) != "message" or not isinstance(m.metadata.get("wilma_url"), str):
+        return 0
+    host = urlsplit(m.metadata["wilma_url"]).netloc.lower()
+    return len({u for u in re.findall(r"https://[^\s()<>\"]+", m.body or "")
+                if host and urlsplit(u).netloc.lower() == host and re.search(r"/(attachment|files?)/", u)})
 
 
 def _not_archived_message(cfg: Config, ref: str, item: Any, now: datetime) -> dict[str, Any]:
@@ -1263,6 +1301,207 @@ def _not_archived_message(cfg: Config, ref: str, item: Any, now: datetime) -> di
             "kid": _kid_by_name(cfg, item.student.get("name")),
             "date": sent.astimezone(tz).isoformat(timespec="minutes") if sent else None,
             "opened": False, "held_back": [], "notes": [why]}
+
+
+# ── open, a Live Read of a news item's file or a printout (#1255, ADR 0063)
+
+def _open_news_file(cfg: Config, now: datetime, ref: str, item_ref: str, number: int) -> dict[str, Any]:
+    """The file `number` of the Wilma news item `item_ref`, read from Wilma now, as open gives a file
+    (_file_answer). A news item has no read state in Wilma, so reading its file changes nothing
+    there. Only a news item's files on Wilma open: the wilma CLI can't fetch a message's."""
+    from .collectors import wilma
+
+    tz = ZoneInfo(cfg.timezone)
+    now = now.astimezone(tz)
+    found = _archived_ref(cfg, item_ref)
+    news: Message | None = None
+    if found is not None:
+        m = found[0]
+        if m.source != "wilma":
+            raise ToolError(f"This ref is of a {sources.label_of(m.source)} item's file, and only the files of "
+                            "Wilma's news items open here.")
+        if _wilma_kind(m) != "news":
+            raise ToolError(_MESSAGE_FILES.format(ref=item_ref, kind=f"Wilma {_wilma_kind(m)}"))
+        if m.metadata.get("raw_id") and m.metadata.get("student_number"):
+            news = m
+    try:
+        source = _wilma_read(cfg, "no Wilma news item")
+    except ToolError as e:
+        raise ToolError(f"{ref} can't be opened now. {e}") from None
+    try:
+        with live_reads.one(cfg, now, _last_refresh(cfg)), wilma.signed_in(cfg), _download_folder(cfg) as folder:
+            if news is None:
+                item = wilma.listed(cfg, lambda key: reference("wilma", key) == item_ref)
+                if item is None:
+                    raise ToolError(f"No Wilma news item has the ref {item_ref}, so it has no file {number}: it is "
+                                    "neither in this family's archive nor among what Wilma lists now. "
+                                    "recent_messages and upcoming give the refs there are.")
+                if item.kind == "message":
+                    raise ToolError(_MESSAGE_FILES.format(ref=item_ref, kind="Wilma message"))
+                news = Message(source="wilma", external_id=item.key, timestamp=now, sender=item.item.get("author"),
+                               subject=str(item.item.get("title") or ""), chat_name="news",
+                               kid_hint=item.student.get("name"),
+                               metadata={"wilma_kind": "news", "raw_id": item.item.get("wilmaId"),
+                                         "student_number": item.student.get("studentNumber")})
+            got = wilma.download_news_file(cfg, news.metadata["raw_id"], number, news.metadata["student_number"],
+                                           folder, FILE_MOST)
+    except live_reads.Refused as e:
+        raise ToolError(e.said(tz)) from None
+    except wilma.WilmaError as e:
+        if e.code == "not_found":
+            raise ToolError(f"The Wilma news item {item_ref} has no file {number}: open {item_ref} lists its files "
+                            "with their refs.") from None
+        raise ToolError(f"Wilma couldn't be read just now: {_failure(source, str(e))}. Try again later.") from None
+    agent = _file_filter(cfg, now, [news])
+    where = f"among the news items (Tiedotteet), on the news item \"{agent.text(news.subject) or ''}\""
+    return _file_answer(cfg, now, ref, "attachment", got, news, agent, where,
+                        {"news_item": {"ref": item_ref, "subject": agent.text(news.subject)}})
+
+
+_MESSAGE_FILES = ("{ref} is a {kind}'s ref, and only a Wilma news item's files open here: the wilma CLI can't "
+                  "fetch the files a Wilma message links, so the parent opens them from the message in Wilma "
+                  "(Viestit).")
+
+
+def _open_printout(cfg: Config, now: datetime, ref: str) -> dict[str, Any]:
+    """The Wilma printout whose ref school_record gave, read from Wilma now, as open gives a file
+    (_file_answer). Wilma lists the printouts again to find it; one whose title looks sensitive is
+    only counted and never downloaded, as school_record holds its title back."""
+    from .collectors import wilma
+
+    tz = ZoneInfo(cfg.timezone)
+    now = now.astimezone(tz)
+    try:
+        source = _wilma_read(cfg, "no Wilma printouts")
+    except ToolError as e:
+        raise ToolError(f"{ref} can't be opened now. {e}") from None
+    head = {"as_of": now.isoformat(timespec="seconds"), "ref": ref, "source": source.label(), "kind": "printout"}
+    try:
+        with live_reads.one(cfg, now, _last_refresh(cfg)), wilma.signed_in(cfg), _download_folder(cfg) as folder:
+            hit = next(((s, p) for s, p in wilma.printouts(cfg)
+                        if printout_reference(_str(s.get("studentNumber")) or "", _str(p.get("id")) or "") == ref),
+                       None)
+            if hit is None:
+                raise ToolError(f"No printout Wilma lists now has the ref {ref}: Wilma may no longer offer it. "
+                                "school_record gives the refs of the printouts Wilma lists now.")
+            student, printout = hit
+            title = _str(printout.get("title")) or ""
+            kid = _kid_by_name(cfg, student.get("name"))
+            if cfg.ai_filter.enabled and held_back.sensitive(title):
+                return {**head, "kid": kid, "opened": False, "held_back": [_PRINTOUT_HELD], "notes": [_HELD_FILE]}
+            got = wilma.download_printout(cfg, printout.get("id"), student.get("studentNumber"), folder, FILE_MOST)
+    except live_reads.Refused as e:
+        raise ToolError(e.said(tz)) from None
+    except wilma.WilmaError as e:
+        raise ToolError(f"Wilma couldn't be read just now: {_failure(source, str(e))}. Try again later.") from None
+    printout_message = Message(source="wilma", external_id=f"printout:{printout.get('id')}", timestamp=now,
+                               subject=title, chat_name="printout", kid_hint=student.get("name"),
+                               metadata={"wilma_kind": "printout"})
+    agent = _file_filter(cfg, now, [])
+    return _file_answer(cfg, now, ref, "printout", got, printout_message, agent,
+                        f"among the printouts (Tulosteet), as \"{agent.text(title)}\"",
+                        {"title": agent.text(title)})
+
+
+_PRINTOUT_HELD = {"source": "Wilma", "count": 1, "where": "Read it in Wilma itself, on its printouts (Tulosteet)."}
+_HELD_FILE = ("It was held back because it looks sensitive (health, special support, bullying, child welfare); "
+              "held_back says where to read it.")
+
+
+@contextmanager
+def _download_folder(cfg: Config) -> Iterator[Path]:
+    """An empty folder, the Household's own, for the wilma CLI to save one download in, which only
+    the call reads: removed when the call ends, and before, in case a call that was stopped left
+    one. Live Reads run one at a time, so no other call uses it."""
+    folder = cfg.resolved_state_path().with_name(OPEN_FOLDER)
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(mode=0o700, parents=True)
+    try:
+        yield folder
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def _file_filter(cfg: Config, now: datetime, messages: list[Message]) -> AgentFilter:
+    """The AI filter for agents of a file's text: it masks the people of `messages` and of the
+    evenings the archive has from the last two weeks, such as the teachers who write to the
+    family, as the Brief does."""
+    today = now.date()
+    archived = [m for e in _evenings(cfg, today - timedelta(days=14), today) for m in e.messages]
+    return AgentFilter(cfg, [*(m.to_dict() for m in messages), *archived])
+
+
+def _file_answer(cfg: Config, now: datetime, ref: str, kind: str, got: Any, about: Message, agent: AgentFilter,
+                 where: str, more: dict[str, Any]) -> dict[str, Any]:
+    """What open gives of a file read from Wilma now: a text file's or a PDF's text, through the
+    AI filter for agents and only counted when it looks sensitive; another file as it is, as an
+    embedded resource, up to FILE_MOST; or a note saying where in Wilma it is. `about` is the
+    news item it belongs to or the printout, which the sensitive-words check reads the text as, and
+    `where` where in Wilma the parent finds it. Nothing of it is kept or logged."""
+    where_in, where = where, f"in Wilma {where}"
+    head = {"as_of": now.isoformat(timespec="seconds"), "ref": ref, "source": "Wilma", "kind": kind,
+            "kid": _kid_of(cfg, about)}
+    if got.web_page:
+        return {**head, **more, "opened": False, "held_back": [],
+                "notes": [f"This link answers with a web page, not a file, so open can't give it: the parent opens "
+                          f"it {where}."]}
+    file = {"name": agent.text(got.label), "type": got.content_type, "size_bytes": got.size}
+    if got.data is None:
+        return {**head, **more, "file": file, "opened": False, "held_back": [],
+                "notes": [f"The file is larger than {FILE_MOST_SAID}, the most open gives, so it wasn't read: the "
+                          f"parent finds it {where}, as \"{file['name']}\"."]}
+    notes = ["Read from Wilma now (as_of); nothing of it is kept."]
+    text = _file_text(got)
+    if text is None:
+        resource = {"type": "resource", "resource": {
+            "uri": f"parent-recap://wilma/{ref}", "mimeType": got.content_type or "application/octet-stream",
+            "blob": base64.b64encode(got.data).decode("ascii")}}
+        said = "The file is given as it is, as an embedded resource after this text"
+        said += (": the AI filter for agents reads text only, so nothing in the file is replaced." if
+                 cfg.ai_filter.enabled else ".")
+        return {**head, **more, "file": file, "opened": True, "read_from": "Wilma", "held_back": [],
+                "notes": [*notes, said, *_filter_notes(cfg)], MORE_CONTENT: [resource]}
+    checked = Message(source=about.source, external_id=about.external_id, timestamp=about.timestamp,
+                      sender=about.sender, subject=about.subject, body=text, chat_name=about.chat_name,
+                      kid_hint=about.kid_hint, metadata=about.metadata)
+    if held_back.hold_back([checked], words=cfg.ai_filter.enabled)[1]:
+        where_held = (_PRINTOUT_HELD if kind == "printout" else
+                      {"source": "Wilma", "count": 1, "where": f"Read it in Wilma itself, {where_in}."})
+        return {**head, "opened": False, "held_back": [where_held], "notes": [_HELD_FILE]}
+    if len(text) > TEXT_MOST:
+        text = text[:TEXT_MOST]
+        notes.append(f"The file's text is cut after its first {TEXT_MOST} characters; the parent reads the rest "
+                     f"{where}.")
+    return {**head, **more, "file": file, "text": agent.text(text), "opened": True, "read_from": "Wilma",
+            "held_back": [], "notes": [*notes, *_filter_notes(cfg)]}
+
+
+def _file_text(got: Any) -> str | None:
+    """A file's text when it is a text file or a PDF with text, or None for any other file, such as
+    an image or a scanned PDF."""
+    content_type = (got.content_type or "").lower()
+    if content_type.startswith("text/"):
+        return got.data.decode("utf-8", errors="replace").replace("\r\n", "\n").strip()
+    if content_type == "application/pdf" or got.data.startswith(b"%PDF-"):
+        return _pdf_text(got.data)
+    return None
+
+
+def _pdf_text(data: bytes) -> str | None:
+    """The text of a PDF's first PDF_PAGES pages, or None when it has no text to speak of, as a
+    scanned letter has, or can't be read."""
+    import pypdf
+
+    logging.getLogger("pypdf").setLevel(logging.ERROR)  # its warnings may quote the file
+    try:
+        reader = pypdf.PdfReader(io.BytesIO(data))
+        if reader.is_encrypted and not reader.decrypt(""):
+            return None
+        pages = [(page.extract_text() or "").strip() for page in reader.pages[:PDF_PAGES]]
+    except Exception:  # noqa: BLE001 - a PDF pypdf can't read is given as it is
+        return None
+    text = "\n\n".join(p for p in pages if p)
+    return text if sum(c.isalnum() for c in text) >= 20 else None
 
 
 def _graded(row: Any) -> bool:
@@ -1485,7 +1724,8 @@ _SCHOOL_RECORD: dict[str, Any] = {
         "subject, date and grade, and what teachers marked for a lesson, such as an absence (poissaolo), a "
         "late arrival (myöhästyminen), forgotten homework or books, or feedback. Also each kid's whole "
         "gradebook (suoritukset): course, term and report card (todistus) grades by subject; and the "
-        "printouts (tulosteet) Wilma offers as PDFs, such as a report card, each by title with a ref. For "
+        "printouts (tulosteet) Wilma offers as PDFs, such as a report card, each by title with a ref that "
+        "open reads it by. For "
         "questions such as \"what grade did the older one get in the maths test?\", \"was anyone marked "
         "absent or late today?\", \"did a teacher note anything this week?\" or \"how is the term going in "
         "maths?\". For one kid or all. It signs in to Wilma only when the "
@@ -1510,22 +1750,28 @@ _SCHOOL_RECORD: dict[str, Any] = {
 # item, which has no read state, from Wilma now: the open world, as school_record.
 _OPEN: dict[str, Any] = {
     "name": "open",
-    "title": "Open a whole Wilma message or news item",
+    "title": "Open a whole Wilma message or news item, an attachment or a printout",
     "description": (
         "The whole of one Wilma message or news item (Wilma-viesti, tiedote) by its ref, as recent_messages, "
-        "upcoming and refresh give it: its full text with its sender, subject and date. For questions such as "
-        "\"what exactly did the teacher write about the trip?\" or \"what does the whole tiedote say?\". A Wilma "
-        "message's text comes from what the evening runs archived, so opening it never marks it read in Wilma; "
-        "one that came after the last evening run isn't archived yet, and the answer says so and what the parent "
-        "can do. A news item is read from Wilma now, on the family's existing Wilma session, within the same "
-        f"limits as school_record ({live_reads.MOST} reads of Wilma in 15 minutes for this family); an answer it "
-        "can't give now says from when it can. Only Wilma's items open. "
-        f"{_PEOPLE} A sensitive message is only counted, with where to read it. {_AS_OF}"),
+        "upcoming and refresh give it: its full text with its sender, subject and date, and a news item's "
+        "attachments (liitteet), each with a ref. Also one attachment by that ref, or one printout (tuloste) by "
+        "the ref school_record gives it, such as a report card. For questions such as \"what exactly did the "
+        "teacher write about the trip?\", \"what does the whole tiedote say?\", \"what is in the PDF attached to "
+        "it?\" or \"what does the report card say?\". A Wilma message's text comes from what the evening runs "
+        "archived, so opening it never marks it read in Wilma; one that came after the last evening run isn't "
+        "archived yet, and the answer says so and what the parent can do. A news item, an attachment and a "
+        "printout are read from Wilma now, on the family's existing Wilma session, within the same limits as "
+        f"school_record ({live_reads.MOST} reads of Wilma in 15 minutes for this family); an answer it can't give "
+        "now says from when it can. A file comes back as its text when it is a text file or a PDF with text, "
+        f"any other file as it is, as an embedded resource, up to {FILE_MOST_SAID}, and a larger one as a note "
+        "saying where it is in Wilma; nothing of it is kept. Only Wilma's items open. "
+        f"{_PEOPLE} A sensitive message, file or printout is only counted, with where to read it. {_AS_OF}"),
     "inputSchema": {
         "type": "object",
         "properties": {
             "ref": {"type": "string", "description": "The item's ref, such as m-0123456789ab, from "
-                    "recent_messages, upcoming or refresh."},
+                    "recent_messages, upcoming or refresh; an attachment's, such as m-0123456789ab/1, from open; "
+                    "or a printout's, such as p-0123456789ab, from school_record."},
         },
         "required": ["ref"],
         "additionalProperties": False,
@@ -1554,7 +1800,8 @@ HOSTED_INSTRUCTIONS = (
     f"none of them signs in to Wilma or any other Source. refresh reads {_hosted_refreshed()} again on "
     f"request, at most every {_HOSTED_EVERY}. school_record reads the kids' grades, gradebooks, lesson "
     "notes and printouts from Wilma now, on the family's existing Wilma session. open gives one whole Wilma "
-    "message, as the evening runs archived it, or one whole news item, read from Wilma now. The tools only read: none "
+    "message, as the evening runs archived it, or one whole news item, attachment or printout, read from Wilma "
+    "now. The tools only read: none "
     "sends a message, replies to a teacher or signs anything. " + _hosted_sources_note())
 
 # Added to INSTRUCTIONS when a cloud agent reaches this computer through the Agent Relay
@@ -1653,7 +1900,8 @@ def handle(cfg: Config, request: Any, now: Callable[[], datetime]) -> dict[str, 
             log.warning("The Agent Connector's %s failed: %s", params["name"], type(e).__name__)
             return _result(rid, {"content": [{"type": "text", "text": "Parent Recap couldn't answer this; "
                                               "try again, or run `parent-recap doctor`."}], "isError": True})
-        return _result(rid, {"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False)}],
+        more = out.pop(MORE_CONTENT, [])  # a file open gives as it is, after the text
+        return _result(rid, {"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False)}, *more],
                              "structuredContent": out, "isError": False})
     return _error(rid, -32601, f"Method not found: {method}")
 

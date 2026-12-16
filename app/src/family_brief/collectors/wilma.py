@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import subprocess
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -787,7 +788,73 @@ def news_item(cfg: Config, key: str, wilma_id: Any, student: dict, fallback: dat
                    sender=str(_text(detail, sender_key) or "") or None, subject=str(_text(detail, subject_key) or ""),
                    body=str(_text(detail, "content") or ""), chat_name="news", kid_hint=student.get("name"),
                    metadata={"wilma_kind": "news", "raw_id": wilma_id,
-                             "student_number": student.get("studentNumber")})
+                             "student_number": student.get("studentNumber"),
+                             "files": wilma_files(detail.get("resources"))})
+
+
+_RESOURCE_ID = re.compile(r"resource-(\d{1,3})")
+
+
+def wilma_files(resources: Any) -> list[dict[str, Any]]:
+    """The files on Wilma a news item links, as `wilma news read` gives its resources: each as its
+    number (Wilma's resource-<n>) and label. A link to another site isn't one: it stays in the
+    text, and the wilma CLI would fetch it from that site."""
+    out = []
+    for r in resources if isinstance(resources, list) else []:
+        found = _RESOURCE_ID.fullmatch(str(r.get("id"))) if isinstance(r, dict) else None
+        if found and r.get("authContext") == "wilma":
+            out.append({"number": int(found.group(1)), "label": str(r.get("label") or r.get("fileName") or "")})
+    return out
+
+
+def printouts(cfg: Config) -> list[tuple[dict, dict]]:
+    """A Live Read (ADR 0063): the printouts Wilma lists now, each with the student it is of, as
+    wilma-client's Printout (id, title, path). Raises WilmaError when Wilma can't be read."""
+    with signed_in(cfg):
+        listed = _run(["printouts"])
+    return [(student, it) for student, items in _walk_students(listed) for it in items if isinstance(it, dict)]
+
+
+@dataclass(frozen=True)
+class Download:
+    """A file the wilma CLI downloaded: its label, its content type as Wilma gave it, its size, and
+    its bytes when it is at most the size asked for. A link that answered with a web page instead
+    of a file is `web_page`, with no file."""
+    label: str
+    content_type: str | None = None
+    size: int = 0
+    data: bytes | None = None
+    web_page: bool = False
+
+
+def download_printout(cfg: Config, printout_id: Any, student_number: Any, folder: Path, most: int) -> Download:
+    """A Live Read (ADR 0063) of one printout's file (Tulosteet), through `download`."""
+    return download(cfg, ["printouts", str(printout_id)], student_number, folder, most)
+
+
+def download_news_file(cfg: Config, news_id: Any, number: int, student_number: Any, folder: Path,
+                       most: int) -> Download:
+    """A Live Read (ADR 0063) of the file `number` of a news item, through `download`. A news item
+    has no read state in Wilma, so this changes nothing there."""
+    return download(cfg, ["news", str(news_id), "download", f"resource-{number}"], student_number, folder, most)
+
+
+def download(cfg: Config, command: list[str], student_number: Any, folder: Path, most: int) -> Download:
+    """The file `wilma <command>` downloads for the student, which the CLI saves in `folder`, an
+    empty folder the caller removes: read back into memory when it is at most `most` bytes. The
+    CLI only saves a download to a file. Nothing read is logged. Raises WilmaError when Wilma can't
+    give it."""
+    with signed_in(cfg):
+        said = _item(_run([*command, "--student", str(student_number), "--output", str(folder)]))
+    label = str(said.get("label") or "")
+    if said.get("status") == "not_a_file":
+        return Download(label, web_page=True)
+    path = Path(str(said.get("path") or ""))
+    if said.get("status") != "downloaded" or not path.is_absolute() or path.parent.resolve() != folder.resolve():
+        raise WilmaError(f"wilma {' '.join(command)} gave no file in the folder it was given")
+    size = path.stat().st_size
+    content_type = said.get("contentType") if isinstance(said.get("contentType"), str) else None
+    return Download(label, content_type, size, path.read_bytes() if size <= most else None)
 
 
 def _run_or_none(args: list[str]) -> Any:
