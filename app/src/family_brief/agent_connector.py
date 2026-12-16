@@ -30,7 +30,8 @@ nothing to connect for a Source the hosted version can't have, such as WhatsApp 
 
 A Hosted Household's agent also gets Live Reads, which read Wilma now on the Household's existing
 Wilma session, within the limits of live_reads.py (ADR 0063):
-- `school_record`: the Kids' grades and lesson notes of the last days, for one Kid or all.
+- `school_record`: the Kids' grades and lesson notes of the last days, their gradebooks and the
+  printouts Wilma lists, each printout with a ref, for one Kid or all.
 """
 from __future__ import annotations
 
@@ -968,10 +969,12 @@ def _week_item(agent: AgentFilter, item: week_ahead.WeekItem) -> dict[str, Any]:
 def school_record(cfg: Config, now: datetime, days: int = SCHOOL_RECORD_DAYS, kid: str | None = None
                   ) -> dict[str, Any]:
     """A Hosted Household's Kids' grades and lesson notes of the last `days` days, counting today,
-    read from Wilma now on its existing Wilma session within the Live Reads' limits (live_reads.py),
-    through the AI filter for agents: the Kids by name, teachers as placeholders, and a lesson note
-    that looks sensitive held back and only counted. Grades are shown. Only graded exams are listed.
-    Nothing read is kept or logged."""
+    their whole gradebooks and the printouts Wilma lists, each printout with a ref
+    (printout_reference), read from Wilma now on its existing Wilma session within the Live Reads'
+    limits (live_reads.py), through the AI filter for agents: the Kids by name, teachers as
+    placeholders, and a lesson note, gradebook row or printout title that looks sensitive held back
+    and only counted. Grades are shown. Only graded exams, and only gradebook rows with a grade or
+    one below them, are listed. Nothing read is kept or logged, and no printout is downloaded."""
     from .collectors import wilma
 
     _check_days(days)
@@ -1018,6 +1021,16 @@ def school_record(cfg: Config, now: datetime, days: int = SCHOOL_RECORD_DAYS, ki
         notes = [n for n in notes if n[0] == want_kid]
     shown, held = held_back.hold_back([m for _, _, m in notes], words=cfg.ai_filter.enabled)
     kept = {id(m) for m in shown}
+    held_rows: list[int] = []  # a 1 for each gradebook row held back (_gradebook_row)
+    gradebooks = [(kid_of(s), r) for s, r in record.gradebook or [] if _graded(r)]
+    printouts = [(kid_of(s), s, p) for s, p in record.printouts or []
+                 if _str(p.get("id")) and _str(p.get("title"))]
+    if want_kid:
+        gradebooks = [g for g in gradebooks if g[0] == want_kid]
+        printouts = [p for p in printouts if p[0] == want_kid]
+    sensitive = cfg.ai_filter.enabled
+    held_printouts = [p for p in printouts if sensitive and held_back.sensitive(_str(p[2].get("title")))]
+    printouts = [p for p in printouts if p not in held_printouts]
     agent = AgentFilter(cfg, [*({"source": "wilma", "sender": g.get("teacher")} for _, _, g in grades),
                               *(m.to_dict() for m in shown)])
 
@@ -1031,26 +1044,71 @@ def school_record(cfg: Config, now: datetime, days: int = SCHOOL_RECORD_DAYS, ki
                        if k == who],
             "lesson_notes": [_note(agent, day, m) for k, day, m in sorted(notes, key=lambda n: n[1], reverse=True)
                              if k == who and id(m) in kept],
+            "gradebook": [r for k, row in gradebooks if k == who
+                          if (r := _gradebook_row(agent, row, sensitive, held_rows)) is not None],
+            "printouts": [{"title": agent.text(_str(p.get("title"))),
+                           "ref": printout_reference(_str(s.get("studentNumber")) or "", _str(p.get("id")) or "")}
+                          for k, s, p in printouts if k == who],
         })
     notes_said = ["Read from Wilma now (as_of); nothing of it is kept. grades lists the exams of these days that "
                   "have a grade; lesson_notes are what teachers marked for a lesson, such as an absence, a late "
-                  "arrival, forgotten homework or feedback."]
+                  "arrival, forgotten homework or feedback. gradebook is the whole of Wilma's gradebook "
+                  "(Suoritukset), not only these days: each subject with its course, term and report-card grades, "
+                  "the rows without a grade left out. printouts are the documents Wilma offers as PDFs "
+                  "(Tulosteet), such as a report card, each with a ref; what a printout says isn't read here."]
+    unread = [what for what, got in (("gradebook", record.gradebook), ("printouts", record.printouts)) if got is None]
+    if unread:
+        notes_said.append(f"Wilma's {' and '.join(unread)} couldn't be read just now, so "
+                          f"{'they are' if len(unread) > 1 else 'it is'} empty here; the rest was read.")
     if record.problems:
         notes_said.append("One of this family's Wilma sign-ins couldn't be read just now, so its Kids may be "
                           "missing here.")
-    if held:
-        notes_said.append("Some lesson notes were held back because they look sensitive (health, special support, "
-                          "bullying, child welfare); they are counted in held_back with where to read them.")
+    if held or held_rows or held_printouts:
+        notes_said.append("Some lesson notes, gradebook rows or printouts were held back because they look "
+                          "sensitive (health, special support, bullying, child welfare); they are counted in "
+                          "held_back with where to read them.")
+    held_said = [(len(held), "lesson notes (Tuntimerkinnät)"), (len(held_rows), "gradebook (Suoritukset)"),
+                 (len(held_printouts), "printouts (Tulosteet)")]
     return {
         "as_of": now.isoformat(timespec="seconds"),
         "days": days,
         "from": first.isoformat(),
         "to": today.isoformat(),
         "kids": kids,
-        "held_back": [{"source": source.label(), "count": len(held),
-                       "where": "Read them in Wilma itself, on its lesson notes (Tuntimerkinnät)."}] if held else [],
+        "held_back": [{"source": source.label(), "count": count, "where": f"Read them in Wilma itself, on its {where}."}
+                      for count, where in held_said if count],
         "notes": notes_said + _filter_notes(cfg),
     }
+
+
+def printout_reference(student_number: str, printout_id: str) -> str:
+    """A Wilma printout's stable reference, which `open` takes (#1255): the same for it in every
+    result, one for each Kid it is listed under, and without Wilma's id or the student number."""
+    return "p-" + hashlib.sha256(f"wilma\0printout\0{student_number}\0{printout_id}".encode()).hexdigest()[:12]
+
+
+def _graded(row: Any) -> bool:
+    """Whether a gradebook row, or a row below it, has a grade."""
+    return isinstance(row, dict) and (_given(row.get("grade"))
+                                      or any(_graded(c) for c in row.get("children") or []))
+
+
+def _gradebook_row(agent: AgentFilter, row: dict[str, Any], sensitive: bool, held: list[int]
+                   ) -> dict[str, Any] | None:
+    """A gradebook row as the agent reads it, with the rows below it that have a grade, or None for
+    one without a grade or held back: when `sensitive`, a row whose name looks sensitive (such as
+    special education) is held back with the rows below it, and counted in `held`."""
+    name = _str(row.get("name"))
+    if not _graded(row) or not name:
+        return None
+    if sensitive and held_back.sensitive(name):
+        held.append(1)
+        return None
+    children = [r for c in row.get("children") or [] if isinstance(c, dict)
+                if (r := _gradebook_row(agent, c, sensitive, held)) is not None]
+    out = {"name": agent.text(name), "code": _str(row.get("code")), "grade": _str(row.get("grade")),
+           "credits": _str(row.get("credits")), "date": _str(row.get("date")), "children": children or None}
+    return {k: v for k, v in out.items() if v is not None}
 
 
 def _given(*grades: Any) -> bool:
@@ -1242,17 +1300,21 @@ _HOSTED_REFRESH: dict[str, Any] = {
 # archive: the open world, as refresh.
 _SCHOOL_RECORD: dict[str, Any] = {
     "name": "school_record",
-    "title": "Grades and lesson notes from Wilma, read now",
+    "title": "Grades, gradebook, lesson notes and printouts from Wilma, read now",
     "description": (
         "Each kid's exam grades (arvosanat) and lesson notes (tuntimerkinnät) in Wilma for the last days "
         f"({SCHOOL_RECORD_DAYS} by default, today included), read from Wilma now: each graded exam with its "
         "subject, date and grade, and what teachers marked for a lesson, such as an absence (poissaolo), a "
-        "late arrival (myöhästyminen), forgotten homework or books, or feedback. For questions such as \"what "
-        "grade did the older one get in the maths test?\", \"was anyone marked absent or late today?\" or "
-        "\"did a teacher note anything this week?\". For one kid or all. It signs in to Wilma only when the "
+        "late arrival (myöhästyminen), forgotten homework or books, or feedback. Also each kid's whole "
+        "gradebook (suoritukset): course, term and report card (todistus) grades by subject; and the "
+        "printouts (tulosteet) Wilma offers as PDFs, such as a report card, each by title with a ref. For "
+        "questions such as \"what grade did the older one get in the maths test?\", \"was anyone marked "
+        "absent or late today?\", \"did a teacher note anything this week?\" or \"how is the term going in "
+        "maths?\". For one kid or all. It signs in to Wilma only when the "
         "family's Wilma session has ended, at most once every 15 minutes, and reads Wilma at most "
         f"{live_reads.MOST} times in 15 minutes for this family; an answer it can't give now says from when it "
-        f"can. {_PEOPLE} Sensitive lesson notes are only counted, with where to read them. {_AS_OF}"),
+        f"can. {_PEOPLE} Sensitive lesson notes, gradebook rows and printouts are only counted, with where to "
+        f"read them. {_AS_OF}"),
     "inputSchema": {
         "type": "object",
         "properties": {
@@ -1284,9 +1346,9 @@ HOSTED_INSTRUCTIONS = (
     _ASKED_ABOUT + "Each tool but refresh and school_record answers in one call from the archive of this "
     "family's evening runs, so its answers are as of the last evening run, which each answer's as_of gives; "
     f"none of them signs in to Wilma or any other Source. refresh reads {_hosted_refreshed()} again on "
-    f"request, at most every {_HOSTED_EVERY}. school_record reads the kids' grades and lesson notes from "
-    "Wilma now, on the family's existing Wilma session. The tools only read: none sends a message, replies "
-    "to a teacher or signs anything. " + _hosted_sources_note())
+    f"request, at most every {_HOSTED_EVERY}. school_record reads the kids' grades, gradebooks, lesson "
+    "notes and printouts from Wilma now, on the family's existing Wilma session. The tools only read: none "
+    "sends a message, replies to a teacher or signs anything. " + _hosted_sources_note())
 
 
 def tools(cfg: Config) -> list[dict[str, Any]]:
