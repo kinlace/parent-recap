@@ -61,6 +61,9 @@ def test_a_personal_message_is_marked_for_the_model_and_its_summary_heads_the_br
     assert f'<a href="{PRAISE_LINK}">' in email.html
     [note] = archived_summary(harness)["personal_notes"]
     assert (note["kid"], note["text"], note["refs"], note["link"]) == ("Mia", SUMMARY, [PRAISE_ID], PRAISE_LINK)
+    # The evening's .md, which the Agent Connector reads the Brief from, has it too, first.
+    md = (harness.archive_dir / "2026-09-27.md").read_text()
+    assert f"## {EN.personal_notes}\n\n- **Mia · wilma · Mattila Olli** {SUMMARY} {PRAISE_LINK}" in md
 
 
 def test_a_night_without_a_personal_message_asks_for_none(harness):

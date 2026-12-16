@@ -208,13 +208,13 @@ def withheld(message: Message) -> bool:
 HELD_BACK_MARK = "held_back"
 
 
-_NAMED = re.compile(r"\s*<[^<>]*>$")
+_TRAILING_ADDRESS = re.compile(r"\s*<[^<>]*>$")
 
 
 def sender_name(sender: str | None) -> str:
     """A sender as the Brief names them: the name of `Name <address>`, or else the address."""
     sender = (sender or "").strip()
-    return _NAMED.sub("", sender).strip().strip('"') or sender.strip("<>")
+    return _TRAILING_ADDRESS.sub("", sender).strip().strip('"') or sender.strip("<>")
 
 
 def link(message: Message) -> str | None:
