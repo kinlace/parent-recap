@@ -1,0 +1,53 @@
+👨‍👩‍👧‍👦 Parent Recap su 27.9.
+
+✉️ Teille henkilökohtaisesti lähetetyt viestit
+• Mia · Wilma · Mattila Olli
+  Opettaja kertoo, että Mia on tehnyt syksyllä hienoa työtä matematiikassa ja auttaa muita ryhmätöissä.
+  https://espoo.inschool.fi/!7731905/messages/4411
+• Mia · Wilma · Laine Maija
+  Retkipäivän lupalappu
+  https://espoo.inschool.fi/!7731905/messages/4412
+• Leo · Wilma · Koskinen Pia
+  🔒 Viesti vaikutti arkaluonteiselta, joten sitä ei lähetetty Claude-avustajalle. Lue se alkuperäisessä lähteessä.
+  https://espoo.inschool.fi/!7731905/messages/6630
+
+🔒 Viestit, joita tekoäly ei nähnyt
+Nämä viestit vaikuttivat arkaluonteisilta (esimerkiksi terveyteen, oppimisen tukeen, kiusaamiseen tai lastensuojeluun liittyviltä), joten niitä ei lähetetty Claude-avustajalle. Lue ne alkuperäisessä lähteessä.
+• Gmail · Koulupsykologi Laine · Leon koulunkäynti · https://mail.google.com/mail/u/0/#search/rfc822msgid:selvitys-12@kilo.example.fi
+
+**Mia**
+- Torstaina retki; lupalappu Wilmassa tiistaihin mennessä
+- Ensi maanantaina matematiikan koe
+
+**Leo**
+- Keskiviikkona luokkakuvaus
+- Piano siirtyy tällä viikolla keskiviikkoon klo 17.30
+
+✅ Hoidettavat
+• Allekirjoita retken lupalappu Wilmassa (Mia) · viimeistään ti 29.9. · Kumpi tahansa · Gmail
+• Allekirjoita reissuvihko (Mia) · viimeistään ma 28.9. · Äiti · WhatsApp
+• Varaa Leolle kuvauspäiväksi siistit vaatteet <siistit> (Leo) · viimeistään ke 30.9. · Isä · Gmail
+
+📅 Uudet kalenteritapahtumat:
+• Pianotunti (siirretty) — ke 30.9. klo 17.30 (Leo)
+   Musiikkiopisto · Siirtyy tällä viikolla keskiviikkoon
+• 3B:n retki Nuuksioon — to 1.10. klo 9.00 (Mia)
+   Nuuksio · Luokan retki; mukaan eväät ja sadevarusteet (gmail)
+
+🗓️ Ensi viikolla:
+ma 28.9.
+• ✅ Allekirjoita reissuvihko (Mia)
+ti 29.9.
+• ✅ Allekirjoita retken lupalappu Wilmassa (Mia)
+ke 30.9.
+• klo 17.30 Pianotunti (siirretty) · Siirtyy tällä viikolla keskiviikkoon (Leo)
+• ✅ Varaa Leolle kuvauspäiväksi siistit vaatteet <siistit> (Leo)
+to 1.10.
+• klo 9.00 3B:n retki Nuuksioon · Luokan retki; mukaan eväät ja sadevarusteet (gmail) (Mia)
+
+📥 Luettu tänä iltana: Gmail 2 viestiä · MyClub 1 tapahtuma · Wilma 1 viesti · WhatsApp 2 viestiä
+
+Parent Recap, joka toimii omalla tietokoneellasi
+Muuta asetuksia: https://github.com/kinlace/parent-recap/blob/stable/README.fi.md#change-settings
+Suosittele muille vanhemmille: https://wa.me/?text=Olen%20k%C3%A4ytt%C3%A4nyt%20ilmaista%20pient%C3%A4%20ty%C3%B6kalua%2C%20joka%20kokoaa%20joka%20ilta%20Wilman%2C%20koulun%20s%C3%A4hk%C3%B6postit%20ja%20vanhempien%20WhatsApp-ryhmien%20viestit%20yhdeksi%20lyhyeksi%20koosteeksi%20haluamallasi%20kielell%C3%A4.%20Siit%C3%A4%20n%C3%A4kee%20yhdell%C3%A4%20silm%C3%A4yksell%C3%A4%2C%20mit%C3%A4%20lapsen%20pit%C3%A4%C3%A4%20ottaa%20mukaan%20tai%20palauttaa%20ja%20mit%C3%A4%20tapahtumia%20on%20tulossa.%20S%C3%A4%C3%A4st%C3%A4%C3%A4%20paljon%20vaivaa%21%20Kokeile%20sin%C3%A4kin%3A%20https%3A%2F%2Fparentrecap.com
+Tämä viesti tulee osoitteesta, jota kukaan ei lue. Jos haluat vastata, kirjoita osoitteeseen parent@example.com: hän otti Parent Recapin käyttöön.

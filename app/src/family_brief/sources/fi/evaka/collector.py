@@ -541,6 +541,15 @@ def sent_to_everyone(m: Message) -> bool:
         isinstance(count, int) and not isinstance(count, bool) and count >= EVERYONE_MIN_ADDRESSEES))
 
 
+def personal(m: Message) -> bool:
+    """Whether the eVaka message `m` is one to this Household about one of its Kids, not to a whole
+    group (#1226): to fewer than EVERYONE_MIN_ADDRESSEES guardians' accounts, and not from the city,
+    whose addressees eVaka hides. A stub of a sensitive message gives no count, so it is not."""
+    count = m.metadata.get("addressee_count")
+    return (not withheld(m) and m.metadata.get("sender_type") != "MUNICIPAL" and isinstance(count, int)
+            and not isinstance(count, bool) and 0 < count < EVERYONE_MIN_ADDRESSEES)
+
+
 def threads_since(portal: Portal, since: datetime) -> list[dict[str, Any]]:
     """The guardian's received threads, page by page, the latest first, until a page reaches back
     before `since`, or MESSAGE_PAGES pages."""

@@ -7,6 +7,7 @@ What changes for families in each release, collected from the `What changes for 
 ### Added
 
 - When a music or art school on Eepos cancels a lesson, the evening Brief now says so under the right Kid (or for the Household when the lesson is for several Kids or none), once, instead of the lesson only going missing from the calendar.
+- A Wilma or eVaka message a teacher sent to your family alone about your child (not to the whole class) now gets its own section at the very top of the Brief: who wrote it, a summary of 3 to 4 sentences and the link to read it. It is never left out, and one that looked sensitive is listed there too, with its link, instead of among the held-back messages.
 
 ## 0.27.1 · 2026-12-13
 

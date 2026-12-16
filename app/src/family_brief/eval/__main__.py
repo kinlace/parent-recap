@@ -21,6 +21,7 @@ from pathlib import Path
 from statistics import mean
 from typing import Any
 
+from .. import personal_notes
 from ..config import LLMConfig
 from ..brief_text import TEXT
 from ..collectors.base import Message
@@ -73,11 +74,13 @@ def run_case(case: Case, judge: bool) -> dict[str, Any]:
     started = time.monotonic()
     brief, notes, reply, error = None, None, None, None
     # A message that looks sensitive reaches neither the Brief's call nor the judge's, as on an evening.
-    messages, _held_back = for_the_ai(case.household, case.messages)
+    messages, held = for_the_ai(case.household, case.messages)
     placeholders = placeholders_for(case.household)
     try:
         brief, notes, reply = summarize_reply(case.household, messages, case.calendar, case.queued,
                                               case.earlier_briefs, now=case.now, placeholders=placeholders)
+        # The program's safety net for personal messages, as on an evening (#1226).
+        personal_notes.complete(brief, messages, held, case.household.kid_called)
     except Exception as e:
         error = str(e)
     result = score_case(case.expect, brief, case.household.timezone,

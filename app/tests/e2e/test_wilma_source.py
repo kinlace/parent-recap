@@ -26,6 +26,7 @@ from test_source_failures import (one_new_message, payload_ids, seen,  # noqa: F
                                   the_model_says_something)
 
 from family_brief import ops, setup_wilma
+from family_brief.brief_text import TEXT
 from family_brief.collectors import wilma
 from family_brief.collectors.base import Message
 
@@ -126,7 +127,11 @@ def test_a_message_to_every_guardian_reaches_the_ai_and_one_to_the_household_is_
     assert payload_ids(harness, "wilma") == ["message:813"]
     assert "Miaa on kiusattu" not in harness.model_prompt()
     [email] = harness.sent
-    assert "Välituntitilanne" in email.text.split("🔒", 1)[1]
+    # To the Household's two guardians alone, so it is with the Personal Notes, as sensitive (#1226).
+    t = TEXT[harness.config["summary_language"]]
+    personal = email.text.split(f"\n{t.personal_notes}\n", 1)[1].split("\n\n", 1)[0]
+    assert t.personal_held_back.format(assistant="Claude") in personal
+    assert t.held_back not in email.text
 
 
 def test_news_text_comes_from_the_new_json_and_pinned_news_without_a_date_are_left(harness, cli):

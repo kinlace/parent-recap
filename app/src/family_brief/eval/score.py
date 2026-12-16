@@ -144,8 +144,10 @@ def score_case(expect: dict[str, Any], brief: Brief | None, tz: str,
     notices = [(k.kid, n.text, n.refs or []) for k in brief.kids for n in k.notices]
     action_texts = [(kid, a.what, a.refs or []) for kid, a in actions]
     digest = [(None, line, []) for line in brief.digest.splitlines() if line.strip()]
-    where = {"notices": notices, "action_items": action_texts, "digest": digest,
-             "both": notices + action_texts, "anywhere": notices + action_texts + digest}
+    # The Personal Notes, the model's and the program's lines alike (#1226).
+    personal = [(n.kid, n.text, n.refs or []) for n in brief.personal]
+    where = {"notices": notices, "action_items": action_texts, "digest": digest, "personal": personal,
+             "both": notices + action_texts, "anywhere": notices + action_texts + digest + personal}
     cited = lambda r, refs: "cites" not in r or bool(set(r["cites"]) & set(refs))  # noqa: E731
     said = lambda r: any(matches(r["text"], text) and _kid_ok(r.get("kid"), kid) and cited(r, refs)  # noqa: E731
                          for kid, text, refs in where[r.get("where", "notices")])

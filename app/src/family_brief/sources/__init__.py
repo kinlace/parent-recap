@@ -3,7 +3,8 @@ would name the Sources asks this registry instead: what a Source is called, whet
 config connects it, how the evening run reads it and widens its lookback, what the Brief's coverage
 line counts of it, which systems can read it, whether the setup page has a step for it and lets a
 family skip it, the mail it sends of its own news, which of its messages went to everyone, which it
-gives only as a stub and how the Brief lists one held back (ADR 0013), how the calendar treats its
+gives only as a stub and how the Brief lists one held back (ADR 0013), which went to the Household
+alone about one of its Kids (#1226), how the calendar treats its
 events, what `doctor` checks of it, why one the Household set up can't be read tonight, whether a
 Hosted Household can have it, what uninstall removes for it, and whether the Agent Connector may
 read it again on a parent's request (ADR 0055), on a Hosted Household too (ADR 0060).
@@ -48,6 +49,7 @@ WILMA = Source("wilma", _same_everywhere("Wilma"), lambda cfg: cfg.wilma.enabled
                sender_domain="inschool.fi", check=_in("ops", "check_wilma"),
                survey=_in("uninstall", "survey_wilma"), notes=_in("uninstall", "wilma_notes"),
                sent_to_everyone=_in("collectors.wilma", "sent_to_everyone"),
+               personal=_in("collectors.wilma", "personal"),
                held_back_link=_in("collectors.wilma", "link"))
 # Read as a Linked Device (ADR 0027): connected once it is paired and has groups picked. Picked
 # groups without a pairing, or a link WhatsApp ended, need a new pairing. Setup pairs it with a

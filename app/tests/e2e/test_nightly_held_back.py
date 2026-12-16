@@ -373,5 +373,8 @@ def test_announcements_and_mass_email_reach_the_model_and_a_message_to_the_house
     [email] = harness.sent
     listed = email.text.split("\n🔒 Held-back messages\n", 1)[1].split("\n\n", 1)[0].splitlines()[1:]
     assert listed == ["• Gmail · Wilma · Viesti Wilmasta · "
-                      "https://mail.google.com/mail/u/0/#search/rfc822msgid:1105@mail.gmail.com",
-                      f"• Wilma · Opettaja Virtanen · Välituntitilanne · {WILMA_TENANT}/!7731905/messages/812"]
+                      "https://mail.google.com/mail/u/0/#search/rfc822msgid:1105@mail.gmail.com"]
+    # The Wilma message went to the Household alone, so it is listed with the Personal Notes (#1226).
+    personal = email.text.split(f"\n{TEXT['en'].personal_notes}\n", 1)[1].split("\n\n", 1)[0]
+    assert personal.startswith("• Mia · Wilma · Opettaja Virtanen\n") and \
+        personal.endswith(f"{WILMA_TENANT}/!7731905/messages/812")

@@ -20,4 +20,5 @@ EVAKA = Source("evaka", _same_everywhere("eVaka"), lambda cfg: bool(cfg.evaka.si
                survey=_in(f"{_HERE}.uninstall", "survey"),
                sent_to_everyone=_in(f"{_HERE}.collector", "sent_to_everyone"),
                withheld=_in(f"{_HERE}.collector", "withheld"), held_back_link=lambda m: m.url,
+               personal=_in(f"{_HERE}.collector", "personal"),
                part="fi/evaka")

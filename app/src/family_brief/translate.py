@@ -5,7 +5,8 @@ summary. A reply that doesn't carry the same Brief (the same Kids, Notices, Acti
 calendar events and number of group digests, with the same due dates, times and refs) counts as a
 failed translation. Only text is taken from it: the translation is a copy of the original with its
 Digest, Notices, Action Items, calendar event titles and descriptions and group digests' text
-replaced, so its Sources and group names are the original's too. On a Sunday the Week Ahead's
+replaced, so its Sources and group names are the original's too. The model's Personal Notes go
+along too (#1226); the program's own lines for them keep the message's sender and subject. On a Sunday the Week Ahead's
 model-written text goes along and comes back translated; a reply without it leaves the week as
 written (ADR 0053).
 While the AI filter is on, the model gets the Brief with the night's placeholders (ADR 0013) and
@@ -20,7 +21,7 @@ from string import Template
 from typing import Any, Callable, TypeVar
 
 from . import ai_filter, citations, kid_placeholders, languages
-from .brief import Brief, Event, KidSection, for_translation, parse
+from .brief import Brief, Event, KidSection, PersonalNote, for_translation, parse
 from .brief_text import BriefText, Language
 from .week_ahead import WeekItem
 from .languages import FINNISH_TERMS, is_finnish
@@ -40,6 +41,8 @@ You receive one JSON object: the Brief's Digest (message_digest), each kid's not
 """)
 # Only on a Sunday whose Brief has a Week Ahead (ADR 0053), so every other night's prompt stays as it was.
 _WEEK = "It also has week_ahead: the coming week's action items and calendar events, each with its text and perhaps a description.\n"
+# Only on a night whose Brief has Personal Notes the model wrote (#1226).
+_PERSONAL = "It also has personal_notes: a summary of each message a teacher wrote to the parents about one kid.\n"
 
 _TRANSLATE = Template("Translate every text value (message_digest, text, what, title, description) into $target")
 _KEEP = [
@@ -79,11 +82,12 @@ def instructions(intro: Template, translate: Template, keep_finnish: Template, k
 
 
 def system_prompt(src: BriefText, dst: BriefText, target: Language, tomorrow: date, masked: bool = False,
-                  kids_masked: bool = False, week: bool = False) -> str:
+                  kids_masked: bool = False, week: bool = False, personal: bool = False) -> str:
     """The translation instructions, saying how to treat placeholders when the Brief is `masked`,
-    and the Kids' when `kids_masked`, and what the Week Ahead is when the Brief has one (`week`)."""
+    and the Kids' when `kids_masked`, and what the Week Ahead is when the Brief has one (`week`),
+    and what the Personal Notes are when it has some (`personal`)."""
     keep = [*_KEEP, _PLACEHOLDERS, *([_KID_PLACEHOLDERS] if kids_masked else [])] if masked else _KEEP
-    intro = Template(_INTRO.template + _WEEK) if week else _INTRO
+    intro = Template(_INTRO.template + (_WEEK if week else "") + (_PERSONAL if personal else ""))
     return instructions(intro, _TRANSLATE, _KEEP_FINNISH, keep, src, dst, target, tomorrow)
 
 
@@ -93,7 +97,8 @@ def _unprefixed(what: str, t: BriefText) -> str:
 
 
 def _has_text(brief: Brief) -> bool:
-    return bool(brief.digest or brief.events or brief.groups or any(brief.entries()) or _week_text(brief))
+    return bool(brief.digest or brief.events or brief.groups or any(brief.entries()) or _week_text(brief)
+                or brief.model_notes())
 
 
 def _week_text(brief: Brief) -> list[WeekItem]:
@@ -133,7 +138,8 @@ def _skeleton(brief: Brief, label: Callable[[str | None], str | None] = lambda k
     return ([(label(kid.kid), [n.refs or [] for n in kid.notices],
               [(a.by, a.refs or []) for a in kid.action_items]) for kid in brief.kids],
             [(label(ev.kid), ev.start) for ev in brief.events],
-            len(brief.groups))  # a group's name is the group's own, which a model may translate anyway
+            len(brief.groups),  # a group's name is the group's own, which a model may translate anyway
+            [(label(n.kid), n.refs or []) for n in brief.model_notes()])
 
 
 def _check(original: Brief, reply: Brief, src: BriefText, dst: BriefText) -> None:
@@ -143,7 +149,7 @@ def _check(original: Brief, reply: Brief, src: BriefText, dst: BriefText) -> Non
         return src.household if kid == dst.household else kid
     if _skeleton(reply, label) != _skeleton(original):
         raise ValueError("the translation doesn't carry the same Kids, Notices, Action Items, "
-                         "calendar events, due dates, refs or group digests as the Brief")
+                         "calendar events, due dates, refs, group digests or personal notes as the Brief")
 
 
 def _text(value: str | None, what: str) -> str:
@@ -158,7 +164,7 @@ def _merge(original: Brief, reply: Brief, src: BriefText, dst: BriefText) -> Bri
     assignees are the program's own words, so they are swapped for the target's, not translated."""
     out = copy.deepcopy(original)
 
-    def relabel(entry: KidSection | Event) -> None:
+    def relabel(entry: KidSection | Event | PersonalNote) -> None:
         if entry.kid == src.household:
             entry.kid = dst.household
 
@@ -176,6 +182,10 @@ def _merge(original: Brief, reply: Brief, src: BriefText, dst: BriefText) -> Bri
                 a.who = dst.who[src.who.index(a.who)]
     for g, tg in zip(out.groups, reply.groups, strict=True):
         g.text = _text(tg.text, "group digest")
+    # The program's own lines keep the message's sender and subject as they are.
+    for n, tn in zip(out.model_notes(), reply.personal, strict=True):
+        relabel(n)
+        n.text = citations.keep_links(_text(tn.text, "personal note"), n.text)
     for ev, te in zip(out.events, reply.events, strict=True):
         relabel(ev)
         # A link the original didn't have would reach the calendar unchecked (#89).
@@ -203,7 +213,8 @@ def translate(cfg: Config, brief: Brief, original: Language, target: Language,
     if week:
         payload["week_ahead"] = week
     data = call_llm_filtered(cfg, "", payload,
-                             lambda masked, kids: system_prompt(src, dst, target, tomorrow, masked, kids, bool(week)),
+                             lambda masked, kids: system_prompt(src, dst, target, tomorrow, masked, kids, bool(week),
+                                                                bool(brief.model_notes())),
                              dst.placeholder_words(), placeholders).data
     reply = parse(data)
     _check(brief, reply, src, dst)

@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 import logging
 import math
-import re
 import time
 import traceback
 from dataclasses import dataclass, field
@@ -15,8 +14,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Literal
 from zoneinfo import ZoneInfo
 
-from . import (ai_filter, gateway, held_back, languages, last_run, llm, private_files, render, run_report,
-               school_hours, slept, week_ahead, wilma_egress)
+from . import (ai_filter, gateway, held_back, languages, last_run, llm, personal_notes, private_files, render,
+               run_report, school_hours, slept, week_ahead, wilma_egress)
 from . import sources as source_registry
 from .actions import archive, calendar as calendar_action, email as email_action, imessage
 from .brief import Brief, EarlierBrief, RunNotes
@@ -382,15 +381,6 @@ def _fallback_brief(messages: list[Message], err: str, t: BriefText, cfg: Config
     return Brief(digest="\n".join(lines))
 
 
-_ADDRESS = re.compile(r"\s*<[^<>]*>$")
-
-
-def _sender_name(sender: str | None) -> str:
-    """A sender as the Brief names them: the name of `Name <address>`, or else the address."""
-    sender = (sender or "").strip()
-    return _ADDRESS.sub("", sender).strip().strip('"') or sender.strip("<>")
-
-
 def _held_back(held: list[Message]) -> list[render.HeldBack]:
     """Tonight's Held-back Messages as the Brief lists them, each with the link and the group its
     Source's record gives. With no record, by sender and subject and with no link."""
@@ -398,7 +388,7 @@ def _held_back(held: list[Message]) -> list[render.HeldBack]:
     for m in held:
         source = source_registry.named(m.source)
         group = source.group if source else None
-        out.append(render.HeldBack(m.source, _sender_name(m.sender), group(m) if group else m.subject,
+        out.append(render.HeldBack(m.source, held_back.sender_name(m.sender), group(m) if group else m.subject,
                                    held_back.link(m), group_first=bool(group)))
     return out
 
@@ -531,6 +521,8 @@ def _write(cfg: Config, options: Options, io: IO, state: State, read: _Read, sen
     notes.coverage = read.coverage  # kept in the archive for later checks
     if held:  # the messages in the archive that the AI never saw
         notes.held_back = [m.external_id for m in held]
+    # A message to the Household about one of its Kids is never left out, held back or not (#1226).
+    listed_held = personal_notes.complete(brief, for_ai, held, cfg.kid_called)
     # The Kids' changed school hours from Wilma's timetable, unless the model gave them (ADR 0054).
     brief.school_hours = school_hours.to_tell(read.messages, brief, cfg.kid_called)
     model_events = extract_calendar_events(brief, cfg.timezone, t.untitled)
@@ -542,7 +534,7 @@ def _write(cfg: Config, options: Options, io: IO, state: State, read: _Read, sen
     date_str = read.today
     night = render.Night(
         date=date_str, tz=cfg.timezone, t=t, assistant=llm.backend(cfg).display_name, brief=brief,
-        coverage=read.coverage, created=calendar.created, held_back=_held_back(held),
+        coverage=read.coverage, created=calendar.created, held_back=_held_back(listed_held),
         calendar_problem=calendar.problem, ics_events=calendar.ics_events,
         # The rule-based fallback is a raw message list the model never wrote, and a night with only
         # Source events listed before or Held-back Messages asks no model: nothing to judge and no model to credit.
@@ -629,6 +621,7 @@ def _versions(cfg: Config, written: _Written) -> list[render.Version]:
             fallback = _fallback_brief(written.for_ai, error, t, cfg, written.night.slept)
             fallback.week = brief.week  # as written: the model that would translate it is down
             fallback.school_hours = brief.school_hours
+            fallback.personal = brief.personal  # the program's lines, as written
             return render.Version(t, to, fallback)
         events = extract_calendar_events(translated, cfg.timezone, t.untitled)
         return render.Version(t, to, translated, {

@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from . import week_ahead, wilma_egress
 from . import sources as source_registry
 from .actions import ics as ics_action
-from .brief import ActionItem, Brief
+from .brief import ActionItem, Brief, PersonalNote
 from .brief_text import (PRODUCT_NAME, TEXT, BriefText, recommend_link, reviewed_language, settings_help,
                          video_help)
 from .collectors.base import UNREADABLE_MESSAGE, CalendarEvent, failed_sign_in
@@ -225,6 +225,46 @@ def _held_back_lines(held: list[HeldBack], t: BriefText, assistant: str) -> list
             *(f"• {h.label(t)} · {h.link or t.held_back_read_in.format(source=h.source_label(t))}" for h in held)]
 
 
+def _personal_head(n: PersonalNote, t: BriefText) -> str:
+    """A Personal Note's first line: its Kid, Source and sender."""
+    return " · ".join(x for x in (n.kid, source_name(n.source, t) if n.source else None, n.sender) if x)
+
+
+def _personal_text(n: PersonalNote, t: BriefText, assistant: str) -> str:
+    """What a Personal Note says: the model's summary, or for the program's line the message's
+    subject, or for one held back, that it was."""
+    if n.held_back:
+        return t.personal_held_back.format(assistant=assistant)
+    return n.text or (t.no_subject if n.by_program else "")
+
+
+def _personal_lines(brief: Brief, t: BriefText, assistant: str) -> list[str]:
+    """The plain-text Brief's Personal Notes, each Kid's together, or nothing on a night without one."""
+    if not brief.personal:
+        return []
+    lines = [t.personal_notes]
+    for n in brief.personal:
+        where = n.link or (t.held_back_read_in.format(source=source_name(n.source, t)) if n.source else "")
+        lines += [f"• {_personal_head(n, t)}",
+                  *(f"  {line}" for line in _personal_text(n, t, assistant).splitlines() if line.strip()),
+                  *([f"  {where}"] if where else [])]
+    return lines
+
+
+def _personal_html(brief: Brief, t: BriefText, assistant: str) -> str:
+    if not brief.personal:
+        return ""
+    parts = [f"<h3>{_h.escape(t.personal_notes)}</h3><ul>"]
+    for n in brief.personal:
+        where = (f'<a href="{_h.escape(n.link)}">{_h.escape(t.held_back_open)}</a>' if n.link
+                 else _h.escape(t.held_back_read_in.format(source=source_name(n.source, t))) if n.source else "")
+        text = _h.escape(_personal_text(n, t, assistant)).replace("\n", "<br>")
+        parts.append(f"<li><b>{_h.escape(_personal_head(n, t))}</b><br>{text}"
+                     + (f"<br>{where}" if where else "") + "</li>")
+    parts.append("</ul>")
+    return "".join(parts)
+
+
 def _header_date(date_str: str, t: BriefText) -> str:
     """Tonight's date at the top of the Brief; the subject keeps it as YYYY-MM-DD, so threads sort."""
     return t.on(date.fromisoformat(date_str))
@@ -386,6 +426,8 @@ def _daily_brief_html(brief: Brief, calendar_created: list[dict],
         warnings = _LINK.sub(lambda m: f'<a href="{m[0]}" style=\'color:#a33\'>{m[0]}</a>',
                              _h.escape(top_note)).replace("\n", "<br>")
         parts.append(f"<p style='color:#a33'>{warnings}</p>")
+    # A message to the Household about one of its Kids comes first of all (#1226).
+    parts.append(_personal_html(brief, t, assistant))
     # Held-back Messages come first: the Brief has only their titles, and Wilma already shows
     # them as read, so further down a parent could miss the messages that matter most (#1177).
     if held_back:
@@ -463,10 +505,12 @@ def _small(text: str) -> str:
 
 def _format_imessage_body(brief: Brief, calendar_created: list[dict], date_str: str,
                           t: BriefText, tz: str, top_note: str = "",
-                          held_back: list[str] | None = None) -> str:
+                          held_back: list[str] | None = None, assistant: str = "") -> str:
     parts = [f"👨‍👩‍👧‍👦 {PRODUCT_NAME} {_header_date(date_str, t)}"]
     if top_note:
         parts += ["", top_note]
+    if personal := _personal_lines(brief, t, assistant):  # first of all, as in the HTML Brief (#1226)
+        parts += ["", *personal]
     if held_back:  # first, as in the HTML Brief (#1177)
         parts += ["", *held_back]
     digest = _shown_digest(brief, t)
@@ -539,7 +583,7 @@ def _brief_text(brief: Brief, created: list[dict], date_str: str, t: BriefText, 
     """The plain-text Brief: the email's text part, and the iMessage. `held_back` are the
     Held-back Messages, which were not sent to the `assistant`."""
     body = _format_imessage_body(brief, created, date_str, t, tz, top_note,
-                                 _held_back_lines(held_back or [], t, assistant))
+                                 _held_back_lines(held_back or [], t, assistant), assistant)
     for note in (coverage, calendar_note):
         if note:
             body += "\n\n" + note
@@ -761,7 +805,7 @@ def preview(night: Night) -> dict[str, str | None]:
 def nothing_to_show(night: Night) -> bool:
     """Whether tonight's Brief would have only its header and the notes under it: no Digest, or
     Notices standing in for one, no group digest, changed school hours, Action Items, events, Week
-    Ahead or Held-back Messages, and no warning."""
+    Ahead, Personal Notes or Held-back Messages, and no warning."""
     return not (_shown_digest(night.brief, night.t) or night.brief.groups or _action_items(night.brief) or night.created
-                or night.brief.week or night.brief.school_hours
+                or night.brief.week or night.brief.school_hours or night.brief.personal
                 or night.held_back or _top_note(night.incomplete, night.t, night.assistant))

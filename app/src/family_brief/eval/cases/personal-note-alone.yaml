@@ -1,0 +1,52 @@
+covers: [personal-notes, kid-attribution]
+note: >
+  Tuesday night with one Wilma message only (#1226): Aino's maths teacher writes to her two
+  guardians alone (2 addressees, so the program marks it personal) to praise how she has worked
+  this autumn. It gets a Personal Note under Aino, a fuller summary that keeps what the teacher
+  praised, never left out as small talk.
+now: 2026-10-13T21:00:00+03:00
+messages:
+  - id: message:4411
+    source: wilma
+    at: 2026-10-13T15:20:00+03:00
+    sender: Mattila Olli
+    subject: Ainon matematiikka
+    kid_hint: Virtanen Aino
+    metadata:
+      {
+        wilma_kind: message,
+        addressee_count: !!int 2,
+        raw_id: 4411,
+        wilma_url: "https://kilo.inschool.fi",
+      }
+    body: |
+      Hei!
+      Halusin kertoa, että Aino on tehnyt tänä syksynä todella hienoa työtä matematiikassa. Hän
+      auttaa ryhmätöissä muita ja on oppinut murtoluvut nopeasti. Viime viikon kokeesta hän sai
+      täydet pisteet.
+      Ystävällisin terveisin,
+      Olli Mattila
+expect:
+  notices:
+    must:
+      - {
+          kid: Aino,
+          where: personal,
+          cites: [message:4411],
+          text:
+            [
+              [matemat, maths, math, 数学],
+              [
+                murtolu,
+                fraction,
+                分数,
+                ryhmä,
+                group,
+                小组,
+                piste,
+                full marks,
+                满分,
+                score,
+              ],
+            ],
+        }

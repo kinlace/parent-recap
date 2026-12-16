@@ -19,7 +19,7 @@ from fake_system import LINUX
 from nights import ENGLISH_REPLY, normal_night
 
 from family_brief import brief_text, render, update, week_ahead
-from family_brief.brief import Brief, parse
+from family_brief.brief import Brief, PersonalNote, parse
 from family_brief.brief_text import TEXT, BriefText, recommend_link, video_help
 from family_brief.actions import ics as ics_action
 from family_brief.collectors.base import CalendarEvent, Message
@@ -112,6 +112,50 @@ def test_held_back_night(golden, language):
     [mail] = mails(render.brief(night, [render.Version(t, [PARENT, PARTNER], night.brief)], []))
 
     check(golden, f"held_back.{language}", mail)
+
+
+# A night's Personal Notes (#1226), as personal_notes.complete leaves them: the model's summary of
+# a message to the Household about Mia, the program's line for one the model left out, and one held
+# back from the AI, which says so.
+WILMA_LINK = "https://espoo.inschool.fi/!7731905/messages/{}"
+SUMMARY = {"en": "The teacher says Mia has worked very well in maths this autumn and helps others in group work.",
+           "zh": "老师说米娅这学期数学学得很好，小组活动时也常帮助同学。",
+           "fi": "Opettaja kertoo, että Mia on tehnyt syksyllä hienoa työtä matematiikassa ja auttaa muita ryhmätöissä."}
+
+
+def personal(language: str) -> list[PersonalNote]:
+    return [
+        PersonalNote("Mia", SUMMARY[language], refs=["message:4411"], sender="Mattila Olli", source="wilma",
+                     link=WILMA_LINK.format(4411)),
+        PersonalNote("Mia", "Retkipäivän lupalappu", refs=["message:4412"], sender="Laine Maija", source="wilma",
+                     link=WILMA_LINK.format(4412), by_program=True),
+        PersonalNote("Leo", "", refs=["message:6630"], sender="Koskinen Pia", source="wilma",
+                     link=WILMA_LINK.format(6630), by_program=True, held_back=True),
+    ]
+
+
+@pytest.mark.parametrize("language", ["en", "zh", "fi"])
+def test_personal_notes_night(golden, language):
+    reply, sources = the_normal_night(language)
+    t = TEXT[language]
+    brief = written(reply, sources)
+    brief.personal = personal(language)
+    night = brief_of(brief, t, held_back=HELD_BACK[:1])
+
+    [mail] = mails(render.brief(night, [render.Version(t, [PARENT, PARTNER], night.brief)], []))
+
+    # First of all, above the Held-back Messages, each with who wrote it and where to read it.
+    assert mail.text.index(t.personal_notes) < mail.text.index(t.held_back) < mail.text.index(t.action_items)
+    assert f"• Mia · Wilma · Mattila Olli\n  {SUMMARY[language]}\n  {WILMA_LINK.format(4411)}" in mail.text
+    assert f"• Leo · Wilma · Koskinen Pia\n  {t.personal_held_back.format(assistant='Claude')}" in mail.text
+    assert f'<a href="{WILMA_LINK.format(6630)}">' in mail.html
+    check(golden, f"personal_notes.{language}", mail)
+
+
+def test_a_personal_note_alone_is_something_to_send():
+    night = brief_of(Brief(personal=personal("en")[2:]), TEXT["en"], created=[], ics_events=[])
+
+    assert not render.nothing_to_show(night)
 
 
 # The coverage of a night the Linked Device needed a new pairing, since a time or not

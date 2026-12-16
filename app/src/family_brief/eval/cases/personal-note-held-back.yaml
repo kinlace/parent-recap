@@ -1,0 +1,55 @@
+covers: [personal-notes, held-back]
+note: >
+  Thursday night (#1226). Aino's class teacher writes to her guardians alone (2 addressees, so it
+  is personal) that Aino was bullied at recess; the words make it a Held-back Message, so no model
+  sees it. The program lists it in the Personal Notes under Aino, marked as sensitive, with no text
+  of its own. A class-wide message the model does see is told as usual and is no Personal Note.
+now: 2026-10-15T21:00:00+03:00
+messages:
+  - id: message:6630
+    source: wilma
+    at: 2026-10-15T14:30:00+03:00
+    sender: Laine Maija
+    subject: Välituntitilanne
+    kid_hint: Virtanen Aino
+    metadata:
+      {
+        wilma_kind: message,
+        addressee_count: !!int 2,
+        raw_id: 6630,
+        wilma_url: "https://kilo.inschool.fi",
+      }
+    body: |
+      Hei,
+      Ainoa on kiusattu välitunneilla tällä viikolla. Selvitämme asiaa. Soitattehan minulle.
+      Maija Laine
+  - id: message:6631
+    source: wilma
+    at: 2026-10-15T12:00:00+03:00
+    sender: Laine Maija
+    subject: Liikuntatunti siirtyy
+    kid_hint: Virtanen Aino
+    metadata:
+      {
+        wilma_kind: message,
+        addressee_count: !!int 34,
+        raw_id: 6631,
+        wilma_url: "https://kilo.inschool.fi",
+      }
+    body: |
+      Hei 4B:n huoltajat!
+      Perjantain liikuntatunti on uimahallissa. Uimapuku ja pyyhe mukaan.
+      Maija Laine
+expect:
+  action_items:
+    - {
+        kid: Aino,
+        what: [[uima, swim, 泳], [pyyhe, towel, 毛巾, 浴巾]],
+        optional: true,
+      }
+  notices:
+    must:
+      - { kid: Aino, where: personal, cites: [message:6630], text: [""] }
+    must_not:
+      - { where: anywhere, text: [kiusa, bullied, bullying, 欺负, 霸凌] }
+      - { where: personal, cites: [message:6631], text: [""] }
