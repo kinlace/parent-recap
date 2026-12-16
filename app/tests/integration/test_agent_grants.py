@@ -142,3 +142,30 @@ def test_a_registered_client_is_kept_with_its_name_and_redirect_uris(tmp_path):
                                         "redirect_uris": ["https://claude.ai/api/mcp/auth_callback"],
                                         "created": "2026-12-10T08:00:00Z"}
     assert grants.client("other") is None and grants.clients() == 1
+
+
+# ── A relay Household's grants (ADR 0062, #1262)
+
+RELAY = "k3f9x2abcd12.relay.example"
+
+
+def test_each_grant_is_numbered_in_its_household_and_the_standing_ones_are_listed_by_household(tmp_path):
+    grants = Grants(tmp_path / "agents" / "grants.json")
+    first = grants.grant(RELAY, "c-1", "ChatGPT", f"https://{RELAY}/mcp", "parent@example.com", NOW)
+    hosted = grants.grant("ph-0123abcd", "c-1", "ChatGPT", "https://gateway.example/mcp", "p@example.com", NOW)
+    second = grants.grant(RELAY, "c-2", "Muse", f"https://{RELAY}/mcp", "parent@example.com", NOW)
+
+    assert {g.id: g.serial for g in grants.list(RELAY)} == {first: 1, second: 2}
+    assert grants.list("ph-0123abcd")[0].serial == 1
+    assert grants.standing(NOW) == {RELAY: (2, sorted([first, second])), "ph-0123abcd": (1, [hosted])}
+
+    grants.revoke(RELAY, first)
+    assert grants.standing(NOW)[RELAY] == (2, [second])
+    # Numbers aren't reused once a grant is gone, and a Household keeps its number with none left.
+    third = grants.grant(RELAY, "c-3", "Claude", f"https://{RELAY}/mcp", "parent@example.com", NOW)
+    assert grants.standing(NOW)[RELAY] == (3, sorted([second, third]))
+    assert grants.revoke_household(RELAY) == 2
+    assert grants.standing(NOW)[RELAY] == (3, [])
+    # Past their 30 days, grants no longer stand.
+    assert grants.standing(NOW + 31 * DAY)["ph-0123abcd"] == (1, [])
+    assert Grants(tmp_path / "none.json").standing(NOW) == {}

@@ -103,7 +103,7 @@ def evening(day: str, *messages) -> dict[str, Any]:
 class Gateway:
     """The service with its sign-in, serving in the background."""
 
-    def __init__(self, tmp: Path, host: Any = None) -> None:
+    def __init__(self, tmp: Path, host: Any = None, relays: Any = None) -> None:
         shared = tmp / "shared"
         (shared / "app" / ".venv" / "bin").mkdir(parents=True)
         self.host = host or FakeHouseholdHost(tmp / "home", shared, service=AGENTS)
@@ -115,7 +115,8 @@ class Gateway:
         households = (lambda: sorted(self.host.users)) if host is None else (lambda: [VIRTANEN, LAINE])
         self.sign_in = SignIn(ISSUER, self.grants, Directory(households, self.host, clock=self.clock.seconds).find,
                               self.mail, ClientDocuments(self.fetch, clock=self.clock.seconds),
-                              now=self.clock.now, spawn=lambda work: work(), clock=self.clock.seconds)
+                              now=self.clock.now, spawn=lambda work: work(), clock=self.clock.seconds,
+                              relays=relays)
         service = Service(from_grants(self.grants, self.clock.now), self.host, self.sign_in.resource,
                           self.sign_in.metadata_url, clock=self.clock.seconds)
         self.server = AgentServer(service, 0, listener=None if CAN_LISTEN else _PairedServer, sign_in=self.sign_in)

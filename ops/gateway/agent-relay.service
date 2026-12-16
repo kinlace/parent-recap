@@ -12,6 +12,10 @@ EnvironmentFile=/etc/bifrost/bifrost.env
 # gateway-setup.sh enables the unit only when it is there, and without AGENT_RELAY_SNI_LISTEN the
 # service exits 78 (README "The Agent Relay").
 EnvironmentFile=/etc/agent-relay/agent-relay.env
+# The key it shares with the hosted Agent Connector's service, which gateway-setup.sh made: with it
+# the relay reads the sign-in's public key and each relay Household's grants from the service and
+# sends each computer its own, and answers the service which key a connected hostname is (#1262).
+EnvironmentFile=-/etc/parent-recap-agents/mail.env
 UnsetEnvironment=ANTHROPIC_API_KEY
 # Beside brief_relay.py, whose Bifrost client it uses.
 ExecStart=/usr/bin/python3 /usr/local/lib/brief-relay/agent_relay.py

@@ -1051,6 +1051,31 @@ class Relay:
         log.info("agents-mail counted=%s outcome=%s", counted, "refused" if refused else "sent")
         return 200, {"sent": not refused}
 
+    def agents_recipients(self, key_value: str | None, raw: bytes) -> tuple[int, dict]:
+        """POST /v1/agents/recipients, on localhost only (Caddy doesn't route it), under the same
+        shared key as /v1/agents/mail: the addresses bound to the Gateway Key `key_id` (Bifrost's
+        id) that confirmed, each with its language. The hosted Agent Connector's sign-in mails a
+        relay Household's code only to one of them (ADR 0062, #1262). A key made by hand is bound
+        to none, so none are given.
+
+        {"key_id": str} -> {"recipients": [{"address": str, "language": str}]}"""
+        try:
+            if not self.agents_key:
+                raise Refused(404, "not found")
+            if not key_value or not secrets.compare_digest(key_value.encode(), self.agents_key.encode()):
+                raise Refused(401, "missing or wrong key")
+            body = self._body(raw)
+            key_id = body.get("key_id") if isinstance(body, dict) else None
+            if not isinstance(key_id, str) or not 0 < len(key_id) <= 100:
+                raise Refused(400, "`key_id` must be a key's id")
+            bound = self.bindings.bound(Key(key_id, key_id)) or []
+        except Refused as e:
+            log.info("agents-recipients outcome=%s %s", e.status, e.reason)
+            return e.status, {"error": e.reason}
+        confirmed = [{"address": r["address"], "language": r["language"]} for r in bound if r.get("confirmed")]
+        log.info("agents-recipients confirmed=%d", len(confirmed))
+        return 200, {"recipients": confirmed}
+
     def problem(self, key_value: str | None, report_id: str | None, caller: str,
                 raw: bytes) -> tuple[int, dict]:
         """POST /v1/problem: keeps a Problem Report a parent chose to send (#925), under its
@@ -1378,6 +1403,9 @@ def handler(relay: Relay) -> type[BaseHTTPRequestHandler]:
                           self._caller(), raw),
                       # Localhost only: Caddy doesn't route it (#1153).
                       "/v1/agents/mail": lambda raw: relay.agents_mail(
+                          self.headers.get("x-agents-key"), raw),
+                      # Localhost only too: a relay Household's confirmed Recipients (#1262).
+                      "/v1/agents/recipients": lambda raw: relay.agents_recipients(
                           self.headers.get("x-agents-key"), raw)}
             if self.path not in routes:
                 return self._answer(404, {"error": "not found"})

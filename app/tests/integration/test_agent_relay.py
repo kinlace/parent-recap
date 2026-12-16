@@ -7,7 +7,11 @@ computer's certificate and answer: the gateway forwards encrypted bytes and hold
 
 Also: a wrong or revoked key is refused, the hostname is stable across reconnects and restarts, a
 name with no computer fails and nothing is answered or stored, a newer connection with the same
-key replaces the older one, and the log has only times and byte counts per Household."""
+key replaces the older one, and the log has only times and byte counts per Household.
+
+And for its sign-in (#1262): the computer is sent the gateway's public key and its own Household's
+grants as they stand, at once when it connects and again whenever they change, so a revoked grant
+reaches it in moments; and the agents service, alone, can ask which key a connected hostname is."""
 from __future__ import annotations
 
 import asyncio
@@ -300,3 +304,133 @@ def test_only_times_and_byte_counts_are_logged_per_household(tmp_path, caplog):
     text = caplog.text
     for secret in (b"kids need tomorrow", b"gym clothes", KEY.encode()):
         assert secret.decode() not in text
+
+
+# ── The gateway's key and the Household's grants, pushed to its computer (#1262)
+
+TOKEN_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMlgmC+GM8Ibijhy11C2GbmAI1+XZ2fafcGMDPOHEDWw"
+AGENTS_KEY = "agents-key-0123456789abcdef"
+
+
+class FakeGrants:
+    """The agents service's GET /v1/relay/grants: the gateway's public key, and each relay
+    Household's grants that stand, by hostname."""
+
+    def __init__(self) -> None:
+        self.households: dict[str, dict[str, Any]] = {}
+        self.down = False
+
+    def __call__(self) -> dict[str, Any]:
+        if self.down:
+            raise OSError("the agents service isn't answering")
+        return {"key": TOKEN_KEY, "households": json.loads(json.dumps(self.households))}
+
+
+async def until(condition: Callable[[], bool], seconds: float = 5) -> None:
+    for _ in range(int(seconds / 0.02)):
+        if condition():
+            return
+        await asyncio.sleep(0.02)
+    raise AssertionError("never happened")
+
+
+def test_the_computer_gets_the_gateways_key_and_its_own_grants_at_once_and_each_change(tmp_path):
+    async def scenario() -> None:
+        feed = FakeGrants()
+        relay = await gateway(tmp_path, FakeKeys(), grants=feed, grants_every=0.05)
+        mine = await connect(relay)
+        other = await connect(relay, OTHER_KEY)
+        feed.households = {mine.host: {"serial": 2, "grants": ["g-1", "g-2"]},
+                           other.host: {"serial": 1, "grants": ["g-9"]}}
+        tasks = [asyncio.create_task(c.serve(("127.0.0.1", 9))) for c in (mine, other)]
+
+        await until(lambda: mine.access.grants == {"g-1", "g-2"})
+        assert mine.access.key == TOKEN_KEY and mine.access.serial == 2
+        assert mine.access.audience == f"https://{mine.host}/mcp"
+        await until(lambda: other.access.grants == {"g-9"})
+
+        feed.households[mine.host] = {"serial": 2, "grants": ["g-2"]}  # g-1 revoked
+        await until(lambda: mine.access.grants == {"g-2"})
+        assert other.access.grants == {"g-9"}
+
+        # A computer that connects again gets them before anything else.
+        mine.close()
+        again = await connect(relay)
+        task = asyncio.create_task(again.serve(("127.0.0.1", 9)))
+        await until(lambda: again.access.grants == {"g-2"}, seconds=1)
+        for c in (again, other):
+            c.close()
+        await asyncio.gather(*tasks, task)
+        await relay.stop()
+
+    run(scenario)
+
+
+def test_a_household_with_no_grant_gets_an_empty_list_and_an_unanswered_feed_keeps_the_last(tmp_path):
+    async def scenario() -> None:
+        feed = FakeGrants()
+        relay = await gateway(tmp_path, FakeKeys(), grants=feed, grants_every=0.05)
+        c = await connect(relay)
+        task = asyncio.create_task(c.serve(("127.0.0.1", 9)))
+        await until(lambda: c.access.ready)
+        assert c.access.grants == set() and c.access.serial == 0
+
+        feed.households = {c.host: {"serial": 1, "grants": ["g-1"]}}
+        await until(lambda: c.access.grants == {"g-1"})
+        feed.down = True
+        await asyncio.sleep(0.2)
+        assert c.access.grants == {"g-1"}
+        c.close()
+        await task
+        await relay.stop()
+
+    run(scenario)
+
+
+def test_without_the_feed_the_computer_gets_no_key_and_takes_no_token(tmp_path):
+    async def scenario() -> None:
+        feed = FakeGrants()
+        feed.down = True
+        relay = await gateway(tmp_path, FakeKeys(), grants=feed, grants_every=0.05)
+        c = await connect(relay)
+        task = asyncio.create_task(c.serve(("127.0.0.1", 9)))
+        await asyncio.sleep(0.2)
+        assert not c.access.ready
+        c.close()
+        await task
+        await relay.stop()
+
+    run(scenario)
+
+
+async def lookup(relay: Any, host: str, key: str | None = AGENTS_KEY) -> tuple[str, dict[str, Any]]:
+    address, port = relay.connect_address
+    reader, writer = await asyncio.open_connection(address, port)
+    writer.write((f"GET /v1/relay/household?host={host} HTTP/1.1\r\nHost: x\r\n"
+                  + (f"x-agents-key: {key}\r\n" if key is not None else "") + "\r\n").encode())
+    await writer.drain()
+    answer = await asyncio.wait_for(reader.read(), 5)
+    writer.close()
+    head, _, body = answer.partition(b"\r\n\r\n")
+    return head.split(b" ")[1].decode(), json.loads(body or b"{}")
+
+
+def test_the_agents_service_alone_learns_which_key_a_connected_hostname_is(tmp_path):
+    async def scenario() -> None:
+        relay = await gateway(tmp_path, FakeKeys(), agents_key=AGENTS_KEY)
+        c = await connect(relay)
+
+        assert await lookup(relay, c.host) == ("200", {"key_id": "id-1", "name": "household-1"})
+        assert (await lookup(relay, c.host.upper()))[0] == "200"
+        assert (await lookup(relay, c.host, key=None))[0] == "401"
+        assert (await lookup(relay, c.host, key="wrong"))[0] == "401"
+        assert (await lookup(relay, "nobody00000." + DOMAIN))[0] == "404"
+        c.close()
+        await asyncio.sleep(0.1)
+        assert (await lookup(relay, c.host))[0] == "404"  # only while its computer is connected
+        await relay.stop()
+        without = await gateway(tmp_path, FakeKeys())
+        assert (await lookup(without, c.host))[0] == "404"
+        await without.stop()
+
+    run(scenario)

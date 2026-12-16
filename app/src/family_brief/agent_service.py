@@ -19,6 +19,14 @@ resource_metadata="…"`, which points the agent at the sign-in. The sign-in lea
 an address gets the Brief of by asking each Household's Agent Connector for its Recipients
 (`Directory`), the same command run as it; it mails through the Brief relay on localhost.
 
+Once the Agent Relay is on (AGENT_RELAY_DOMAIN set, from /etc/agent-relay/agent-relay.env), the
+same sign-in serves relay Households too (ADR 0062, #1262): `GatewayRelays` asks the Agent Relay
+which Gateway Key a connected relay hostname is, and the Brief relay which of the key's bound
+addresses confirmed, both on localhost under the key the three share (AGENTS_MAIL_KEY). Their
+access tokens are signed with an Ed25519 key the service makes in its own state the first time
+(TOKEN_KEY, relay_tokens.py), whose public key reaches each computer through the Agent Relay. No
+relay Household's request ever reaches this service's /mcp: its computer answers it.
+
 Limits, so one agent can't slow the evening runs or the gateway: per connection (its grant) 60
 calls an hour and 500 in 24 hours (then 429 with a short reason); one call at a time per Household
 (another waits a few seconds, then gets 429), 30 seconds a call (90 for a refresh, which reads
@@ -31,6 +39,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import urllib.error
+import urllib.parse
+import urllib.request
 import logging
 import os
 import re
@@ -51,7 +62,9 @@ from typing import Any, Protocol
 from . import __version__
 from .agent_connector import HOSTED_INSTRUCTIONS, RECIPIENTS_METHOD
 from .agent_grants import Grant, Grants
-from .agent_oauth import SCOPE, ClientDocuments, RelayMail, SignIn, Window, refused
+from .agent_oauth import SCOPE, ClientDocuments, RelayMail, Relays, SignIn, Window, refused
+from .relay_tokens import Signer
+from .system import profile
 
 log = logging.getLogger("family_brief.agent_service")
 
@@ -74,6 +87,11 @@ AT_ONCE = 4
 CALLS_PER_HOUR, CALLS_PER_DAY = 60, 500  # per connection: its grant, whose access token changes hourly
 HOUSEHOLDS_GROUP = "parent-recap-households"
 RELAY_MAIL = "http://127.0.0.1:8081/v1/agents/mail"  # the Brief relay's, on localhost (#1153)
+# For relay Households' sign-in (#1262): the Brief relay, the Agent Relay's CONNECT_LISTEN, and the
+# key that signs their access tokens, which the service makes in its own state.
+BRIEF_RELAY = "http://127.0.0.1:8081"
+AGENT_RELAY = "http://127.0.0.1:8084"
+TOKEN_KEY = Path("/var/lib/parent-recap-agents/token-key")
 MAX_BODY = 64 * 1024
 PROTOCOL_VERSION = "2025-06-18"  # agent_connector.py's, when the client asks for none
 # The methods answered by running the Agent Connector as the Household; the others need no archive.
@@ -340,6 +358,48 @@ class Directory:
         return by_address
 
 
+class GatewayRelays(Relays):
+    """The relay Households' Recipients, as the gateway's relays know them: the Agent Relay says
+    which Gateway Key the computer connected for a hostname has (`/v1/relay/household`), and the
+    Brief relay which addresses bound to that key confirmed (`/v1/agents/recipients`). A hostname
+    with no computer connected has none."""
+
+    def __init__(self, domain: str, signer: Signer, key: str, relay_url: str = AGENT_RELAY,
+                 brief_url: str = BRIEF_RELAY) -> None:
+        super().__init__(domain, signer, key)
+        self.relay_url, self.brief_url = relay_url.rstrip("/"), brief_url.rstrip("/")
+
+    def recipients(self, host: str) -> list[tuple[str, str]]:
+        try:
+            household = self._ask(f"{self.relay_url}/v1/relay/household?{urllib.parse.urlencode({'host': host})}")
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return []
+            raise
+        answer = self._ask(f"{self.brief_url}/v1/agents/recipients", {"key_id": str(household["key_id"])})
+        return [(r["address"].strip().lower(), str(r.get("language") or "en"))
+                for r in answer.get("recipients") or [] if isinstance(r, dict) and isinstance(r.get("address"), str)]
+
+    def _ask(self, url: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        data = json.dumps(body).encode() if body is not None else None
+        request = urllib.request.Request(url, data, {"x-agents-key": self.key, "Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=10) as r:
+            answer = json.loads(r.read(1024 * 1024))
+        if not isinstance(answer, dict):
+            raise ValueError("not an answer")
+        return answer
+
+
+def token_signer(key_file: Path) -> Signer:
+    """The signer of relay Households' access tokens, with its key made first if there is none:
+    an Ed25519 key without a passphrase, readable by the service alone."""
+    if not key_file.exists():
+        subprocess.run([str(profile.current().ssh_keygen), "-q", "-t", "ed25519", "-N", "", "-C", "",
+                        "-f", str(key_file)], check=True, capture_output=True, timeout=30)
+        log.info("Made the key that signs relay Households' access tokens: %s", key_file)
+    return Signer(key_file)
+
+
 def households_group() -> list[str]:
     """The Hosted Households' users: the members of their group, as household-user adds them."""
     import grp  # the Linux gateway's
@@ -470,8 +530,17 @@ def cmd_serve(args: argparse.Namespace) -> int:
     if signup_url and not signup_url.startswith("https://"):
         log.warning("SIGNUP_URL isn't an https:// address, so the sign-in page doesn't show it")
         signup_url = ""
+    # Relay Households' sign-in (#1262), only once the Agent Relay is on: its settings file, which
+    # the unit reads too, names the relay domain.
+    relays = None
+    domain = os.environ.get("AGENT_RELAY_DOMAIN", "").strip()
+    if domain:
+        try:
+            relays = GatewayRelays(domain, token_signer(Path(args.token_key)), mail_key)
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            log.error("Relay Households can't sign in: the token key %s can't be used (%s)", args.token_key, e)
     sign_in = SignIn(f"https://{host_name}", grants, Directory(households_group, host).find,
-                     RelayMail(args.relay, mail_key), ClientDocuments(), signup_url=signup_url)
+                     RelayMail(args.relay, mail_key), ClientDocuments(), signup_url=signup_url, relays=relays)
     service = Service(from_grants(grants), host, sign_in.resource, sign_in.metadata_url)
     server = AgentServer(service, args.port, sign_in=sign_in)
     log.info("The hosted Agent Connector is served on %s%s for %s", server.url, MCP, sign_in.resource)
@@ -489,4 +558,7 @@ def register(sub: Any) -> None:
                        help="The grants file (default: AGENT_GRANTS, or the one `sudo admin agents` reads)")
     serve.add_argument("--relay", default=RELAY_MAIL, help="The Brief relay's endpoint the sign-in's mail goes "
                        "through, under AGENTS_MAIL_KEY")
+    serve.add_argument("--token-key", default=os.environ.get("AGENT_TOKEN_KEY") or str(TOKEN_KEY),
+                       help="The key that signs relay Households' access tokens, made there if missing "
+                       "(used only when AGENT_RELAY_DOMAIN is set)")
     serve.set_defaults(func=cmd_serve)
