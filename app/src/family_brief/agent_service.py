@@ -68,7 +68,7 @@ CALL_SECONDS = 30
 # A refresh signs in to Wilma and reads it (ADR 0060), and a Live Read reads it and may sign in
 # (ADR 0063), which takes longer than reading the archive.
 REFRESH_SECONDS = 90
-READS_WILMA = frozenset({"refresh", "school_record"})
+READS_WILMA = frozenset({"refresh", "school_record", "open"})
 WAIT_SECONDS = 5  # how long a call waits for its Household's, or the server's, turn before 429
 AT_ONCE = 4
 CALLS_PER_HOUR, CALLS_PER_DAY = 60, 500  # per connection: its grant, whose access token changes hourly

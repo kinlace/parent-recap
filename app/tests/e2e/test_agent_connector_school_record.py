@@ -119,7 +119,7 @@ def test_a_hosted_household_s_agent_finds_school_record_reading_wilma_now(harnes
     answers = client.session({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
 
     tools = {t["name"]: t for t in answers[2]["result"]["tools"]}
-    assert list(tools) == ["list_sources", "recent_messages", "brief", "refresh", "upcoming", "school_record"]
+    assert list(tools) == ["list_sources", "recent_messages", "brief", "refresh", "upcoming", "school_record", "open"]
     tool = tools["school_record"]
     assert tool["annotations"] == {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": True}
     assert set(tool["inputSchema"]["properties"]) == {"kid", "days"}
