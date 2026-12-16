@@ -6,6 +6,7 @@ connection an agent opens to the Household's relay hostname, as encrypted bytes.
 returns the connection with the relay hostname the gateway gave the Household. `serve` then
 passes each forwarded stream to the computer's own TLS server at `local`, which holds the
 certificate for that hostname, so TLS ends on the computer: the gateway sees only encrypted bytes.
+That server is the Agent Connector's endpoint for the Household's address (relay_connector.py, #1263).
 `local` can also choose the server from the stream's ClientHello (`client_hello`), which is how
 Let's Encrypt's TLS-ALPN-01 challenge reaches the certificate keeper (relay_certificate.py, #1261).
 
