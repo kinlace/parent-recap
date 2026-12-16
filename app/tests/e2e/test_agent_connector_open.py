@@ -5,8 +5,8 @@ Wilma item through the AI filter for agents (ADR 0056). A message's text comes f
 only, and Wilma is never asked to read one, since Wilma marks a message read whenever its text is
 read: one that came after the last evening run is said to be still unread, with refresh as the
 parent's choice. A news item, which has no read state, is read from Wilma now, as a Live Read
-within live_reads.py's limits. Other Sources' refs, a printout's and a missing one are told
-plainly. NOW is Sunday 2026-09-27 21:00. All names, Wilmas and passwords are made up."""
+within live_reads.py's limits. Other Sources' refs and a missing one are told plainly. Attachments
+and printouts are test_agent_connector_open_files.py's. NOW is Sunday 2026-09-27 21:00. All names, Wilmas and passwords are made up."""
 from __future__ import annotations
 
 import json
@@ -277,12 +277,6 @@ def test_another_source_s_ref_says_only_wilma_items_open(harness, client, wilma)
 
     assert "Only Wilma" in said and "Gmail" in said and "recent_messages" in said
     assert wilma.ran == []
-
-
-def test_a_printout_s_ref_says_it_cant_be_opened_yet_and_where_it_is_in_wilma(harness, client, wilma):
-    said = refused(client, ref="p-0123456789ab")
-
-    assert "printout" in said and "Tulosteet" in said and wilma.ran == []
 
 
 @pytest.mark.parametrize("ref", ["u-0123456789ab", "hello", "", 42, None])

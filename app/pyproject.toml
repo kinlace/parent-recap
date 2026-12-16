@@ -12,6 +12,8 @@ dependencies = [
     "python-dateutil>=2.9",
     "tzdata",
     "json-repair>=0.25",
+    # Reads the text of a PDF a Live Read opens (ADR 0063).
+    "pypdf>=7.4",
 ]
 
 [project.optional-dependencies]
