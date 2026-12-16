@@ -55,6 +55,7 @@ More in [Installing Parent Recap](docs/install.md): what you need, the hosted ve
 - Passwords, Wilma's included, stay in your computer's own password store: the Keychain on a Mac, Credential Manager on Windows
 - Gmail is read only for mail from the senders you pick, and sends the Brief only if you choose that; WhatsApp only keeps the groups you pick
 - Every Brief and the messages it came from are archived on your computer, in `~/ParentRecap/`
+- On a Mac you can turn on the Agent Relay, so that a cloud agent such as ChatGPT or Muse can ask Parent Recap on your Mac. It's off until you turn it on. Your agent's questions and your Mac's answers pass through the maintainers' gateway encrypted end to end, with the key only on your Mac: the gateway sees only that an agent connected, when, and how much data passed, can't read them and keeps none of them. Your agent reads through the same filter as an agent on your Mac ([What the AI sees](#what-the-ai-sees)), and what it reads goes to the company that runs it. Turning the relay off disconnects every agent at once. More in [SECURITY.md](SECURITY.md#the-agent-relay)
 
 Where all data goes and where each password lives: [SECURITY.md](SECURITY.md).
 

@@ -50,6 +50,7 @@ A family with no computer that stays on can ask the maintainers to host it; host
 - Before anything goes to the AI, other people's names, phone numbers, email addresses and links become placeholders, the children go as Kid A and Kid B, and messages that look sensitive (health, special support, bullying, child welfare) are held back entirely. This reduces what the AI sees and guarantees nothing.
 - Every Brief and the messages it came from are archived on the parent's computer.
 - The only Parent Recap server is the maintainers' gateway, which sends the Brief and keeps no copy.
+- On a Mac, the parent can turn on the Agent Relay (off by default), so that a cloud agent such as ChatGPT or Muse can ask Parent Recap on their Mac. Questions and answers pass through the gateway encrypted end to end, with the key only on the Mac; the gateway sees only that an agent connected, when, and how much data passed, and keeps none of the content.
 
 Details: https://github.com/kinlace/parent-recap/blob/main/SECURITY.md
 
