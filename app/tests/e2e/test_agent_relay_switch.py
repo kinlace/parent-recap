@@ -47,17 +47,21 @@ METADATA = b"GET /.well-known/oauth-protected-resource HTTP/1.1\r\nHost: x\r\nCo
 
 class Gateway:
     """The gateway's Agent Relay in a thread of its own, which knows the Household's Gateway Key
-    and the one it would make on request, and Let's Encrypt's stand-in, which checks through it."""
+    and the one it would make on request, and Let's Encrypt's stand-in, which checks through it.
+    With `grants`, the agents service's feed of the gateway's key and each Household's grants,
+    which a test changes in `feed`, as the service would (#1262)."""
 
-    def __init__(self, tmp_path: Path) -> None:
+    def __init__(self, tmp_path: Path, grants: dict[str, Any] | None = None) -> None:
         self.loop = asyncio.new_event_loop()
         self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
         self.thread.start()
-        keys = FakeKeys()
+        self.keys = keys = FakeKeys()
         keys.keys += [{"id": "id-9", "name": "household-9", "value": GATEWAY_KEY, "is_active": True},
                       {"id": "id-10", "name": "household-10", "value": MADE_KEY, "is_active": True}]
         self.revoke = FakeRevoke()
-        self.relay = self.call(gateway(tmp_path, keys, revoke=self.revoke))
+        self.feed = grants
+        fed = {} if grants is None else {"grants": lambda: self.feed, "grants_every": 0.05}
+        self.relay = self.call(gateway(tmp_path, keys, revoke=self.revoke, **fed))
         self.url = "http://%s:%d" % self.relay.connect_address
         self.acme = FakeAcme().start()
         self.acme.validate_at = self.relay.sni_address
@@ -69,6 +73,13 @@ class Gateway:
         async def hosts() -> set[str]:
             return set(self.relay.by_host)
         return self.call(hosts())
+
+    def drop_all(self) -> None:
+        """Closes every computer's connection from the gateway's side, as a deploy does."""
+        async def drop() -> None:
+            for tunnel in list(self.relay.by_key.values()):
+                tunnel.close()
+        self.call(drop())
 
     def metadata(self, host: str) -> dict[str, Any]:
         """The Mac's Protected Resource Metadata, as an agent gets it at the address."""

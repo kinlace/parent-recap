@@ -8,19 +8,23 @@ each kind of problem is in the mail, which holds only what the status prints; an
 new Household (`signed-up`, #814), with only its label, note and evening time."""
 from __future__ import annotations
 
+import asyncio
 import importlib.machinery
 import importlib.util
 import io
 import json
 import smtplib
 import sys
+import threading
+import time
 import urllib.error
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from email.message import EmailMessage
 from pathlib import Path
 from typing import Any
 
 import pytest
+import time_machine
 
 from family_brief import agent_grants
 from family_brief.signup.status import DEMO_LINE, REBOOT_PENDING, Status, line
@@ -182,6 +186,8 @@ class Server:
             reboot_required=tmp_path / "run" / "reboot-required",
             wilma_egress_env=etc / "parent-recap" / "wilma-egress.env",
             agents_state=tmp_path / "agents" / "grants.json",
+            agent_relay_state=tmp_path / "agent-relay",
+            agent_relay_env=etc / "agent-relay" / "agent-relay.env",
             agent_grants=GATEWAY.parents[1] / "app" / "src" / "family_brief" / "agent_grants.py",
         )
         # What a program `admin` ran on this terminal and waited for does, such as a maintainer
@@ -285,8 +291,9 @@ def test_help_lists_every_task_one_line_each(server, capsys):
     for task in ("invite", "households", "keys", "cost", "key new", "key off", "key on",
                  "key name", "find",
                  "remove", "check", "household", "signed-up", "reports", "secrets encrypt",
-                 "agents [ph-XXXXXXXX|RELAY-HOST]", "agents revoke"):
+                 "agents [ph-XXXXXXXX|RELAY-HOST]", "agents revoke", "relay revoke"):
         assert sum(line.lstrip().startswith(task + " ") for line in out.splitlines()) == 1, task
+    assert sum(line.lstrip().startswith("relay  ") for line in out.splitlines()) == 1
 
 
 @pytest.mark.parametrize("args", [(), ("help",)])
@@ -1526,6 +1533,195 @@ def test_agents_takes_a_label_and_one_grant_or_all(server, capsys, args):
     _, token = connect(server, "ph-0123abcd")
 
     assert server.admin("agents", *args) == 2
+
+    assert "usage" in capsys.readouterr().err and can_read(server, token)
+
+
+# ── The Agent Relay's Households (ADR 0062, #1266)
+
+RELAY_DOMAIN = "relay.parentrecap.com"
+
+
+class RelayGateway:
+    """The gateway's real Agent Relay with its state where `admin` reads it, in a loop of its own,
+    and computers that connect to it with their Gateway Keys."""
+
+    def __init__(self, server: Server) -> None:
+        from test_agent_relay import FakeKeys, gw
+        self.gw, self.keys, self.state = gw, FakeKeys(), server.paths.agent_relay_state
+        self.loop = asyncio.new_event_loop()
+        self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
+        self.thread.start()
+        self.relay = self.start()
+
+    def call(self, coro: Any) -> Any:
+        return asyncio.run_coroutine_threadsafe(coro, self.loop).result(10)
+
+    def start(self) -> Any:
+        async def start() -> Any:
+            relay = self.gw.AgentRelay(relay_module().Bifrost("http://bifrost", "u", "p", fetch=self.keys),
+                                       self.state, RELAY_DOMAIN)
+            await relay.start(("127.0.0.1", 0), ("127.0.0.1", 0))
+            return relay
+        return self.call(start())
+
+    def restart(self) -> None:
+        self.call(self.relay.stop())
+        self.relay = self.start()
+
+    def connect(self, key: str) -> Any:
+        """A computer's connection, held open, serving nothing."""
+        from family_brief import agent_relay as mac
+        url = "http://%s:%d" % self.relay.connect_address
+
+        async def connect() -> Any:
+            connection = await mac.open_connection(url, key)
+            asyncio.create_task(connection.serve(("127.0.0.1", 9)))
+            return connection
+        connection = self.call(connect())
+        assert self.wait(lambda: connection.host in self.relay.by_host)
+        return connection
+
+    def drop(self, connection: Any) -> None:
+        connection.close()
+        assert self.wait(lambda: connection.host not in self.relay.by_host)
+
+    def release(self, key: str) -> None:
+        from family_brief import agent_relay as mac
+        self.call(mac.release("http://%s:%d" % self.relay.connect_address, key))
+
+    def wait(self, condition: Any) -> bool:
+        async def holds() -> bool:
+            return condition()
+        for _ in range(200):
+            if self.call(holds()):
+                return True
+            time.sleep(0.02)
+        return False
+
+    def stop(self) -> None:
+        self.call(self.relay.stop())
+        self.loop.call_soon_threadsafe(self.loop.stop)
+        self.thread.join(5)
+
+
+def relay_module() -> Any:
+    return sys.modules["brief_relay"]
+
+
+@pytest.fixture
+def agent_relay(server):
+    gateway = RelayGateway(server)
+    yield gateway
+    gateway.stop()
+
+
+def relay_lines(out: str) -> list[str]:
+    return [line for line in out.splitlines() if RELAY_DOMAIN in line or line.startswith("  ")]
+
+
+def test_relay_lists_each_relay_household_with_its_connection_last_connected_and_agents(
+        server, agent_relay, capsys):
+    from test_agent_relay import KEY, OTHER_KEY
+    with time_machine.travel(datetime(2026, 12, 1, 8, 0, tzinfo=UTC), tick=False):
+        online = agent_relay.connect(KEY)
+        offline = agent_relay.connect(OTHER_KEY)
+    with time_machine.travel(datetime(2026, 12, 1, 9, 30, tzinfo=UTC), tick=False):
+        agent_relay.drop(offline)
+    grant, token = connect(server, online.host, client="Muse")
+
+    assert server.admin("relay") == 0
+
+    out = capsys.readouterr().out
+    assert "times in UTC" in out
+    assert relay_lines(out) == [
+        f"{online.host}  household-1  connected since 2026-12-01 08:00, 1 agent connection",
+        f"  {grant}  Muse, connected 2026-12-01 08:00, never used, confirmed by <address>",
+        f"{offline.host}  household-2  not connected, last connected 2026-12-01 08:00, "
+        "disconnected 2026-12-01 09:30, no agent connection"]
+    # Nothing of what passed, no key, no address, no token.
+    assert "@" not in out and KEY not in out and OTHER_KEY not in out and token not in out
+    assert "sudo admin relay revoke" in out
+
+
+def test_relay_after_the_gateway_restarted_shows_every_household_not_connected_until_it_comes_back(
+        server, agent_relay, capsys):
+    from test_agent_relay import KEY
+    with time_machine.travel(datetime(2026, 12, 1, 8, 0, tzinfo=UTC), tick=False):
+        connection = agent_relay.connect(KEY)
+    agent_relay.restart()
+
+    assert server.admin("relay") == 0
+
+    [line] = relay_lines(capsys.readouterr().out)
+    assert line.startswith(f"{connection.host}  household-1  not connected, last connected 2026-12-01 08:00, ")
+    assert line.endswith(", no agent connection")
+
+
+def test_relay_says_when_the_agent_relay_isnt_running_and_shows_none_connected(server, agent_relay, capsys):
+    from test_agent_relay import KEY
+    with time_machine.travel(datetime(2026, 12, 1, 8, 0, tzinfo=UTC), tick=False):
+        connection = agent_relay.connect(KEY)
+    server.down = {"agent-relay"}  # stopped without marking its computers gone, as a crash leaves it
+
+    assert server.admin("relay") == 0
+
+    out = capsys.readouterr().out
+    assert "the Agent Relay isn't running" in out and "systemctl status agent-relay" in out
+    assert f"{connection.host}  household-1  not connected, last connected 2026-12-01 08:00" in out
+
+
+def test_relay_leaves_out_an_address_its_household_released(server, agent_relay, capsys):
+    from test_agent_relay import KEY, OTHER_KEY
+    gone = agent_relay.connect(KEY)
+    kept = agent_relay.connect(OTHER_KEY)
+    agent_relay.release(KEY)  # the family turned the relay off in manage
+
+    assert server.admin("relay") == 0
+
+    out = capsys.readouterr().out
+    assert kept.host in out and gone.host not in out and "household-1" not in out
+
+
+def test_relay_without_any_relay_household_says_so(server, capsys):
+    assert server.admin("relay") == 0
+    assert "no Household has turned the Agent Relay on" in capsys.readouterr().out
+
+
+def test_relay_names_its_households_under_the_domain_the_settings_give(server, agent_relay, capsys):
+    from test_agent_relay import KEY
+    connection = agent_relay.connect(KEY)
+    settings = server.paths.agent_relay_env
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text("AGENT_RELAY_DOMAIN=relay.example\n")
+
+    assert server.admin("relay") == 0
+
+    label = connection.host.split(".")[0]
+    assert f"{label}.relay.example  household-1" in capsys.readouterr().out
+
+
+def test_relay_revoke_disconnects_a_relay_household_s_agents(server, agent_relay, capsys):
+    from test_agent_relay import KEY
+    connection = agent_relay.connect(KEY)
+    gone, gone_token = connect(server, connection.host)
+    _, kept = connect(server, "ph-0123abcd")
+
+    assert server.admin("relay", "revoke", connection.host, "--all") == 0
+
+    assert "1 agent connection revoked" in capsys.readouterr().out
+    assert not can_read(server, gone_token) and can_read(server, kept)
+    assert server.admin("relay", "revoke", connection.host, gone) == 1  # already gone
+
+
+@pytest.mark.parametrize("args", [("ph-0123abcd",), ("revoke", "ph-0123abcd", "--all"),
+                                  ("revoke", "abcdefgh.relay.parentrecap.com"),
+                                  ("revoke", "abcdefgh.relay.parentrecap.com", "parent@example.com"),
+                                  ("revoke", "abcdefgh.relay.parentrecap.com", "--all", "x")])
+def test_relay_takes_nothing_or_revoke_a_relay_hostname_and_one_grant_or_all(server, capsys, args):
+    _, token = connect(server, "ph-0123abcd")
+
+    assert server.admin("relay", *args) == 2
 
     assert "usage" in capsys.readouterr().err and can_read(server, token)
 

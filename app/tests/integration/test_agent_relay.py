@@ -238,8 +238,12 @@ def test_a_hostname_with_no_connected_computer_fails_and_nothing_is_stored(tmp_p
         await relay.stop()
 
         kept = {p.name: p.read_text() for p in (tmp_path / "state").rglob("*") if p.is_file()}
-        assert list(kept) == ["relay-hosts.json"]
+        assert sorted(kept) == ["relay-connections.json", "relay-hosts.json"]
         assert json.loads(kept["relay-hosts.json"]) == {"id-1": computer.host.split(".")[0]}
+        # For `admin relay` (#1266): the key's name, and times only.
+        [record] = json.loads(kept["relay-connections.json"]).values()
+        assert sorted(record) == ["connected", "last_connected", "last_disconnected", "name"]
+        assert record["name"] == "household-1" and record["connected"] is False
 
     run(scenario)
 

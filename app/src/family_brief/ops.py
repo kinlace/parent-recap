@@ -19,8 +19,8 @@ from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 from . import (agent_connector_calls, agent_registration, baileys_install, google_packages,
-               languages, last_run, own_node, private_files, run_report, secret_dialog, sources,
-               wilma_egress, wilma_hosted)
+               languages, last_run, own_node, private_files, relay_link, run_report, secret_dialog,
+               sources, wilma_egress, wilma_hosted)
 from .config import Config
 from .system import entries, jobs, profile, secrets, wake, windows_only
 
@@ -46,6 +46,8 @@ CHECK_ITEMS = (
     ("wake", "Wake"), ("sign-in-after-update", "Sign-in after updates"),
     ("entries", "Settings and Check"), ("updates", "Updates"), ("run-report", "Run Report"),
     ("agent-connector", "Agent Connector"),
+    ("relay", "Agent Relay"), ("relay-connection", "Agent Relay connection"),
+    ("relay-certificate", "Agent Relay certificate"), ("relay-agents", "Agent Relay agents"),
 )
 _ITEMS = dict(CHECK_ITEMS)
 
@@ -220,6 +222,10 @@ def health_checks(config: str | None, skip_llm: bool = False, show: bool = False
     # where the install adds it to their agents. Always OK: an agent that doesn't call it is fine.
     if profile.current().system in agent_registration.PROFILES:
         add(OK, "agent-connector", agent_connector_calls.summary(cfg, datetime.now(timezone.utc)))
+    # The Agent Relay (ADR 0062, #1266), on a Mac only for now: its switch, and while it's on, the
+    # connection to the gateway, the certificate and how many agents are connected.
+    if profile.current().system == "macos" and not cfg.hosted:
+        relay_link.check(cfg, add)
     return results
 
 

@@ -26,6 +26,10 @@ RESTART, after which launchd starts it again, once an update or `switch-back` po
 another version, so it runs the version installed. SIGTERM, as launchd sends when the job is
 removed, closes the connection and ends it.
 
+It keeps its connection's state for doctor (relay_link.py, #1266): whether it is connected and
+since when, why not, and how many agents' grants stand, as the gateway last sent them. Times and
+counts only.
+
 It never touches the evening run: it is its own process, takes no run lock, and each agent's call
 is answered as `parent-recap agent-connector` answers it, whose refresh leaves the Sources alone
 while a run is going (ADR 0055). It logs when it connects, drops and waits, never a key, a token
@@ -49,7 +53,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import agent_relay, gateway, relay_connector, slept, versions
+from . import agent_relay, gateway, relay_connector, relay_link, slept, versions
 from .config import Config
 from .relay_certificate import LETS_ENCRYPT, Keeper
 from .system import jobs
@@ -126,10 +130,47 @@ class Resident:
         self.host: str | None = None  # the Household's relay hostname, once the gateway gave it
         self.connection: agent_relay.Connection | None = None
         self.started = _version()
+        kept = relay_link.read()
+        # A process that just started isn't connected, whatever an earlier one last kept.
+        self.link = kept.changed(connected=False, reason=None,
+                                 since=relay_link.now() if kept.connected or kept.since is None else kept.since)
+        self._keep_link()
+
+    def _note(self, **changes: Any) -> None:
+        """Keeps the connection's state for doctor, when it changed."""
+        link = self.link.changed(**changes)
+        if link != self.link:
+            self.link = link
+            self._keep_link()
+
+    def _keep_link(self) -> None:
+        try:
+            relay_link.write(self.link)
+        except OSError as e:  # doctor's view only: the connection carries on without it
+            log.warning("The relay's state for doctor couldn't be kept (%s)", type(e).__name__)
+
+    def _lost(self, reason: str) -> None:
+        """Not connected, for `reason`: since now, unless it already wasn't."""
+        if self.link.connected or self.link.since is None:
+            self._note(connected=False, since=relay_link.now(), reason=reason)
+        else:
+            self._note(reason=reason)
+
+    def _connected(self, host: str) -> None:
+        at = relay_link.now()
+        self._note(host=host, connected=True, since=at, last_connected=at, reason=None,
+                   agents=self.link.agents if host == self.link.host else None)
 
     async def run(self) -> int:
         """Keeps the connection until there is nothing to keep (jobs.RELAY_DONE) or another
         version is installed (RESTART); cancelled, it closes the connection."""
+        try:
+            return await self._run()
+        except asyncio.CancelledError:
+            self._lost(relay_link.STOPPED)
+            raise
+
+    async def _run(self) -> int:
         failures = 0
         while True:
             if _version() != self.started:
@@ -139,23 +180,28 @@ class Resident:
                 target = self.find()
             except Done as e:
                 log.info("The Agent Relay has nothing to keep: %s", e)
+                self._lost(relay_link.NOTHING)
                 return jobs.RELAY_DONE
             except NotYet as e:
                 log.info("The Agent Relay waits: %s", e)
+                self._lost(relay_link.KEYCHAIN)
                 await self._pause(REFUSED_RETRY)
                 continue
             try:
                 connection = await agent_relay.open_connection(target.gateway_url, target.key)
             except agent_relay.RelayRefused:
+                self._lost(relay_link.REFUSED)
                 log.warning("The gateway refused the Gateway Key; trying again in %.0f minutes",
                             REFUSED_RETRY / 60)
                 await self._pause(REFUSED_RETRY)
                 continue
             except agent_relay.RelayLimited as e:  # connected too often: as long as the gateway says
+                self._lost(relay_link.LIMITED)
                 failures += 1
                 await self._pause(max(float(e.retry_after), _backoff(failures)))
                 continue
             except agent_relay.RelayError as e:
+                self._lost(relay_link.UNREACHABLE)
                 failures += 1
                 if failures == 1:  # once per outage, not each try
                     log.info("The gateway can't be reached (%s); trying again", e)
@@ -163,7 +209,9 @@ class Resident:
                 continue
             began = time.monotonic()
             log.info("Connected to the gateway as %s", connection.host)
+            self._connected(connection.host)
             why = await self._keep(connection, issuer(target.gateway_url))
+            self._lost(relay_link.DROPPED)
             if why == "version":
                 return RESTART
             log.info("The connection to the gateway ended (%s); connecting again", why)
@@ -213,6 +261,8 @@ class Resident:
             if watch.asleep():
                 return WOKE
             now = time.monotonic()
+            if connection.access.ready and len(connection.access.grants) != self.link.agents:
+                self._note(agents=len(connection.access.grants))
             if now - connection.heard > DEAD_AFTER:
                 return f"nothing heard for {DEAD_AFTER:.0f} seconds"
             if _version() != self.started:

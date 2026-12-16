@@ -34,8 +34,10 @@ FINISH_CHECKS = {**HEALTH_CHECKS, "schedule": "schedule", "last-run": "last-run"
                  "sign-in-after-update": "sign-in-after-update"}
 # Doctor's check of the Settings and Check entries, which the install made before the page opened,
 # its line on the program's own update, which Finish shows with its switch, and its line on the
-# Run Report (ADR 0048), and its count of the Agent Connector's calls: not the health check's to show.
-DOCTOR_ONLY = frozenset({"entries", "updates", "run-report", "agent-connector"})
+# Run Report (ADR 0048), its count of the Agent Connector's calls, and its Agent Relay lines (ADR
+# 0062), which setup never turns on: not the health check's to show.
+DOCTOR_ONLY = frozenset({"entries", "updates", "run-report", "agent-connector", "relay",
+                         "relay-connection", "relay-certificate", "relay-agents"})
 FINISH_LEAVES_OUT = frozenset({"wake", *DOCTOR_ONLY})
 HEALTH_STATUSES = {ops.OK: "ok", ops.WARN: "warn", ops.FAIL: "fail"}
 

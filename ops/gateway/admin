@@ -39,6 +39,12 @@ removes the rest, and
 `household … recipients` revokes, once the Recipients changed, each grant whose confirming address
 is no longer one of them.
 
+`relay` lists the Agent Relay's Households (ADR 0062, #1266): each relay hostname with its Gateway
+Key's name, whether its computer is connected now, when it last connected and disconnected, and
+its agents' grants, as `agents` lists them; `relay revoke` revokes them. It reads the Agent Relay's
+state (relay-hosts.json and relay-connections.json, times only) and the grants file; when the
+Agent Relay isn't running, no computer is connected, whatever its file last said.
+
 `demo` makes the Demo Household (#1155), with made-up data and no Source, by running `signup demo`
 as the sign-up service's user; `demo password [review@parentrecap.com]` asks the password of one
 of its two reviewer addresses (#1242), demo@parentrecap.com's when none is given, on the terminal,
@@ -111,6 +117,10 @@ usage: sudo admin <task> [arguments]
                                              a relay Household's are under its relay hostname
   agents revoke ph-XXXXXXXX|RELAY-HOST GRANT|--all
                                              disconnect one of a Household's agents, or all
+  relay                                      the Agent Relay's Households: connected or not,
+                                             last connected, and their agents
+  relay revoke RELAY-HOST GRANT|--all        disconnect one of a relay Household's agents, or
+                                             all
   demo                                       make the Demo Household, with made-up data, for
                                              the Agent Connector's reviewers
   demo password [review@parentrecap.com]     set a reviewer address's password, asked on the
@@ -234,6 +244,10 @@ class Paths:
     agents_state: Path = Path("/var/lib/parent-recap-agents/grants.json")
     agent_grants: Path = Path(
         "/usr/local/lib/parent-recap/current/app/src/family_brief/agent_grants.py")
+    # The Agent Relay's state (ADR 0062): its unit has a DynamicUser, so it is under
+    # /var/lib/private. And its settings, which name the relay domain.
+    agent_relay_state: Path = Path("/var/lib/private/agent-relay")
+    agent_relay_env: Path = Path("/etc/agent-relay/agent-relay.env")
 
 
 class Usage(Exception):
@@ -285,6 +299,13 @@ def main(argv: list[str], paths: Paths | None = None,
                 return _agents(paths, args)
             except (OSError, ValueError) as e:
                 print(f"admin agents: the grants in {paths.agents_state} couldn't be read or "
+                      f"changed: {e}", file=sys.stderr)
+                return 1
+        if task == "relay":
+            try:
+                return _relay_households(paths, args, run or _run)
+            except (OSError, ValueError) as e:
+                print(f"admin relay: the Agent Relay's state or the grants couldn't be read or "
                       f"changed: {e}", file=sys.stderr)
                 return 1
         if task == "demo":
@@ -510,6 +531,81 @@ def _agents(paths: Paths, args: list[str]) -> int:
         print(f"{g.household}  {g.id}  {_client_name(g.client_name)}, connected "
               f"{_utc(g.created)}, {used}, confirmed by <address>")
     return 0
+
+
+# ── The Agent Relay's Households (ADR 0062, #1266)
+
+RELAY_USAGE = "relay | relay revoke RELAY-HOST GRANT|--all"
+RELAY_DOMAIN = "relay.parentrecap.com"
+
+
+def _relay_households(paths: Paths, args: list[str],
+                      run: Callable[[list[str], dict], tuple[int, str]]) -> int:
+    """Each relay Household: its hostname, its key's name, its computer's connection and its
+    agents; or, with `revoke`, `agents revoke` for a relay hostname."""
+    if args[:1] == ["revoke"]:
+        if len(args) != 3 or not RELAY_HOST.fullmatch(args[1]):
+            raise Usage(RELAY_USAGE)
+        return _agents(paths, args)
+    if args:
+        raise Usage(RELAY_USAGE)
+    labels = _state_json(paths.agent_relay_state / "relay-hosts.json")
+    connections = _state_json(paths.agent_relay_state / "relay-connections.json")
+    if not labels:
+        print("no Household has turned the Agent Relay on")
+        return 0
+    running = run(["systemctl", "is-active", "--quiet", "agent-relay"], {})[0] == 0
+    if not running:
+        print("the Agent Relay isn't running, so no computer is connected: systemctl status "
+              "agent-relay says why")
+    domain = _env(paths.agent_relay_env).get("AGENT_RELAY_DOMAIN", RELAY_DOMAIN).lower().strip(".")
+    grants = _grants(paths)
+    print("times in UTC; the confirming address is shown as <address>")
+    rows = []
+    for key_id, label in labels.items():
+        record = connections.get(key_id)
+        record = record if isinstance(record, dict) else {}
+        rows.append((str(record.get("name") or key_id), f"{label}.{domain}", record))
+    for name, host, record in sorted(rows):
+        listed = grants.list(host) if grants else []
+        print(f"{host}  {name}  {_relay_connection(record, running)}, "
+              f"{_connections(len(listed)) if listed else 'no agent connection'}")
+        for g in listed:
+            used = f"last used {_utc(g.last_used)}" if g.last_used else "never used"
+            print(f"  {g.id}  {_client_name(g.client_name)}, connected {_utc(g.created)}, {used}, "
+                  "confirmed by <address>")
+    print("sudo admin relay revoke RELAY-HOST GRANT|--all disconnects a Household's agents")
+    return 0
+
+
+def _relay_connection(record: dict[str, Any], running: bool) -> str:
+    """A relay Household's computer: connected since when, or when it last was."""
+    last = _instant(record.get("last_connected"))
+    if record.get("connected") and running and last:
+        return f"connected since {_utc(last)}"
+    if not last:
+        return "never connected"
+    gone = _instant(record.get("last_disconnected"))
+    return f"not connected, last connected {_utc(last)}" + (
+        f", disconnected {_utc(gone)}" if gone and gone >= last else "")
+
+
+def _instant(value: Any) -> datetime | None:
+    try:
+        return datetime.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
+
+
+def _state_json(path: Path) -> dict[str, Any]:
+    """One of the Agent Relay's state files; a missing one holds nothing."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{path} isn't what the Agent Relay writes")
+    return data
 
 
 def _grants_label(value: str) -> bool:

@@ -125,6 +125,7 @@ class FakeJobs:
         # What launchd does when the relay's job is installed (its command) or removed (None): a
         # test that runs the resident process sets it.
         self.relay_launchd: Callable[[list[str] | None], None] | None = None
+        self.relay_running = True  # False once its process ended and launchd waits for a login
 
     @property
     def OWN_CLOCK(self) -> bool:
@@ -198,7 +199,8 @@ class FakeJobs:
             self.relay_launchd(None)
 
     def relay_status(self) -> jobs.AlwaysStatus:
-        return jobs.AlwaysStatus(installed=self.relay is not None, running=self.relay is not None)
+        return jobs.AlwaysStatus(installed=self.relay is not None,
+                                 running=self.relay is not None and self.relay_running)
 
     def system_name(self, name: str) -> str:
         return f"Parent Recap {name}"
