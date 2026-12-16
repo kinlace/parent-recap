@@ -94,9 +94,11 @@ class Chromium:
             pass  # it had died already
 
 
-@pytest.fixture(scope="session")
+@pytest.fixture(scope="module")
 def chromium() -> Iterator[Chromium]:
-    """Headless Chromium, one for the whole run, or launched again once it dies."""
+    """Headless Chromium, one for this file, or launched again once it dies. Module scope, not
+    session: Playwright's sync API marks the main thread as running an event loop until it stops,
+    so a session-wide one broke every later test that calls asyncio.run()."""
     if not CAN_LISTEN:
         pytest.skip("no port can be listened on here (a sandbox), and the browser needs one")
     if sync_playwright is None:
