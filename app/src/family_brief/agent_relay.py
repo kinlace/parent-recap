@@ -6,6 +6,8 @@ connection an agent opens to the Household's relay hostname, as encrypted bytes.
 returns the connection with the relay hostname the gateway gave the Household. `serve` then
 passes each forwarded stream to the computer's own TLS server at `local`, which holds the
 certificate for that hostname, so TLS ends on the computer: the gateway sees only encrypted bytes.
+`local` can also choose the server from the stream's ClientHello (`client_hello`), which is how
+Let's Encrypt's TLS-ALPN-01 challenge reaches the certificate keeper (relay_certificate.py, #1261).
 
 The frames match ops/gateway/agent_relay.py's: kind, stream id and payload length, then the
 payload. Nothing here runs unless a caller opens the connection; the Agent Relay is off by
@@ -17,6 +19,7 @@ import asyncio
 import contextlib
 import ssl
 import struct
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 HEADER = struct.Struct("!BII")
@@ -25,6 +28,47 @@ MAX_PAYLOAD = 64 * 1024
 UPGRADE = "parent-recap-relay"
 CONNECT_PATH = "/v1/relay/connect"
 TIMEOUT = 20.0
+MAX_RECORD = 5 + 16384 + 256
+
+Address = tuple[str, int]
+Local = Address | Callable[[bytes], Address]
+
+
+def client_hello(record: bytes) -> tuple[str | None, list[str]]:
+    """The server name (lowercased) and the ALPN protocols a TLS ClientHello record offers; (None,
+    []) for what isn't one."""
+    name: str | None = None
+    protocols: list[str] = []
+    try:
+        if len(record) < 9 or record[0] != 0x16 or record[5] != 0x01:
+            return None, []
+        p = 9 + 2 + 32  # record header, handshake header, client version, random
+        p += 1 + record[p]  # session id
+        p += 2 + int.from_bytes(record[p:p + 2])  # cipher suites
+        p += 1 + record[p]  # compression methods
+        end = min(p + 2 + int.from_bytes(record[p:p + 2]), len(record))
+        p += 2
+        while p + 4 <= end:
+            kind, length = int.from_bytes(record[p:p + 2]), int.from_bytes(record[p + 2:p + 4])
+            p += 4
+            body = record[p:p + length]
+            if kind == 0:  # server_name: a list of (type, name); type 0 is a host name
+                q = 2
+                while q + 3 <= len(body):
+                    n = int.from_bytes(body[q + 1:q + 3])
+                    if body[q] == 0 and name is None:
+                        name = body[q + 3:q + 3 + n].decode("ascii").lower().rstrip(".") or None
+                    q += 3 + n
+            elif kind == 16:  # application_layer_protocol_negotiation: a list of 8-bit-long names
+                q = 2
+                while q < len(body):
+                    n = body[q]
+                    protocols.append(body[q + 1:q + 1 + n].decode("ascii", "replace"))
+                    q += 1 + n
+            p += length
+    except (IndexError, UnicodeDecodeError):
+        return None, []
+    return name, protocols
 
 
 class RelayError(Exception):
@@ -54,9 +98,10 @@ class Connection:
     def close(self) -> None:
         self.writer.close()
 
-    async def serve(self, local: tuple[str, int]) -> None:
+    async def serve(self, local: Local) -> None:
         """Passes each stream the gateway opens to `local`, until the gateway closes the
-        connection or `close` is called."""
+        connection or `close` is called. `local` is an address, or a function that picks one from
+        the stream's first TLS record (its ClientHello)."""
         try:
             while True:
                 kind, stream, length = HEADER.unpack(await self.reader.readexactly(HEADER.size))
@@ -84,9 +129,19 @@ class Connection:
             await asyncio.gather(*self.tasks, return_exceptions=True)
 
     async def _stream(self, stream: int, queue: asyncio.Queue[bytes | None],
-                      local: tuple[str, int]) -> None:
+                      local: Local) -> None:
+        first = b""
+        if callable(local):
+            while len(first) < 5 or len(first) < min(5 + int.from_bytes(first[3:5]), MAX_RECORD):
+                chunk = await queue.get()
+                if chunk is None:
+                    self.streams.pop(stream, None)
+                    return
+                first += chunk
+            local = local(first)
         try:
             reader, writer = await asyncio.open_connection(*local)
+            writer.write(first)
         except OSError:
             self.streams.pop(stream, None)
             with contextlib.suppress(ConnectionError, OSError):
