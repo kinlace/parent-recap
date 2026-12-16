@@ -425,3 +425,17 @@ def run_detached(args: list[str], config: str | None, timeout: int,
                     proc.wait()
         text = out.read_text(encoding="utf-8", errors="replace")
     return code, text
+
+
+# ---------------------------------------------------------------- the Agent Relay's job
+
+def install_relay(program: list[str], log_dir: Path) -> None:
+    raise RuntimeError("The Agent Relay runs on a Mac only for now (ADR 0062).")
+
+
+def remove_relay() -> None:
+    pass  # never installed here
+
+
+def relay_status() -> jobs.AlwaysStatus:
+    return jobs.AlwaysStatus(installed=False, running=False)

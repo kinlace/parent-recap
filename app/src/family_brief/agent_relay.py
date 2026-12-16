@@ -13,14 +13,15 @@ Let's Encrypt's TLS-ALPN-01 challenge reaches the certificate keeper (relay_cert
 The frames match ops/gateway/agent_relay.py's: kind, stream id and payload length, then the
 payload. The gateway also sends, in CONTROL frames, its public key and the Household's grants as
 they stand, which `Connection.access` keeps, to check each agent's access token without asking the
-gateway (relay_tokens.py, #1262).
+gateway (relay_tokens.py, #1262). `heard` is when the gateway last sent anything, and `ping` asks it
+for a PONG, so the resident process that keeps the connection open (relay_process.py, #1264) can
+tell a connection that went silent, as after Wi-Fi loss, from a quiet one.
 
 A stream whose server on the computer stops reading is closed once MAX_BUFFERED bytes wait for
 it, so it can't fill the computer's memory or hold up the other streams; the gateway does the same
 for an agent that stops reading, and limits how often a key connects (RelayLimited) (#1267).
 Nothing here logs, so nothing of a stream can reach a log. Nothing here runs unless a caller
-opens the connection; the Agent Relay is off by default, and the resident process that will keep
-it open is #1264.
+opens the connection; the Agent Relay is off by default.
 """
 from __future__ import annotations
 
@@ -29,6 +30,7 @@ import contextlib
 import json
 import ssl
 import struct
+import time
 from collections.abc import Callable
 from urllib.parse import urlsplit
 
@@ -115,6 +117,11 @@ class Connection:
         self.waiting: dict[int, int] = {}  # each stream's bytes not yet passed to its server
         self.running: dict[int, asyncio.Task[None]] = {}
         self.tasks: set[asyncio.Task[None]] = set()
+        self.heard = time.monotonic()  # when the gateway last sent a frame, on the awake clock
+
+    async def ping(self) -> None:
+        """Asks the gateway for a PONG, which moves `heard` on."""
+        await self.send(PING, 0)
 
     async def send(self, kind: int, stream: int, payload: bytes = b"") -> None:
         async with self.lock:
@@ -134,6 +141,7 @@ class Connection:
                 if length > MAX_PAYLOAD:
                     return
                 payload = await self.reader.readexactly(length)
+                self.heard = time.monotonic()
                 if kind == OPEN:
                     queue: asyncio.Queue[bytes | None] = asyncio.Queue()
                     self.streams[stream] = queue

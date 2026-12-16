@@ -257,3 +257,17 @@ def restart_always() -> None:
 def run_detached(args: list[str], config: str | None, timeout: int,
                  progress: Callable[[str], None]) -> tuple[int | None, str]:
     raise RuntimeError(NO_BACKGROUND)
+
+
+# ---------------------------------------------------------------- the Agent Relay's job
+
+def install_relay(program: list[str], log_dir: Path) -> None:
+    raise RuntimeError("The Agent Relay runs on a Mac only for now (ADR 0062).")
+
+
+def remove_relay() -> None:
+    pass  # never installed here
+
+
+def relay_status() -> jobs.AlwaysStatus:
+    return jobs.AlwaysStatus(installed=False, running=False)

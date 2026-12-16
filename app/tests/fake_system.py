@@ -120,6 +120,8 @@ class FakeJobs:
         self.always_running = False            # stopped, or ended with its link, when False
         self.always_restarts = 0               # how often restart_always started it again
         self.always_starts = 0                 # how often start_always started it after a stop
+        self.relay: list[str] | None = None    # the Agent Relay's job's command, if installed
+        self.relay_log_dir: Path | None = None
 
     @property
     def OWN_CLOCK(self) -> bool:
@@ -143,6 +145,7 @@ class FakeJobs:
     def remove_all(self) -> None:
         self.programs, self.loaded, self.older = {}, set(), []
         self.remove_always()
+        self.remove_relay()
 
     def installed(self) -> set[str]:
         return self.loaded & set(self.programs)
@@ -152,10 +155,13 @@ class FakeJobs:
 
     def found(self) -> list[jobs.Found]:
         always = {jobs.ALWAYS: self.always} if self.always else {}
+        always |= {jobs.RELAY: self.relay} if self.relay else {}
         return [jobs.Found(self.system_name(name), self.where(name), program)
                 for name, program in {**self.programs, **always}.items()] + self.older
 
     def program(self, name: str) -> list[str] | None:
+        if name == jobs.RELAY:
+            return self.relay
         return self.always if name == jobs.ALWAYS else self.programs.get(name)
 
     def install_always(self, program: list[str], log_dir: Path) -> None:
@@ -176,6 +182,15 @@ class FakeJobs:
 
     def restart_always(self) -> None:
         self.always_restarts += 1
+
+    def install_relay(self, program: list[str], log_dir: Path) -> None:
+        self.relay, self.relay_log_dir = list(program), log_dir
+
+    def remove_relay(self) -> None:
+        self.relay, self.relay_log_dir = None, None
+
+    def relay_status(self) -> jobs.AlwaysStatus:
+        return jobs.AlwaysStatus(installed=self.relay is not None, running=self.relay is not None)
 
     def system_name(self, name: str) -> str:
         return f"Parent Recap {name}"

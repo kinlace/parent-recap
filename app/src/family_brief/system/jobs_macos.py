@@ -28,6 +28,7 @@ DAILY_LABEL = f"{PREFIX}daily"
 WEEKEND_LABEL = f"{PREFIX}weekend-events"
 OURS = (DAILY_LABEL, WEEKEND_LABEL)
 ALWAYS_LABEL = f"{PREFIX}linked-device"
+RELAY_LABEL = f"{PREFIX}agent-relay"  # jobs.RELAY
 OWN_CLOCK = True  # StartCalendarInterval is the Mac's local time
 
 
@@ -109,7 +110,7 @@ def _remove(path: Path) -> None:
 
 def _plists() -> list[Path]:
     """Our jobs' plists, by our labels and from setup's record, which has older versions' too."""
-    usual = [_path(label) for label in (*OURS, ALWAYS_LABEL)]
+    usual = [_path(label) for label in (*OURS, ALWAYS_LABEL, RELAY_LABEL)]
     return [p for p in dict.fromkeys([*usual, *(Path(p) for p in install_record.entries("launchd"))])
             if p.exists()]
 
@@ -125,7 +126,7 @@ def _loaded() -> set[str]:
 
 
 def installed() -> set[str]:
-    return {_name(label) for label in _loaded() if label != ALWAYS_LABEL}
+    return {_name(label) for label in _loaded() if label not in (ALWAYS_LABEL, RELAY_LABEL)}
 
 
 def waiting_for_login() -> set[str]:
@@ -174,18 +175,23 @@ def run_now(name: str) -> None:
 # ---------------------------------------------------------------- the always-running job
 
 def install_always(program: list[str], log_dir: Path) -> None:
-    path = _path(ALWAYS_LABEL)
+    _install_resident(ALWAYS_LABEL, program, log_dir)
+
+
+def _install_resident(label: str, program: list[str], log_dir: Path) -> None:
+    """A job that runs `program` from now and each login, started again after any exit but a
+    successful one (jobs.LINK_ENDED, jobs.RELAY_DONE)."""
+    path = _path(label)
     LAUNCH_AGENTS.mkdir(parents=True, exist_ok=True)
     subprocess.run(["launchctl", "unload", str(path)], capture_output=True)
     with path.open("wb") as f:
         plistlib.dump({
-            "Label": ALWAYS_LABEL,
+            "Label": label,
             "ProgramArguments": program,
             "RunAtLoad": True,  # at load, which is now and at each login
-            # Started again after any exit but jobs.LINK_ENDED, which is the only successful one.
             "KeepAlive": {"SuccessfulExit": False},
-            "StandardOutPath": str(log_dir / f"{jobs.ALWAYS}-stdout.log"),
-            "StandardErrorPath": str(log_dir / f"{jobs.ALWAYS}-stderr.log"),
+            "StandardOutPath": str(log_dir / f"{_name(label)}-stdout.log"),
+            "StandardErrorPath": str(log_dir / f"{_name(label)}-stderr.log"),
             "WorkingDirectory": str(Path.home()),
             "EnvironmentVariables": {"PATH": _path_env(), "HOME": str(Path.home())},
             "Umask": private_files.UMASK,
@@ -213,10 +219,14 @@ def start_always() -> None:
 
 
 def always_status() -> jobs.AlwaysStatus:
-    probe = subprocess.run(["launchctl", "print", f"{_domain()}/{ALWAYS_LABEL}"],
+    return _status(ALWAYS_LABEL)
+
+
+def _status(label: str) -> jobs.AlwaysStatus:
+    probe = subprocess.run(["launchctl", "print", f"{_domain()}/{label}"],
                            capture_output=True, text=True, encoding="utf-8")
     running = probe.returncode == 0 and bool(re.search(r"^\tstate = running$", probe.stdout, re.M))
-    return jobs.AlwaysStatus(installed=_path(ALWAYS_LABEL).exists(), running=running)
+    return jobs.AlwaysStatus(installed=_path(label).exists(), running=running)
 
 
 def stop_always() -> None:
@@ -224,6 +234,21 @@ def stop_always() -> None:
     path = _path(ALWAYS_LABEL)
     if path.exists():
         subprocess.run(["launchctl", "unload", str(path)], capture_output=True)
+
+
+# ---------------------------------------------------------------- the Agent Relay's job
+
+def install_relay(program: list[str], log_dir: Path) -> None:
+    _install_resident(RELAY_LABEL, program, log_dir)
+
+
+def remove_relay() -> None:
+    # Unloading sends the process SIGTERM, on which it closes its connection to the gateway.
+    _remove(_path(RELAY_LABEL))
+
+
+def relay_status() -> jobs.AlwaysStatus:
+    return _status(RELAY_LABEL)
 
 
 def _path_env() -> str:
