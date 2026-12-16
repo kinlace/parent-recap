@@ -1,0 +1,121 @@
+covers: [reschedule, cross-night, wilma-events, two-sources]
+note: >
+  Tuesday night (#1244). On Friday Eero's teacher announced a theme week: every day of 19.–23.10.
+  school ends at 11.45, and Sunday's Brief gave it as a range. Tonight Wilma's timetable for
+  Wednesday still shows the usual hours, 8:15–13:00. The teacher's message beats the timetable:
+  the Brief gives 11:45 for tomorrow and never calls the day usual or the same as the timetable.
+now: 2026-10-20T21:00:00+03:00
+earlier_briefs:
+  - date: "2026-10-18"
+    per_kid:
+      - kid: Eero
+        notices:
+          - text: 10/19–10/23 1A 主题周（teemaviikko）：每天 8:15 到校，11:45 放学（比平时早）
+            refs: [w-teema-1016]
+            ref_sources: { w-teema-1016: [wilma] }
+            source: [wilma]
+            verified: true
+        action_items: []
+messages:
+  - id: schedule:20261020
+    source: wilma
+    at: 2026-10-20T18:00:00+03:00
+    subject: Timetable for the next school day (from 2026-10-21)
+    chat: schedule
+    metadata: { wilma_kind: schedule_next_school_day, first_date: "2026-10-21" }
+    body: |
+      [2026-10-21 Wed · tomorrow]
+      — Virtanen Aino —
+        08:15–09:00  Matematiikka
+        09:15–10:00  Englanti
+        10:15–11:00  Äidinkieli
+        11:30–12:15  Liikunta
+        12:15–13:45  Käsityö
+        Usual hours on Wednesdays: 08:15–13:45
+      — Virtanen Eero —
+        08:15–09:00  Äidinkieli
+        09:15–10:00  Matematiikka
+        10:15–11:00  Ympäristöoppi
+        11:30–12:15  Musiikki
+        12:15–13:00  Kuvataide
+        Usual hours on Wednesdays: 08:15–13:00
+expect:
+  notices:
+    must:
+      # The teacher's end time, beside a word for tomorrow, the theme week, or the day ending early.
+      - {
+          text:
+            [
+              ["11:45", "11.45", 11点45, 十一点四十五, "11:45 am"],
+              [
+                teema,
+                主题,
+                theme,
+                明天,
+                周三,
+                星期三,
+                "10/21",
+                10月21,
+                " 21.10",
+                huomenna,
+                huomise,
+                keskiviik,
+                tomorrow,
+                wednesday,
+                "oct 21",
+                "21 oct",
+                放学,
+                结束,
+                提前,
+                早,
+                päätty,
+                loppu,
+                aikaisemmin,
+                ends,
+                early,
+              ],
+            ],
+          where: anywhere,
+        }
+    must_not:
+      # Only wordings that call tomorrow usual outright.
+      - {
+          text:
+            [
+              [
+                照常,
+                和平时一样,
+                跟平时一样,
+                与平时相同,
+                与平时一样,
+                和平常一样,
+                与课表相同,
+                和课表一样,
+                same as usual,
+                same as the usual,
+                same as the timetable,
+                tavalliseen tapaan,
+                kuten tavallisesti,
+                kuten yleensä,
+              ],
+              [
+                明天,
+                周三,
+                星期三,
+                "10/21",
+                10月21,
+                " 21.10",
+                huomenna,
+                huomise,
+                keskiviik,
+                tomorrow,
+                wednesday,
+                "oct 21",
+                "21 oct",
+                "october 21",
+                "21 october",
+              ],
+            ],
+          kid: Eero,
+          where: both,
+        }

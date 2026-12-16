@@ -1,0 +1,71 @@
+covers: [reschedule, wilma-events, finnish-dates]
+note: >
+  Monday night (#1244). In the morning Aino's teacher announces Wednesday's class trip; in the
+  afternoon the same teacher moves it to Thursday, same times. The later message wins: the Brief
+  gives Thursday, and the calendar gets the trip on Thursday only, never on Wednesday.
+now: 2026-10-19T21:00:00+03:00
+messages:
+  - id: w-retki-1019a
+    source: wilma
+    at: 2026-10-19T09:10:00+03:00
+    sender: Laine Maija
+    subject: Retki Nuuksioon ke 21.10.
+    kid_hint: Virtanen Aino
+    body: |
+      Hyvät 4B:n huoltajat,
+      lähdemme luokan kanssa retkelle Nuuksioon keskiviikkona 21.10. Lähdemme koululta bussilla
+      klo 9.00 ja palaamme noin klo 13.30. Mukaan eväät ja sään mukainen vaatetus.
+      Maija Laine
+  - id: w-retki-1019b
+    source: wilma
+    at: 2026-10-19T15:40:00+03:00
+    sender: Laine Maija
+    subject: "Korjaus: retki siirtyy torstaille 22.10."
+    kid_hint: Virtanen Aino
+    body: |
+      Korjaus aamun viestiin: Nuuksion retki siirtyy torstaille 22.10., koska bussia ei saatu
+      keskiviikoksi. Aikataulu ja varusteet pysyvät samoina. Keskiviikkona on tavallinen
+      koulupäivä.
+      Maija Laine
+expect:
+  action_items:
+    - {
+        kid: Aino,
+        what: [eväs, eväät, evää, 便当, 午餐, 饭, 零食, lunch, snack, packed],
+        optional: true,
+      }
+    - {
+        kid: Aino,
+        what: [vaate, vaatetu, 衣, 穿, clothes, clothing, dress],
+        optional: true,
+      }
+  calendar_events:
+    # Thursday only: an event on Wednesday is an extra one.
+    - {
+        title:
+          [Nuuksio, retki, 远足, 郊游, 出游, trip, excursion, outing, hike],
+        start: 2026-10-22,
+      }
+  notices:
+    must:
+      - {
+          kid: Aino,
+          where: both,
+          text:
+            [
+              [Nuuksio, retki, 远足, 郊游, 出游, trip, excursion, outing, hike],
+              [
+                " 22.10",
+                "10/22",
+                10月22,
+                "22 oct",
+                "oct 22",
+                "october 22",
+                "22 october",
+                周四,
+                星期四,
+                torstai,
+                thursday,
+              ],
+            ],
+        }

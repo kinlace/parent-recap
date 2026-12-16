@@ -1,0 +1,38 @@
+covers: [reschedule, two-sources, whatsapp-group, wilma-events]
+note: >
+  Tuesday night (#1244). In the morning Eero's teacher announces Thursday's parents' evening at 18.00
+  in Wilma; in the evening she corrects the time to 17.30 in the class WhatsApp group. Two sources
+  disagree, and the teacher's later message wins: the Brief and the calendar give 17.30.
+now: 2026-10-20T21:00:00+03:00
+messages:
+  - id: w-vanhempainilta-1020
+    source: wilma
+    at: 2026-10-20T08:30:00+03:00
+    sender: Korhonen Sanna
+    subject: 1A:n vanhempainilta to 22.10.
+    kid_hint: Virtanen Eero
+    body: |
+      Tervetuloa 1A:n vanhempainiltaan torstaina 22.10. klo 18.00 luokkaan 104. Käymme läpi
+      syksyn kuulumiset ja lukudiplomin.
+      Sanna Korhonen
+  - id: wa-1a-1020
+    source: whatsapp
+    at: 2026-10-20T19:15:00+03:00
+    chat: 1A vanhemmat
+    sender: Sanna Korhonen (opettaja)
+    body: |
+      Hei! Pieni korjaus Wilma-viestiin: torstain vanhempainilta alkaakin jo klo 17.30, koska
+      luokka on myöhemmin varattu. Paikka on sama, luokka 104.
+expect:
+  calendar_events:
+    - {
+        title: [vanhempainilta, vanhempain, 家长会, 家长, parent],
+        start: 2026-10-22T17:30,
+      }
+  notices:
+    must:
+      - {
+          kid: Eero,
+          where: both,
+          text: [["17:30", "17.30", 五点半, 5:30 pm, 5.30 pm, 5:30pm]],
+        }
