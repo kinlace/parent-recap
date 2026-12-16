@@ -235,7 +235,7 @@ def list_kids(config: Path | None = None) -> list[dict[str, Any]]:
 
 # What a student's block lists its items under: `items` in wilma CLI 1.x, and from 2.0 what the
 # command lists.
-_ITEMS = ("items", "messages", "news", "lessons", "exams", "notes", "homework", "grades")
+_ITEMS = ("items", "messages", "news", "lessons", "exams", "notes", "homework", "grades", "gradebook", "printouts")
 
 
 def _walk_students(payload: Any) -> list[tuple[dict, list[dict]]]:
@@ -707,29 +707,49 @@ def _past_header(day: date, today: date) -> str:
 class SchoolRecord:
     """What Wilma gives now of the Kids' school record for a span of days, each item with the
     student it is of: the exams of those days as wilma-client's ExamGrade (date, subject, name,
-    grade, verbalGrade, info, teacher), and the lesson notes as its LessonNote (date, start, end,
-    subject, typeLabel, teacher, note). `problems` counts the sign-ins that didn't answer while
-    another did."""
+    grade, verbalGrade, info, teacher), the lesson notes as its LessonNote (date, start, end,
+    subject, typeLabel, teacher, note), the whole gradebook's top rows as its GradebookEntry (name,
+    code, grade, credits, date, children) and the printouts Wilma lists as its Printout (id,
+    title, path). `gradebook` and `printouts` are None when Wilma couldn't give them while it gave
+    the grades and lesson notes. `problems` counts the sign-ins that didn't answer while another
+    did."""
     grades: list[tuple[dict, dict]]
     notes: list[tuple[dict, dict]]
     problems: int
+    gradebook: list[tuple[dict, dict]] | None = None
+    printouts: list[tuple[dict, dict]] | None = None
 
 
 def school_record(cfg: Config, first: date, last: date) -> SchoolRecord:
-    """A Live Read of the Kids' grades and lesson notes from `first` to `last` (ADR 0063), in one
-    reading of Wilma, which continues its saved session. Nothing is marked seen, kept or logged of
-    what it reads. Raises WilmaError when Wilma can't be read."""
+    """A Live Read of the Kids' grades and lesson notes from `first` to `last`, their gradebooks
+    and the printouts Wilma lists (ADR 0063), in one reading of Wilma, which continues its saved
+    session. Nothing is marked seen, kept or logged of what it reads, and no printout is
+    downloaded. Raises WilmaError when Wilma can't be read; a gradebook or printouts page Wilma
+    doesn't give, as a school may turn it off, leaves the rest."""
     span = ["--from", first.isoformat(), "--to", last.isoformat()]
     with signed_in(cfg):
         grades = _run(["grades", *span])
         notes = _run(["notes", *span])
+        gradebook, printouts = _run_or_none(["gradebook"]), _run_or_none(["printouts"])
 
     def items(payload: Any) -> list[tuple[dict, dict]]:
         return [(student, it) for student, listed in _walk_students(payload) for it in listed
                 if isinstance(it, dict)]
 
-    problems = max((len(p.get("problems") or []) for p in (grades, notes) if isinstance(p, dict)), default=0)
-    return SchoolRecord(items(grades), items(notes), problems)
+    problems = max((len(p.get("problems") or []) for p in (grades, notes, gradebook, printouts)
+                    if isinstance(p, dict)), default=0)
+    return SchoolRecord(items(grades), items(notes), problems,
+                        None if gradebook is None else items(gradebook),
+                        None if printouts is None else items(printouts))
+
+
+def _run_or_none(args: list[str]) -> Any:
+    """`_run`, or None when Wilma couldn't give it, which is logged without what it read."""
+    try:
+        return _run(args)
+    except WilmaError as e:
+        log.warning("wilma %s couldn't be read: %s", args[0], e)
+        return None
 
 
 # How many of the newest homework the evening asks Wilma for: more than two Kids' lessons give in
