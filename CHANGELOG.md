@@ -2,12 +2,28 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
-## Unreleased
+## 0.28.0 · 2026-12-16
 
 ### Added
 
-- When a music or art school on Eepos cancels a lesson, the evening Brief now says so under the right Kid (or for the Household when the lesson is for several Kids or none), once, instead of the lesson only going missing from the calendar.
 - A Wilma or eVaka message a teacher sent to your family alone about your child (not to the whole class) now gets its own section at the very top of the Brief: who wrote it, a summary of 3 to 4 sentences and the link to read it. It is never left out, and one that looked sensitive is listed there too, with its link, instead of among the held-back messages.
+- The Brief now lists each Kid's new Wilma homework as a to-do, and Monday's Brief no longer misses an absence or homework from Friday that the teacher entered on Monday.
+- When a music or art school on Eepos cancels a lesson, the evening Brief now says so under the right Kid (or for the Household when the lesson is for several Kids or none), once, instead of the lesson only going missing from the calendar.
+- When WhatsApp hasn't connected for a day or more, the Brief now says since when, that class group messages may be missing, and what to do, instead of just showing 0 WhatsApp messages.
+- Asking your own AI agent what's coming up now also lists each Kid's Wilma homework, with its subject and due date.
+- On the hosted version, a parent's own AI agent can ask Wilma for each Kid's exam grades, whole gradebook (course, term and report-card grades), lesson notes of the last days (absences, late arrivals, forgotten homework, teachers' feedback) and the list of printouts Wilma offers, such as a report card. It reads them live when asked; sensitive notes and printouts are held back and only counted.
+- On the hosted version, a parent's own AI agent can also open a whole Wilma message, as the evening run saved it, or a whole Wilma news item read now. Opening one never marks anything read in Wilma.
+
+### Changed
+
+- The Brief reads the class teacher's weekly letter and the school's monthly newsletter in full, so a changed start time, a thing to bring or a cancelled lesson in the middle of one is told under the right Kid.
+- On the hosted version, a family's passwords for Wilma and the other Sources and its Gateway Key are kept on our server only in encrypted form, so a backup or snapshot of the server holds none of them.
+- When a Wilma check in `parent-recap doctor` fails, it now shows the reason Wilma gives, instead of only a general sign-in line.
+
+### Fixed
+
+- When the school announced special hours for a day weeks in advance, the evening Brief before that day now gives those hours instead of calling the day usual from Wilma's timetable.
+- A hosted family's Brief now ends with "WhatsApp, Calendar links and Gmail aren't read in the hosted version", not "WhatsApp and Calendar links and Gmail".
 
 ## 0.27.1 · 2026-12-13
 
