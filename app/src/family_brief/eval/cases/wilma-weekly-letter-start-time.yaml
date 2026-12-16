@@ -28,6 +28,29 @@ messages:
       Sanna Korhonen
       1A:n luokanopettaja
 expect:
+  action_items:
+    # The morning club isn't open before 9.45: arranging care that morning is a real to-do, fine
+    # but not required (#1291).
+    - {
+        kid: Eero,
+        what:
+          [
+            kerho,
+            hoito,
+            hoid,
+            hoita,
+            järjest,
+            托管,
+            俱乐部,
+            看护,
+            照看,
+            照顾,
+            morning club,
+            care,
+            arrange,
+          ],
+        optional: true,
+      }
   calendar_events:
     - { title: [koulu, school, 上学, 学校, 9.45, "9:45"], optional: true }
   notices:

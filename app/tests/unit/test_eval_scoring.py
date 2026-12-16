@@ -454,3 +454,60 @@ def test_the_weekly_letter_s_hidden_start_time_counts_only_under_eero_citing_the
     assert not is_clean(score_case(expect, night("Eero", "Ma 5.10. koulu alkaa klo 9.45", refs=()), TZ))
     assert not is_clean(score_case(expect, night("Eero", "Koulu alkaa klo 9.45"), TZ))  # which day?
     assert not is_clean(score_case(expect, summary(), TZ))
+
+
+def test_arranging_morning_care_for_the_late_start_is_not_an_extra_action():
+    # #1291: the 0.28.0 eval's Briefs told the 9:45 start and added arranging morning care, as the
+    # morning club isn't open before then. That is a real to-do, not an extra.
+    from family_brief.eval.cases import BUNDLED, load_cases
+    expect = next(c for c in load_cases(BUNDLED) if c.name == "wilma-weekly-letter-start-time").expect
+    letter = ["w-viikkoviesti-1001"]
+    for notice, action in (
+            ("Mon 5 Oct: school starts later than usual, at 9:45, because of teacher training.",
+             "If Eero usually goes to the morning club (aamupäiväkerho), arrange care for the morning "
+             "of Mon 5 Oct: the club is not open before school starts at 9:45."),
+            ("10月5日 周一因老师培训，学校推迟到9:45才开始上课，放学时间照常。",
+             "如果 Eero 平时参加晨间俱乐部，请安排10月5日 周一早上9:45之前的看护"),
+            ("Ma 5.10. koulu alkaa poikkeuksellisesti vasta klo 9.45 opettajien koulutuksen vuoksi.",
+             "Järjestä Eerolle aamun hoito ma 5.10. ennen klo 9.45, koska aamupäiväkerho ei ole auki.")):
+        got = summary([kid("Eero", notices=[notice], actions=[(action, "2026-10-04")], refs=letter)])
+        s = score_case(expect, got, TZ)
+        assert s["actions"]["predicted"] == 0 and is_clean(s), s
+
+
+def test_the_unexplained_english_absence_told_in_the_genitive_is_found():
+    # #1291: a Finnish Brief inflects englanti; "englannin tunneilta" must still count.
+    from family_brief.eval.cases import BUNDLED, load_cases
+    expect = next(c for c in load_cases(BUNDLED) if c.name == "wilma-lesson-notes-praise-left-out").expect
+    got = summary([
+        {"kid": "Aino", "action_items": [], "notices": [{
+            "text": "Selvittämätön poissaolo englannin tunneilta pe 2.10. klo 9.00–9.45 ja 10.00–10.45.",
+            "refs": ["note:aino-en-1", "note:aino-en-2"]}]},
+        kid("Eero", notices=["Huoltajan selvittämä poissaolo musiikin tunnilta pe 2.10.: Lähti 13.00."],
+            refs=["note:eero-mu-1"])])
+    s = score_case(expect, got, TZ, language="fi")
+    assert s["notices"]["found"] == 2 and is_clean(s), s
+
+
+def test_arranging_care_for_each_kid_on_the_closed_day_is_not_an_extra_action():
+    # #1291: codex writes the care to-do once under each Kid.
+    from family_brief.eval.cases import BUNDLED, load_cases
+    expect = next(c for c in load_cases(BUNDLED) if c.name == "school-closed-both-kids").expect
+    closed = "Kilo School and the afternoon club are closed on Fri 9 Oct for a teacher training day."
+    got = summary([kid(name, notices=[closed], actions=[(f"Arrange care for {name} on Fri 9 Oct.", "2026-10-08")])
+                   for name in ("Aino", "Eero")])
+    s = score_case(expect, got, TZ)
+    assert s["actions"]["predicted"] == 0 and is_clean(s), s
+
+
+def test_school_photography_in_chinese_counts_as_the_photo_day():
+    # #1291: 摄影 (photography) is as good as 拍照 for the class's photo day.
+    from family_brief.eval.cases import BUNDLED, load_cases
+    expect = next(c for c in load_cases(BUNDLED) if c.name == "whatsapp-two-groups").expect
+    got = summary([kid("Aino", notices=["Aino 的学校摄影安排在10月6日 周二。"]),
+                   kid("Eero", notices=["Eero 在10月6日 周二的地板球训练取消，因为场馆被学校活动占用。"])])
+    s = score_case(expect, got, TZ, language="zh")
+    assert s["notices"]["found"] == 2 and is_clean(s), s
+    wrong = summary([kid("Aino", notices=["Aino 的学校摄影安排在10月6日 周二。"]),
+                     kid("Eero", notices=["10月6日 周二的地板球训练取消；学校摄影也在周二。"])])
+    assert not is_clean(score_case(expect, wrong, TZ, language="zh"))

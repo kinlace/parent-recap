@@ -81,7 +81,7 @@ expect:
                 未解释,
                 原因不明,
               ],
-              [englanti, english, 英语],
+              [engla, english, 英语],
             ],
           where: both,
           cites: [note:aino-en-1, note:aino-en-2],
