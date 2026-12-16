@@ -314,6 +314,56 @@ def test_the_evening_jobs_leave_the_always_running_job_be_and_remove_all_takes_i
     assert list(jobs_macos.LAUNCH_AGENTS.iterdir()) == []
 
 
+# ── the Agent Relay's job (ADR 0062, #1264)
+
+
+RELAY = ["/ParentRecap/app/.venv/bin/python", "-m", "family_brief", "agent-relay"]
+
+
+def test_the_relay_job_starts_now_at_each_login_and_again_after_any_exit_but_nothing_to_keep(
+        harness, launchctl, tmp_path):
+    jobs.install_relay(RELAY, tmp_path)
+
+    plist = plistlib.loads((jobs_macos.LAUNCH_AGENTS / "com.parentrecap.agent-relay.plist")
+                           .read_bytes())
+    assert plist["ProgramArguments"] == RELAY  # no caffeinate: it never keeps the Mac awake
+    assert plist["RunAtLoad"] is True
+    assert plist["KeepAlive"] == {"SuccessfulExit": False} and jobs.RELAY_DONE == 0
+    assert plist["Umask"] == 0o077
+    assert plist["StandardErrorPath"] == str(tmp_path / "agent-relay-stderr.log")
+    assert jobs.relay_status() == jobs.AlwaysStatus(installed=True, running=True)
+    assert jobs.program(jobs.RELAY) == RELAY
+
+
+def test_removing_the_relay_job_unloads_it_and_leaves_the_others_be(harness, launchctl, tmp_path):
+    jobs.install(both(tmp_path))
+    jobs.install_always(FOLLOW, tmp_path)
+    jobs.install_relay(RELAY, tmp_path)
+    assert jobs.installed() == {"daily", "weekend-events"}  # not an evening job
+
+    jobs.remove_relay()
+
+    assert jobs.relay_status() == jobs.AlwaysStatus(installed=False, running=False)
+    assert ["launchctl", "unload", str(jobs_macos.LAUNCH_AGENTS / "com.parentrecap.agent-relay.plist")] \
+        in launchctl.verbs("unload")
+    assert jobs.always_status().running and jobs.installed() == {"daily", "weekend-events"}
+    jobs.remove_relay()  # nothing left to remove
+
+
+def test_the_evening_jobs_leave_the_relay_job_be_and_remove_all_takes_it(harness, launchctl,
+                                                                         tmp_path):
+    jobs.install_relay(RELAY, tmp_path)
+    jobs.install(both(tmp_path)[:1])
+
+    assert jobs.relay_status().running
+    assert "com.parentrecap.agent-relay" in {j.system_name for j in jobs.found()}
+
+    jobs.remove_all()
+
+    assert jobs.relay_status() == jobs.AlwaysStatus(installed=False, running=False)
+    assert list(jobs_macos.LAUNCH_AGENTS.iterdir()) == []
+
+
 # ── starting a job by hand
 
 
