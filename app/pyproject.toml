@@ -22,6 +22,11 @@ google = [
     "google-auth-oauthlib>=1.2",
     "google-auth-httplib2>=0.2",
 ]
+# Only the Agent Relay uses it (ADR 0062): turning the relay on in manage installs it, and
+# install.sh adds it while the relay is on (family_brief/relay_packages.py).
+relay = [
+    "cryptography>=44",
+]
 test = [
     "pytest>=8",
     "pytest-cov>=7",

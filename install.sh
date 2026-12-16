@@ -271,6 +271,11 @@ packages
 if "$NEW/.venv/bin/python" -m family_brief.google_packages wanted; then
   packages google
 fi
+# cryptography only while the Agent Relay is on (ADR 0062): turning it on in manage installs it
+# into the venv then running, and an update adds it again here while the relay's login item is there.
+if "$NEW/.venv/bin/python" -m family_brief.relay_packages wanted; then
+  packages relay
+fi
 
 # ── The switch (ADR 0047)
 # The install finished: `app` now points at it, the version it pointed at before is kept as

@@ -42,8 +42,9 @@ Gateway Key is bound to and that confirmed (ADR 0033). Its access token isn't ke
 file: the gateway signs it (relay_tokens.py), for an hour, with scope read and that address as its
 audience, and the computer checks it itself. Its refresh token stays here, as a Hosted Household's
 does. The relays read the grants that stand, to send each computer its own, at `GET
-/v1/relay/grants` on localhost, which Caddy doesn't route. A Hosted Household's sign-in doesn't
-change.
+/v1/relay/grants` on localhost, which Caddy doesn't route, and when a computer turns the relay
+off they revoke all of its grants at `POST /v1/relay/revoke` there (#1265). A Hosted Household's
+sign-in doesn't change.
 
 The Demo Household (#1155), with made-up data, alone signs in with a password instead, for
 reviewers who can't get a mailed code: each of its reviewer addresses, DEMO_ADDRESSES (#1242), is
@@ -93,6 +94,7 @@ PROTECTED_RESOURCE = "/.well-known/oauth-protected-resource"
 AUTHORIZATION_SERVER = "/.well-known/oauth-authorization-server"
 AUTHORIZE, TOKEN, REGISTER, DISCONNECT_PATH = "/oauth/authorize", "/oauth/token", "/oauth/register", "/oauth/disconnect"
 RELAY_GRANTS = "/v1/relay/grants"  # localhost only, for the Agent Relay (#1262)
+RELAY_REVOKE = "/v1/relay/revoke"  # localhost only, for the Agent Relay when a computer turns it off (#1265)
 # A relay hostname's one label under the relay domain (ops/gateway/agent_relay.py makes 12).
 RELAY_LABEL = re.compile(r"[a-z0-9]{8,63}")
 
@@ -460,6 +462,8 @@ class SignIn:
             return _json(HTTPStatus.OK, self.authorization_server())
         if method == "GET" and path == RELAY_GRANTS:
             return self.relay_grants(headers)
+        if method == "POST" and path == RELAY_REVOKE:
+            return self.relay_revoke(headers, body)
         if path not in (AUTHORIZE, TOKEN, REGISTER, DISCONNECT_PATH):
             return None
         language = words.page_language(headers.get("Accept-Language") or "")
@@ -851,6 +855,26 @@ class SignIn:
                       for household, (serial, ids) in self.grants.standing(self.now()).items()
                       if self.relays.hostname(household)}
         return _json(HTTPStatus.OK, {"key": self.relays.signer.public_key, "households": households})
+
+    def relay_revoke(self, headers: Any, body: bytes) -> Reply:
+        """POST /v1/relay/revoke {"host": …}, under the same key: revokes every grant of that relay
+        Household, whose computer turned the relay off in `manage` (#1265), before the Agent Relay
+        forgets its hostname. The next snapshot leaves them out, and their refresh tokens are
+        refused."""
+        if self.relays is None:
+            return Reply(HTTPStatus.NOT_FOUND, b"Not found")
+        given = headers.get("x-agents-key") or ""
+        if not given or not hmac.compare_digest(given.encode(), self.relays.key.encode()):
+            return _json(HTTPStatus.UNAUTHORIZED, {"error": "missing or wrong key"})
+        try:
+            host = json.loads(body).get("host")
+        except (ValueError, UnicodeDecodeError, AttributeError):
+            host = None
+        if not isinstance(host, str) or not self.relays.hostname(host.lower()):
+            return _json(HTTPStatus.BAD_REQUEST, {"error": "host must be a relay hostname"})
+        revoked = self.grants.revoke_household(host.lower())
+        log.info("The relay was turned off for %s: %d agent(s) disconnected", host.lower(), revoked)
+        return _json(HTTPStatus.OK, {"revoked": revoked})
 
     # ── Dynamic Client Registration
 

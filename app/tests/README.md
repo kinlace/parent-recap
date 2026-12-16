@@ -313,7 +313,8 @@ per outside edge of the program, each with its fakes in a module of its own:
   iMessage and the Google Calendar API, recording what goes out, or failing.
 - `system` (`fake_system.py`): in-memory secrets, jobs, wake, desktop and secret dialog, as
   `system.secrets`, `.jobs`, `.wake`, `.desktop` and `.dialog`. Only the adapter tests meet these
-  services' commands. `system.profile` is the profile the program sees, this system's until a
+  services' commands. A test that needs the Agent Relay's resident process running sets
+  `system.jobs.relay_launchd`, which is called as launchd would start or stop it. `system.profile` is the profile the program sees, this system's until a
   test sets `MACOS`, `WINDOWS` or `LINUX`, so a Mac runs the Windows paths too. On Linux it is
   macOS's until a test sets `LINUX`, as the tests of a family's own computer expect, and so is the
   profile of a test without the fixture.

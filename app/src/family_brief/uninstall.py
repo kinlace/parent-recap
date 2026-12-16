@@ -158,6 +158,7 @@ def survey(config: Path) -> Survey:
     archive = defaults.archive.resolved_dir()
 
     _jobs(s, programs)
+    _agent_relay(s, cfg)  # after the jobs, which stop it, and before the Gateway Key goes
     _wake(s, defaults)
     _keychain(s, defaults)
     for source in sources.available():
@@ -256,6 +257,25 @@ def _jobs(s: Survey, programs: list[Path]) -> None:
         s.items.append(Item(f"Scheduled job{'s' if len(found) != 1 else ''} "
                             f"{', '.join(j.system_name for j in found)}",
                             ", ".join(_show(j.where) for j in found), jobs.remove_all))
+
+
+def _agent_relay(s: Survey, cfg: Config | None) -> None:
+    """The Agent Relay's address at the gateway and the agents connected to it (ADR 0062): turning
+    it off revokes their access and releases the address, as `setup relay off` does (#1265)."""
+    from . import gateway, relay_switch
+    if cfg is None or not relay_switch.held() or not secrets.has(gateway.ACCOUNT):
+        return
+    s.items.append(Item("Agent Relay address and its agents' access", "Parent Recap's gateway",
+                        partial(_release_relay, cfg)))
+
+
+def _release_relay(cfg: Config) -> None:
+    from . import agent_relay, relay_switch
+    try:
+        relay_switch.release(cfg)
+    except agent_relay.RelayError as e:
+        raise NotRemoved(f"the gateway couldn't be asked to disconnect the agents ({e}). Their access "
+                         "ends anyway, as nothing on this computer answers them any more") from None
 
 
 def _wake(s: Survey, cfg: Config) -> None:

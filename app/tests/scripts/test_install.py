@@ -29,6 +29,7 @@ from pathlib import Path
 import pytest
 
 from fake_packages import project, sdist, wheel
+from family_brief import relay_packages
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -197,11 +198,11 @@ def node_offline(mac: dict) -> None:
 
 
 def program(mac: dict, requires: tuple[str, ...], constraints: str | None = None,
-            google: tuple[str, ...] = ()) -> None:
-    """A stand-in for app/: a `family-brief` that needs `requires`, and `google` in its google
-    extra, with its constraints file pinning `constraints` (`name==version` lines), or every
+            google: tuple[str, ...] = (), relay: tuple[str, ...] = ()) -> None:
+    """A stand-in for app/: a `family-brief` that needs `requires`, `google` in its google extra
+    and `relay` in its relay extra, with its constraints file pinning `constraints` (`name==version` lines), or every
     package in the packages folder, each with the checksums of its files there."""
-    app = project(mac["plugin"] / "app", "family-brief", "9.9.9", requires, extras={"google": list(google)},
+    app = project(mac["plugin"] / "app", "family-brief", "9.9.9", requires, extras={"google": list(google), "relay": list(relay)},
                   scripts={"parent-recap": "family_brief.__main__:main"})
     shutil.copy(ROOT / "app" / "requirements.py", app / "requirements.py")
     (app / "family_brief").mkdir()
@@ -231,6 +232,12 @@ def program(mac: dict, requires: tuple[str, ...], constraints: str | None = None
         "import pathlib, sys\n"
         "config = pathlib.Path.home() / '.family' / 'config.yaml'\n"
         "sys.exit(0 if config.exists() and 'mode: google' in config.read_text() else 1)\n")
+    # The real one asks launchd for the Agent Relay's login item; its answer is tested in
+    # test_agent_relay_switch.py.
+    (app / "family_brief" / "relay_packages.py").write_text(
+        "import pathlib, sys\n"
+        "item = pathlib.Path.home() / 'Library' / 'LaunchAgents' / 'com.parentrecap.agent-relay.plist'\n"
+        "sys.exit(0 if item.exists() else 1)\n")
     (app / "constraints.txt").write_text(pinned(mac["packages"], constraints))
     # The real one, which install.sh runs to switch to the version it installed (ADR 0047).
     shutil.copy(ROOT / "app" / "src" / "family_brief" / "versions.py",
@@ -273,6 +280,13 @@ def version(mac: dict, number: str) -> None:
 def google_mode(mac: dict) -> None:
     (mac["home"] / ".family").mkdir(parents=True, exist_ok=True)
     (mac["home"] / ".family" / "config.yaml").write_text("google_calendar:\n  mode: google\n")
+
+
+def relay_on(mac: dict) -> None:
+    """The Agent Relay's login item, which turning the relay on in manage installs (ADR 0062)."""
+    agents = mac["home"] / "Library" / "LaunchAgents"
+    agents.mkdir(parents=True, exist_ok=True)
+    (agents / "com.parentrecap.agent-relay.plist").write_text("<plist/>")
 
 
 def install(mac: dict, path_first: Path | None = None) -> subprocess.CompletedProcess:
@@ -361,6 +375,21 @@ def test_a_google_calendar_household_gets_them_at_the_pinned_version(mac):
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert installed(mac)["google-dep"] == "1.0"
+
+
+@pytest.mark.macos
+def test_the_relays_package_comes_only_while_the_relay_is_on_and_an_update_keeps_it(mac):
+    wheel(mac["packages"], "relay-dep", "1.0")
+    program(mac, (), "relay-dep==1.0\n", relay=("relay-dep",))
+
+    assert install(mac).returncode == 0
+    assert "relay-dep" not in installed(mac)  # off by default
+
+    relay_on(mac)
+    result = install(mac)  # an update, with the relay on
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert installed(mac)["relay-dep"] == "1.0"
 
 
 @pytest.mark.macos
@@ -930,6 +959,7 @@ def test_it_names_the_build_system_and_the_dependencies_and_only_the_extras_aske
     assert not {n for n in default if n.startswith("google") or n in ("pytest", "playwright")}
     assert google[:len(default)] == default
     assert set(google) - set(default) == {"google-api-python-client", "google-auth-oauthlib", "google-auth-httplib2"}
+    assert set(requirements("relay").stdout.split()) - set(default) == set(relay_packages.PACKAGES)
     assert len(project_["dependencies"]) + 1 == len(default)
 
 

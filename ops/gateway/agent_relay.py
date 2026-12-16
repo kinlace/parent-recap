@@ -31,6 +31,13 @@ And the service, alone, may ask on CONNECT_LISTEN which Gateway Key a connected 
 Recipients. Both are under the key the service shares with the relays (AGENTS_MAIL_KEY); without
 it, neither is asked or answered.
 
+A computer whose family turns the relay off in `manage` (#1265) says so with its Gateway Key,
+`DELETE /v1/relay/connect` on the same path. The relay closes that key's connection, has the agents
+service revoke every grant of its hostname (`POST /v1/relay/revoke` on localhost, under the same
+shared key), and then forgets the hostname, so turned on again the computer gets a new address and
+no agent that had the old one can reach it. While the grants can't be revoked the hostname is kept
+and the computer is answered 503, so it can ask again.
+
 Rate limits (#1267), so that one computer or agent can't load the gateway (`Limits`, set in the
 settings file): a key may connect only so often, counted before Bifrost is asked, and gets 429
 with Retry-After past it; a hostname may have only so many streams opened a minute, and the ones
@@ -82,6 +89,8 @@ HOUSEHOLD_PATH = "/v1/relay/household"
 # How often the grants are read from the agents service (#1262).
 GRANTS_EVERY = 2.0
 GRANTS_URL = "http://127.0.0.1:8083/v1/relay/grants"
+# Where the agents service revokes a hostname's grants when its computer turns the relay off (#1265).
+REVOKE_URL = "http://127.0.0.1:8083/v1/relay/revoke"
 HOSTS = "relay-hosts.json"
 # 12 characters of 36: unguessable enough that a name in a CT log says nothing of the others.
 LABEL_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
@@ -239,12 +248,20 @@ class Hosts:
             while not label or label in taken:
                 label = "".join(secrets.choice(LABEL_CHARS) for _ in range(LABEL_LENGTH))
             self.labels[key_id] = label
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            part = self.path.with_suffix(".part")
-            part.write_text(json.dumps(self.labels, indent=1, sort_keys=True))
-            part.chmod(0o600)
-            part.replace(self.path)
+            self._write()
         return self.labels[key_id]
+
+    def release(self, key_id: str) -> None:
+        """Forgets the key's label, so its next connection gets a new one."""
+        if self.labels.pop(key_id, None) is not None:
+            self._write()
+
+    def _write(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        part = self.path.with_suffix(".part")
+        part.write_text(json.dumps(self.labels, indent=1, sort_keys=True))
+        part.chmod(0o600)
+        part.replace(self.path)
 
 
 # ── A computer's connection
@@ -324,14 +341,15 @@ class Tunnel:
 
 class AgentRelay:
     """`grants` reads the gateway's public key and every relay Household's grants from the agents
-    service ({"key": …, "households": {hostname: {"serial": n, "grants": [id, …]}}}), and
-    `agents_key` is the key that service asks with; without them, neither is done."""
+    service ({"key": …, "households": {hostname: {"serial": n, "grants": [id, …]}}}), `revoke`
+    has it revoke every grant of a hostname whose computer turned the relay off, and
+    `agents_key` is the key that service asks with; without them, none of these is done."""
 
     def __init__(self, keys: Bifrost, state: Path, domain: str,
                  recheck_every: float = RECHECK_EVERY, ping_every: float = PING_EVERY,
                  dead_after: float = DEAD_AFTER, grants: Callable[[], dict[str, Any]] | None = None,
                  grants_every: float = GRANTS_EVERY, agents_key: str = "",
-                 limits: Limits | None = None) -> None:
+                 limits: Limits | None = None, revoke: Callable[[str], Any] | None = None) -> None:
         self.keys, self.domain = keys, domain.lower().strip(".")
         self.limits = limits or Limits()
         self.connects = Buckets(self.limits.connects_per_hour / 3600, self.limits.connect_burst)
@@ -341,6 +359,7 @@ class AgentRelay:
         self.hosts = Hosts(state)
         self.recheck_every, self.ping_every, self.dead_after = recheck_every, ping_every, dead_after
         self.grants, self.grants_every, self.agents_key = grants, grants_every, agents_key
+        self.revoke = revoke
         self.latest: dict[str, Any] | None = None  # what `grants` read last
         self.grants_answer = True
         self.by_key: dict[str, Tunnel] = {}
@@ -390,6 +409,11 @@ class AgentRelay:
                 await writer.drain()
                 return
             try:
+                if target[0] == b"DELETE":
+                    await self._release(head)
+                    writer.write(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+                    await writer.drain()
+                    return
                 key, value = await self._key(head)
             except Refused as e:
                 retry = f"Retry-After: {e.extra['retry_after']}\r\n" if "retry_after" in e.extra else ""
@@ -415,15 +439,15 @@ class AgentRelay:
         finally:
             writer.close()
 
-    async def _key(self, head: bytes) -> tuple[Key, str]:
+    async def _key(self, head: bytes, method: str = "GET") -> tuple[Key, str]:
         lines = head.decode("latin-1").split("\r\n")
-        if lines[0].split(" ")[:2] != ["GET", CONNECT_PATH]:
+        if lines[0].split(" ")[:2] != [method, CONNECT_PATH]:
             raise Refused(404, "Not Found")
         headers = {}
         for line in lines[1:]:
             name, _, value = line.partition(":")
             headers[name.strip().lower()] = value.strip()
-        if headers.get("upgrade", "").lower() != UPGRADE:
+        if method == "GET" and headers.get("upgrade", "").lower() != UPGRADE:
             raise Refused(426, "Upgrade Required")
         value = headers.get("x-api-key", "")
         if value:
@@ -436,6 +460,26 @@ class AgentRelay:
         if key is None:
             raise Refused(401, "Unauthorized")
         return key, value
+
+    async def _release(self, head: bytes) -> None:
+        """DELETE /v1/relay/connect: the computer's family turned the relay off. Closes the key's
+        connection, has its hostname's grants revoked, then forgets the hostname. Raises Refused
+        for a key Bifrost doesn't know, and 503 while the grants can't be revoked."""
+        key, _ = await self._key(head, method="DELETE")
+        tunnel = self.by_key.get(key.id)
+        if tunnel is not None:
+            tunnel.close()
+        label = self.hosts.labels.get(key.id)
+        if label is None:
+            return
+        if self.revoke is not None:
+            try:
+                await asyncio.to_thread(self.revoke, f"{label}.{self.domain}")
+            except Exception as e:  # noqa: BLE001 - the hostname stays until its grants are gone
+                log.warning("relay grants unrevoked household=%s (%s)", key.name, e.__class__.__name__)
+                raise Refused(503, "Service Unavailable") from None
+        self.hosts.release(key.id)
+        log.info("relay released household=%s", key.name)
 
     def _household(self, head: bytes) -> tuple[int, str, dict[str, Any]]:
         """GET /v1/relay/household?host=…, for the agents service only: the Gateway Key of the
@@ -625,6 +669,16 @@ def read_grants(url: str, key: str) -> Callable[[], dict[str, Any]]:
     return read
 
 
+def revoke_grants(url: str, key: str) -> Callable[[str], None]:
+    """The agents service's POST /v1/relay/revoke, which revokes every grant of a hostname."""
+    def revoke(host: str) -> None:
+        request = urllib.request.Request(url, data=json.dumps({"host": host}).encode(), method="POST",
+                                         headers={"x-agents-key": key, "Content-Type": "application/json"})
+        with urllib.request.urlopen(request, timeout=10) as r:
+            r.read(4096)
+    return revoke
+
+
 def _address(value: str) -> tuple[str, int]:
     host, _, port = value.rpartition(":")
     return host.strip("[]") or "0.0.0.0", int(port)
@@ -665,7 +719,9 @@ def main() -> None:
     relay = AgentRelay(keys, Path(env.get("STATE_DIRECTORY", ".")),
                        env.get("AGENT_RELAY_DOMAIN", "relay.parentrecap.com"),
                        grants=read_grants(env.get("AGENT_RELAY_GRANTS_URL", GRANTS_URL), agents_key)
-                       if agents_key else None, agents_key=agents_key, limits=Limits.from_env(env))
+                       if agents_key else None, agents_key=agents_key, limits=Limits.from_env(env),
+                       revoke=revoke_grants(env.get("AGENT_RELAY_REVOKE_URL", REVOKE_URL), agents_key)
+                       if agents_key else None)
     asyncio.run(serve(relay, _address(env.get("AGENT_RELAY_CONNECT_LISTEN", "127.0.0.1:8084")),
                       _address(sni)))
 
