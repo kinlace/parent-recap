@@ -55,7 +55,7 @@ irm https://raw.githubusercontent.com/kinlace/parent-recap/stable/install.ps1 | 
 - 密码（包括 Wilma 的）存在电脑自带的密码库里：Mac 上是钥匙串，Windows 上是凭据管理器
 - Gmail 只读你选的发件人的邮件，只有你自己选了才会用它发日报；WhatsApp 只保留你选的群
 - 每份日报和它依据的消息都存档在你的电脑上，在 `~/ParentRecap/` 里
-- 在 Mac 上可以打开助手中转（Agent Relay），让 ChatGPT、Muse 这类云端 AI 助手向你 Mac 上的 Parent Recap 提问。你不打开，它就一直关着。助手的提问和 Mac 的回答经过维护者的网关时是端到端加密的，密钥只在你的 Mac 上：网关只能看到有助手连接了、什么时候、传了多少数据，读不到内容，也不保存任何内容。助手读到的内容经过的过滤和 Mac 上的助手一样（[AI 看到什么](#ai-看到什么)），读到的内容会交给运营这个助手的公司。关掉助手中转，所有助手会立刻断开。详见 [SECURITY.md](SECURITY.md#the-agent-relay)
+- 在 Mac 上可以打开助手中转（Agent Relay），让 ChatGPT、Muse 这类云端 AI 助手向你 Mac 上的 Parent Recap 提问。你不打开，它就一直关着。助手的提问和 Mac 的回答经过维护者的网关时是端到端加密的，密钥只在你的 Mac 上：网关只能看到有助手连接了、什么时候、传了多少数据，读不到内容，也不保存任何内容。助手读到的内容经过的过滤和 Mac 上的助手一样（[AI 看到什么](#ai-看到什么)），读到的内容会交给运营这个助手的公司。关掉助手中转，所有助手会立刻断开；卸载 Parent Recap 会删掉助手中转留在 Mac 上的所有文件。详见 [SECURITY.md](SECURITY.md#the-agent-relay)
 
 所有数据去了哪里、每个密码存在哪里，见 [SECURITY.md](SECURITY.md)（英文）。
 

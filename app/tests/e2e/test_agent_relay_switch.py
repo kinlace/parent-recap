@@ -307,6 +307,8 @@ def test_off_stops_the_process_and_the_gateway_revokes_the_grants_and_releases_t
     assert eventually(lambda: mac_on.gw.connected() == set())
     assert mac_on.gw.revoke.hosts == [host]
     assert not (harness.home / ".family" / "relay" / relay_certificate.STATUS).exists()
+    # The ACME account key stays for the next `on`; only uninstall removes it (#1301).
+    assert (harness.home / ".family" / "relay" / relay_certificate.ACCOUNT).exists()
     assert relay(harness, capsys, "status")[1] == {"result": "off"}
 
     _, again = relay(harness, capsys, "on", "--agreed")

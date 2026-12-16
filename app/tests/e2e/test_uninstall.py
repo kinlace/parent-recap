@@ -419,6 +419,24 @@ def test_confirmed_with_the_archive_removed_leaves_nothing_of_parent_recap(harne
     assert harness.entries.made == {}
 
 
+def test_removes_the_agent_relay_s_whole_folder_with_its_let_s_encrypt_account_key(harness,
+                                                                                monkeypatch, capsys):
+    """`setup relay off` keeps the ACME account key for a later `on`; uninstall doesn't (#1301)."""
+    set_up(harness, monkeypatch)
+    relay = harness.home / ".family" / "relay"
+    relay.mkdir(mode=0o700)
+    for name in ("account.key", "certificate.key", "certificate.pem", "certificate.json", "connection.json"):
+        (relay / name).write_text("x")
+
+    assert uninstall(harness) == 0
+    assert ".family/relay" in capsys.readouterr().out
+    assert (relay / "account.key").exists()  # listing changes nothing
+
+    assert uninstall(harness, "--confirm", "--remove-archive") == 0
+
+    assert leftovers(harness.home) == []
+
+
 def test_lists_parent_recap_settings_and_check_where_the_system_lists_programs(harness,
                                                                               monkeypatch, capsys):
     set_up(harness, monkeypatch)

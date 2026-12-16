@@ -261,12 +261,16 @@ def _jobs(s: Survey, programs: list[Path]) -> None:
 
 def _agent_relay(s: Survey, cfg: Config | None) -> None:
     """The Agent Relay's address at the gateway and the agents connected to it (ADR 0062): turning
-    it off revokes their access and releases the address, as `setup relay off` does (#1265)."""
-    from . import gateway, relay_switch
-    if cfg is None or not relay_switch.held() or not secrets.has(gateway.ACCOUNT):
-        return
-    s.items.append(Item("Agent Relay address and its agents' access", "Parent Recap's gateway",
-                        partial(_release_relay, cfg)))
+    it off revokes their access and releases the address, as `setup relay off` does (#1265). Then
+    its whole folder goes, with the Let's Encrypt account key that `off` keeps for the next `on`
+    (#1301)."""
+    from . import gateway, relay_certificate, relay_switch
+    if cfg is not None and relay_switch.held() and secrets.has(gateway.ACCOUNT):
+        s.items.append(Item("Agent Relay address and its agents' access", "Parent Recap's gateway",
+                            partial(_release_relay, cfg)))
+    folder = relay_certificate.folder()
+    if folder.is_dir():
+        s.items.append(_file("Agent Relay certificate and Let's Encrypt account key", folder))
 
 
 def _release_relay(cfg: Config) -> None:
