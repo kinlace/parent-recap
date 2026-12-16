@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import json
+import logging
 import socket
 import ssl
 import time
@@ -30,6 +31,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
 
 from conftest import NOW, REAL_RUN
+from family_brief import agent_connector
 from family_brief import agent_relay as mac
 from family_brief import relay_connector
 from test_agent_connector import Client, archive
@@ -211,7 +213,11 @@ def test_an_agent_finds_the_gateway_signs_in_and_gets_the_local_connectors_own_a
         for request in requests:
             answer = await w.mcp(token, request)
             assert answer.status == 200, answer.body
-            assert answer.json() == over_stdio[request["id"]], request
+            expected = over_stdio[request["id"]]
+            if request is INITIALIZE:  # the same, with what an unreachable connector means (#1267)
+                said = expected["result"]["instructions"]
+                expected["result"]["instructions"] = said + " " + agent_connector.RELAY_NOTE
+            assert answer.json() == expected, request
         assert (await w.mcp(token, {"jsonrpc": "2.0", "method": "notifications/initialized"})).status == 202
         # The hosted service's own method isn't an agent's.
         unknown = (await w.mcp(token, {"jsonrpc": "2.0", "id": 9, "method": "parent-recap/recipients"})).json()
@@ -288,3 +294,59 @@ def test_no_token_is_taken_before_the_gateway_has_sent_its_key_and_the_household
         assert (await w.mcp(token, INITIALIZE)).status == 200
 
     run(world, scenario)
+
+
+def test_the_instructions_say_an_unreachable_connector_means_the_computer_is_off_and_name_the_hosted_one(
+        world, harness, capsys, monkeypatch):
+    over_stdio = Client(harness, capsys, monkeypatch).session(INITIALIZE)[0]["result"]["instructions"]
+
+    async def scenario(w: World) -> None:
+        token = await w.sign_in()
+        await w.until_taken(token)
+        said = (await w.mcp(token, INITIALIZE)).json()["result"]["instructions"]
+        assert said.startswith(over_stdio)
+        relayed = said[len(over_stdio):]
+        for words in ("can't be reached", "off, asleep or offline", "don't guess", "hosted Parent Recap",
+                      "Wilma", "not merged"):
+            assert words in relayed, words
+
+    run(world, scenario)
+    assert "asleep" not in over_stdio  # over stdio the agent is on the same computer
+
+
+def test_no_request_or_answer_content_reaches_any_log_or_disk(world, harness, capsys, monkeypatch, caplog):
+    """The agent's question (a marked kid's name) and the answer (a class group's message) pass
+    through the gateway and the Mac, and neither appears in any log line, on stdout or stderr, in
+    any file the gateway keeps, or in any file the Mac wrote while answering."""
+    Client(harness, capsys, monkeypatch).session()
+    caplog.set_level(logging.DEBUG)
+    asked, answered = "Quillon-Marker-Kid", "liikuntavaatteet"
+
+    def files(root: Path) -> dict[Path, bytes]:
+        return {p: p.read_bytes() for p in root.rglob("*") if p.is_file()} if root.exists() else {}
+
+    async def scenario(w: World) -> None:
+        token = await w.sign_in()
+        await w.until_taken(token)
+        before = files(harness.home)
+        capsys.readouterr()
+        caplog.clear()
+
+        got = await w.mcp(token, call(1, "recent_messages"))
+        assert answered in got.body.decode()
+        await w.mcp(token, call(2, "upcoming", kid=asked))
+        await w.mcp(token, call(3, "brief", date=asked))
+        await w.mcp(token, call(4, "no_such_tool", note=asked))
+        await asyncio.sleep(0.2)
+
+        written = {p: b for p, b in files(harness.home).items() if before.get(p) != b}
+        for path, data in [*written.items(), *files(w.tmp_path / "state").items(),
+                           *files(w.tmp_path / "gateway").items()]:
+            for secret in (asked, answered):
+                assert secret.encode() not in data, (secret, path)
+
+    run(world, scenario)
+    seen = capsys.readouterr()
+    for secret in (asked, answered):
+        assert secret not in caplog.text
+        assert secret not in seen.out and secret not in seen.err
