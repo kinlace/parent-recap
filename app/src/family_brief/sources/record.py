@@ -107,6 +107,10 @@ class Source:
     # a message the Source gave only as a stub, such as eVaka's sensitive one: held back whatever its
     # words, and with the AI filter off too, since a model could only guess at it
     withheld: Callable[[Message], bool] = lambda m: False
+    # a message to this Household about one of its Kids, not to a whole class, by what its record
+    # says of who it went to: the Brief gives it a section of its own at the top (#1226). A Source
+    # with no reliable addressee signal, such as email or WhatsApp, has none
+    personal: Callable[[Message], bool] = lambda m: False
     # ── The calendar
     in_ics: Callable[[Config], bool] = lambda cfg: True  # its events go into the .ics attachment
     utc_hash_before_0_4: bool = False   # its event starts were hashed in UTC before 0.4.0

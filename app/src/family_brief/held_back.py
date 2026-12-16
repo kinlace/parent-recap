@@ -208,6 +208,15 @@ def withheld(message: Message) -> bool:
 HELD_BACK_MARK = "held_back"
 
 
+_NAMED = re.compile(r"\s*<[^<>]*>$")
+
+
+def sender_name(sender: str | None) -> str:
+    """A sender as the Brief names them: the name of `Name <address>`, or else the address."""
+    sender = (sender or "").strip()
+    return _NAMED.sub("", sender).strip().strip('"') or sender.strip("<>")
+
+
 def link(message: Message) -> str | None:
     """Where the Brief links a Held-back Message to, as its Source's record gives it: only an
     https:// link, or None."""

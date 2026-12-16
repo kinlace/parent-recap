@@ -7,7 +7,7 @@ Families know the product as Parent Recap, made by Kinlace: the plugin is `paren
 ## Output
 
 **Brief** (zh 日报, fi kooste):
-The daily message sent to a Household, containing the Digest, Notices, Action Items, new calendar events and any Group Digests, a Kid's Changed School Hours, on a Sunday the Week Ahead, and last any Don't Forget block. There is one Brief per night; each Recipient receives it in their own language, with the same content.
+The daily message sent to a Household, containing any Personal Notes first, the Digest, Notices, Action Items, new calendar events and any Group Digests, a Kid's Changed School Hours, on a Sunday the Week Ahead, and last any Don't Forget block. There is one Brief per night; each Recipient receives it in their own language, with the same content.
 _Avoid_: report, newsletter, daily digest, 家庭简报
 
 **Digest** (zh 摘要, fi yhteenveto):
@@ -41,6 +41,10 @@ _Avoid_: schedule change, short day alert, 课表变化
 **Weekend Picks** (zh 周末活动推荐, fi viikonlopun vinkit):
 The separate Friday message recommending local family events for the weekend; not part of the Brief.
 _Avoid_: weekend events, weekend brief
+
+**Personal Note** (zh 老师单独发给你们的消息, fi henkilökohtainen viesti):
+A message to this Household about one of its Kids, not to a whole class or group, in its own section at the very top of the Brief, each Kid's together: who wrote it, a summary of 3 to 4 sentences and the link to read it at its Source. The program, not the model, decides which messages are personal, from who their Source says they went to: a Wilma message (not news) or an eVaka one (not the city's) with fewer addressees than counts as sent to everyone (ADR 0013). A Source that gives no addressees, such as email or WhatsApp, has none. One the model leaves out gets a line the program writes itself, and one held back from the AI is listed here as sensitive instead of among the Held-back Messages (#1226).
+_Avoid_: private message, direct message, 私信
 
 **Held-back Message** (zh 未交给 AI 的消息, fi tekoälyltä piilotettu viesti):
 A message that looked sensitive, such as health, special support or bullying, and was not sent to the AI. Announcements and other messages sent to everyone are never held back. A message its Source gives only as a stub, such as a sensitive eVaka message, is always held back, even with the AI filter off. The Brief lists it first, by Source, sender and subject, so the Recipient reads it where it came from (ADR 0013).

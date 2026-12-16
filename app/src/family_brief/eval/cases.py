@@ -10,6 +10,8 @@ A folder holds `household.yaml` (the Config fields the prompt uses: `timezone`, 
     messages:                          # the night's Messages
       - {id: w-1, source: wilma, at: 2026-10-04T14:00:00+03:00, sender: ..., subject: ...,
          chat: ..., kid_hint: ..., body: ..., metadata: {...}}   # WhatsApp kid_hint defaults to the chat map
+                                       # a number its Source reads as one, such as a Wilma message's
+                                       # addressee_count, is written `!!int 2`: plain 2 stays text
     calendar: [{id, summary, start, end, location}]   # existing Google Calendar, next 7 days
     queued: [{external_id, source, title, start, end, kid}]  # added from a Source, e.g. MyClub
     earlier_briefs: [{date, per_kid: [...]}]  # as the archive keeps them (brief.EarlierBrief.from_json)
@@ -17,8 +19,9 @@ A folder holds `household.yaml` (the Config fields the prompt uses: `timezone`, 
       action_items: [{what: [keywords], kid: Aino, by: 2026-10-06, optional: false}]
       calendar_events: [{title: [keywords], start: 2026-10-08T09:00}]   # local wall clock
       notices:
-        must: [{text: [keywords], kid: Aino, where: notices|action_items|both|digest|anywhere}]
+        must: [{text: [keywords], kid: Aino, where: notices|action_items|both|digest|personal|anywhere}]
         must_not: [{text: [keywords]}]   # `where` defaults to notices; anywhere adds the Digest's lines
+        # and the Personal Notes, which `personal` alone looks at (#1226)
         # a rule with `languages: [en, zh]` is checked only on Briefs in those languages
         # a rule with `cites: [w-1]` matches only an entry whose refs include one of those ids
 
@@ -85,7 +88,7 @@ class ExpectedEvent(_Strict):
 class NoticeRule(_Strict):
     text: Spec
     kid: KidSpec = None
-    where: Literal["notices", "action_items", "both", "digest", "anywhere"] = "notices"
+    where: Literal["notices", "action_items", "both", "digest", "personal", "anywhere"] = "notices"
     languages: list[str] | None = None
     cites: list[str] | None = None  # the entry's refs must include one of these message ids
 

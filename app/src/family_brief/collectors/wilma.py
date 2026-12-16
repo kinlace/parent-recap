@@ -881,6 +881,16 @@ def sent_to_everyone(m: Message) -> bool:
                               not isinstance(count, bool) and count >= EVERYONE_MIN_ADDRESSEES)
 
 
+def personal(m: Message) -> bool:
+    """Whether the Wilma item `m` is a message to this Household about one of its Kids, not to a
+    whole class (#1226): a message, not news, to fewer than EVERYONE_MIN_ADDRESSEES people, the line
+    sent_to_everyone draws. One whose addressees Wilma hides or the wilma CLI doesn't give is not:
+    nothing tells."""
+    kind, count = m.metadata.get("wilma_kind"), m.metadata.get("addressee_count")
+    return (kind == "message" and isinstance(count, int) and not isinstance(count, bool)
+            and 0 < count < EVERYONE_MIN_ADDRESSEES)
+
+
 def link(m: Message) -> str | None:
     """Where the family reads the Wilma message or news item `m` in Wilma: its page under the
     Kid's role (the role a path starting /!<student number> picks, as the CLI's own requests do), on

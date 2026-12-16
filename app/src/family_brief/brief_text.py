@@ -113,6 +113,10 @@ class BriefText:
     held_back_read_in: str              # {source}, for one without a link, such as WhatsApp's
     no_subject: str
 
+    # ── Personal Notes: messages to the Household about one of its Kids, at the top (#1226)
+    personal_notes: str                 # the heading
+    personal_held_back: str             # {assistant}, for one held back from the AI
+
     # ── Sections and footer
     action_items: str
     due: str                            # {date}, after an Action Item
@@ -266,6 +270,8 @@ EN = BriefText(
     held_back_open="open it",
     held_back_read_in="read it in {source}",
     no_subject="(no subject)",
+    personal_notes="✉️ Messages to you about your kids",
+    personal_held_back="🔒 It looked sensitive, so it was not sent to {assistant}. Read it where it came from.",
     action_items="✅ Action Items",
     due="by {date}",
     months=("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
@@ -375,6 +381,8 @@ ZH = BriefText(
     held_back_open="打开原文",
     held_back_read_in="请在 {source} 里查看",
     no_subject="（无主题）",
+    personal_notes="✉️ 老师单独发给你们的消息",
+    personal_held_back="🔒 这条消息看起来涉及敏感内容，所以没有交给 {assistant}。请到原处查看。",
     action_items="✅ 待办",
     due="by {date}",
     months=("1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"),
@@ -496,6 +504,9 @@ FI = BriefText(
     held_back_open="avaa viesti",
     held_back_read_in="lue viesti lähteessä {source}",
     no_subject="(ei aihetta)",
+    personal_notes="✉️ Teille henkilökohtaisesti lähetetyt viestit",
+    personal_held_back="🔒 Viesti vaikutti arkaluonteiselta, joten sitä ei lähetetty {assistant}-avustajalle. "
+                       "Lue se alkuperäisessä lähteessä.",
     action_items="✅ Hoidettavat",
     due="viimeistään {date}",
     months=("tammi", "helmi", "maalis", "huhti", "touko", "kesä", "heinä", "elo", "syys", "loka", "marras",

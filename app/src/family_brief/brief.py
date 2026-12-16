@@ -1,5 +1,6 @@
 """The Brief as the model writes it, typed: the Digest, a section per Kid with its Notices and
-Action Items, the calendar events, and a short digest of each WhatsApp group the parents asked for. Beside it, the night's run notes: what the program
+Action Items, the calendar events, a short digest of each WhatsApp group the parents asked for, and
+the Personal Notes, which the program completes (personal_notes). Beside it, the night's run notes: what the program
 found out around the Brief (the model's error, what was read, the Held-back Messages, a reply
 cut off, the citation counts).
 
@@ -84,11 +85,28 @@ class GroupDigest:
 
 
 @dataclass
+class PersonalNote(_Refs):
+    """A message to this Household about one of its Kids, in the section at the top of the Brief
+    (#1226): the model's fuller summary of it, or, for one the model left out or never saw, a line
+    the program writes itself. personal_notes.complete gives each the sender, Source and link of
+    the message it is about; `by_program` marks the program's line, whose `text` is the message's
+    subject, and `held_back` one about a Held-back Message, which has no text."""
+    kid: str | None
+    text: str
+    sender: str | None = None
+    source: str | None = None
+    link: str | None = None
+    by_program: bool = False
+    held_back: bool = False
+
+
+@dataclass
 class Brief:
     digest: str = ""
     kids: list[KidSection] = field(default_factory=list)
     events: list[Event] = field(default_factory=list)
     groups: list[GroupDigest] = field(default_factory=list)
+    personal: list[PersonalNote] = field(default_factory=list)
     # The Week Ahead, which the program adds to Sunday's Brief from what it already has (ADR 0053):
     # never the model's to write, and not archived, since the archive is what it is made from.
     week: list[WeekItem] = field(default_factory=list)
@@ -96,6 +114,10 @@ class Brief:
     # program adds from Wilma's timetable when the model didn't give them (ADR 0054): never the
     # model's to write, and not archived, as the Week Ahead.
     school_hours: list[SchoolHours] = field(default_factory=list)
+
+    def model_notes(self) -> list[PersonalNote]:
+        """The Personal Notes the model wrote, which a translation translates."""
+        return [n for n in self.personal if not n.by_program]
 
     def entries(self) -> Iterator[Entry]:
         """Every Notice and Action Item, Kid by Kid."""
@@ -174,7 +196,27 @@ def _brief(data: dict[str, Any], archived: bool) -> Brief:
     digest = data.get("message_digest") or data.get("message_digest_cn")
     return Brief(_text(digest), _kids(data.get("per_kid"), archived),
                  [_event(ev, archived) for ev in _objects(data.get("calendar_events"), "calendar event")],
-                 _groups(data.get("group_digests")))
+                 _groups(data.get("group_digests")), personal=_personal(data.get("personal_notes"), archived))
+
+
+def _personal(value: Any, archived: bool) -> list[PersonalNote]:
+    """The Personal Notes, each with some text and its refs; one the model wrote with no text is
+    dropped, and the program writes its line instead. What the program derived is read only from
+    the archive."""
+    out = []
+    for entry in _objects(value, "personal note"):
+        by_program = archived and entry.get("by_program") is True
+        text = _scalar(entry, "text")
+        if text is None and not by_program:
+            log.warning("Dropped a personal note with no text: %r", entry)
+            continue
+        derived: dict[str, Any] = {}
+        if archived:
+            derived = {"sender": _scalar(entry, "sender"), "source": _scalar(entry, "source"),
+                       "link": _scalar(entry, "link"), "by_program": by_program,
+                       "held_back": entry.get("held_back") is True}
+        out.append(PersonalNote(_scalar(entry, "kid"), text or "", refs=_refs(entry), **derived))
+    return out
 
 
 def _groups(value: Any) -> list[GroupDigest]:
@@ -292,6 +334,8 @@ def for_translation(brief: Brief, what: Callable[[str], str]) -> dict[str, Any]:
         } for kid in brief.kids],
         "calendar_events": [event(ev) for ev in brief.events],
         **({"group_digests": [{"group": g.group, "text": g.text} for g in brief.groups]} if brief.groups else {}),
+        **({"personal_notes": [{"kid": n.kid, "text": n.text, "refs": n.refs or []} for n in brief.model_notes()]}
+           if brief.model_notes() else {}),
     }
 
 
@@ -319,6 +363,8 @@ def to_archive(brief: Brief, notes: RunNotes) -> dict[str, Any]:
     }
     if brief.groups:
         out["group_digests"] = [{"group": g.group, "text": g.text} for g in brief.groups]
+    if brief.personal:
+        out["personal_notes"] = [_personal_json(n) for n in brief.personal]
     if notes.incomplete:
         out["_incomplete"] = True
     if notes.citations is not None:
@@ -346,6 +392,12 @@ def _entry_json(texts: dict[str, Any], entry: Entry, derived: bool) -> dict[str,
     if derived:
         out.update(ref_sources=entry.ref_sources, source=entry.source, verified=entry.verified,
                    legacy=entry.legacy or None)
+    return {k: v for k, v in out.items() if v is not None}
+
+
+def _personal_json(n: PersonalNote) -> dict[str, Any]:
+    out = {"kid": n.kid, "text": n.text, "refs": n.refs, "sender": n.sender, "source": n.source,
+           "link": n.link, "by_program": n.by_program or None, "held_back": n.held_back or None}
     return {k: v for k, v in out.items() if v is not None}
 
 

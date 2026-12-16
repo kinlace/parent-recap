@@ -10,7 +10,7 @@ from string import Template
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import ai_filter, citations, held_back, kid_placeholders, languages, llm, sources
+from . import ai_filter, citations, held_back, kid_placeholders, languages, llm, personal_notes, sources
 from .brief import Brief, EarlierBrief, RunNotes, looks_cut_off, parse
 from .brief_text import TEXT, BriefText
 from .languages import FINNISH_TERMS, is_finnish
@@ -136,6 +136,16 @@ Group digests:
 - A group with no messages tonight, or nothing to tell beyond the kids' items, gets no entry
 """)
 
+# Only on a night with a message to this Household about one of its Kids (#1226), so the prompt of
+# every other night stays as it was.
+_PERSONAL_NOTES = Template("""
+Personal notes:
+- A message whose metadata.personal is true was written to this Household's parents about one of their kids, not to a whole class or group. Put every such message into a top-level list, "personal_notes": [{"kid": "<kid's name>" | "$household", "text": "...", "refs": ["<its external_id>"]}], one entry per message. Never leave one out, whatever it says, even praise or a short greeting
+- Its text sums the message up in 3 to 4 sentences, in $language: what the writer says about the kid and anything they ask of the parents. Don't name the writer or the Source: the program adds them and the link to the message
+- Don't repeat it as a notice or in the Digest. Something it asks the parents to do (reply, sign, bring) is still an action item, and an event it announces is still a calendar event
+- A message whose metadata.personal isn't true never goes into personal_notes
+""")
+
 
 def _source_names(language: str) -> str:
     """How the Digest names each Source a message's `source` gives (#19), in the Brief's language."""
@@ -143,12 +153,13 @@ def _source_names(language: str) -> str:
 
 
 def system_prompt(language: str, t: BriefText | None = None, masked: bool = False, kids_masked: bool = False,
-                  digests: bool = False, re_reminders: ReReminders = "once") -> str:
+                  digests: bool = False, re_reminders: ReReminders = "once", personal: bool = False) -> str:
     """The summarize instructions, asking for a Brief in `language` with its program text `t`
     (by default the reviewed table), and saying how to treat placeholders when the payload is
     `masked`, and the Kids' when `kids_masked`, and asking for the group digests when tonight's
     messages include a group's that wants one (`digests`), and re-reminding an earlier to-do as
-    the Household's `re_reminders` says. A Finnish Brief has no Finnish words to translate."""
+    the Household's `re_reminders` says, and asking for the Personal Notes when a message tonight
+    is personal (`personal`). A Finnish Brief has no Finnish words to translate."""
     t = t or TEXT[language]
     mom, dad, either = t.who
     keep_finnish = "" if is_finnish(language) else f". {FINNISH_TERMS}"
@@ -157,6 +168,7 @@ def system_prompt(language: str, t: BriefText | None = None, masked: bool = Fals
                                      household=t.household, mom=mom, dad=dad, either=either,
                                      re_reminder_rule=rule, source_names=_source_names(language)) \
         + (_GROUP_DIGESTS.substitute(language=t.language_name) if digests else "") \
+        + (_PERSONAL_NOTES.substitute(language=t.language_name, household=t.household) if personal else "") \
         + (_PLACEHOLDERS if masked else "") + (_KID_PLACEHOLDERS if masked and kids_masked else "")
 
 
@@ -257,10 +269,12 @@ NOT_FOR_THE_MODEL = ("url", "student_number", "wilma_url", "school_hours")
 
 def _for_the_model(m: Message) -> dict[str, Any]:
     """`m` as the payload has it: without the changed school hours the program tells itself, with
-    the AI filter off too (ADR 0054)."""
+    the AI filter off too (ADR 0054), and marked when it is personal (#1226)."""
     out = m.to_dict()
     if "school_hours" in m.metadata:
         out["metadata"] = {k: v for k, v in m.metadata.items() if k != "school_hours"}
+    if personal_notes.personal(m):
+        out["metadata"] = {**(out.get("metadata") or {}), personal_notes.MARK: True}
     return out
 
 
@@ -411,9 +425,10 @@ def summarize_reply(cfg: Config, messages: list[Message], upcoming_events: list[
     language = cfg.brief_language()
     t = languages.text(cfg, language)
     groups = digest_groups(messages)
+    personal = any(personal_notes.personal(m) for m in messages)
     reply = call_llm_filtered(cfg, intro, payload,
                               lambda masked, kids: system_prompt(language, t, masked, kids, bool(groups),
-                                                                          cfg.re_reminders),
+                                                                 cfg.re_reminders, personal),
                               t.placeholder_words(), placeholders, drop=NOT_FOR_THE_MODEL, budget=budget)
     brief = parse(reply.data)
     _wanted_groups(brief, groups)
@@ -427,7 +442,7 @@ def summarize_reply(cfg: Config, messages: list[Message], upcoming_events: list[
 
 def _call_kids(brief: Brief, cfg: Config) -> None:
     """Each Kid under the one name the Brief calls them by, whichever of their names the model wrote."""
-    for entry in [*brief.kids, *brief.events]:
+    for entry in [*brief.kids, *brief.events, *brief.personal]:
         if entry.kid is not None:
             entry.kid = cfg.kid_called(entry.kid)
 

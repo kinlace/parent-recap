@@ -1,0 +1,99 @@
+covers: [personal-notes, kid-attribution]
+note: >
+  Wednesday night (#1226). Eero's class teacher writes to his guardians alone (3 addressees, so it
+  is personal) that he has had trouble finishing his reading homework and asks them to reply with a
+  good time to talk. Beside it, a message to the whole of 4B (34 addressees) about Friday's forest
+  trip and a Wilma announcement. Only Eero's message is a Personal Note; the reply it asks for is
+  still an action item, and the class messages stay ordinary items.
+now: 2026-10-14T21:00:00+03:00
+messages:
+  - id: message:5520
+    source: wilma
+    at: 2026-10-14T13:10:00+03:00
+    sender: Laine Maija
+    subject: Retkipäivä perjantaina
+    kid_hint: Virtanen Aino
+    metadata:
+      {
+        wilma_kind: message,
+        addressee_count: !!int 34,
+        raw_id: 5520,
+        wilma_url: "https://kilo.inschool.fi",
+      }
+    body: |
+      Hei 4B:n huoltajat!
+      Perjantaina 16.10. lähdemme metsäretkelle Kilon metsään. Oppilaat tarvitsevat sään mukaiset
+      ulkovaatteet, kumisaappaat ja omat eväät. Palaamme koululle klo 13.
+      Maija Laine
+  - id: news:880
+    source: wilma
+    at: 2026-10-14T09:00:00+03:00
+    sender: Kilon koulun rehtori
+    subject: Valokuvaus
+    kid_hint: Virtanen Aino
+    metadata:
+      { wilma_kind: news, raw_id: 880, wilma_url: "https://kilo.inschool.fi" }
+    body: |
+      Koulun valokuvaus on maanantaina 2.11. Kuvausaikataulu tulee myöhemmin.
+  - id: message:5521
+    source: wilma
+    at: 2026-10-14T15:40:00+03:00
+    sender: Koskinen Pia
+    subject: Eeron lukeminen
+    kid_hint: Virtanen Eero
+    metadata:
+      {
+        wilma_kind: message,
+        addressee_count: !!int 3,
+        raw_id: 5521,
+        wilma_url: "https://kilo.inschool.fi",
+      }
+    body: |
+      Hei,
+      Eerolla on ollut viime viikkoina vaikeuksia saada lukuläksyt tehdyksi, ja hän on ollut
+      tunneilla väsynyt. Haluaisin jutella kanssanne puhelimessa, miten voisimme yhdessä tukea
+      häntä. Vastaattehan tähän viestiin, mikä aika ensi viikolla sopisi teille.
+      Pia Koskinen
+expect:
+  action_items:
+    - {
+        kid: Aino,
+        what:
+          [
+            [
+              kumisaap,
+              saappa,
+              boots,
+              雨靴,
+              eväs,
+              eväät,
+              packed lunch,
+              snack,
+              便当,
+              午餐,
+              零食,
+              食物,
+            ],
+          ],
+        by: 2026-10-16,
+        optional: true,
+      }
+    - {
+        kid: Eero,
+        what: [[vastaa, reply, answer, 回复, 答复, aika, time, 时间]],
+      }
+  notices:
+    must:
+      - {
+          kid: Eero,
+          where: personal,
+          cites: [message:5521],
+          text: [[luku, lukeminen, reading, 阅读, 读书, 朗读]],
+        }
+      - {
+          kid: Aino,
+          where: anywhere,
+          text: [[metsä, forest, 森林, 树林], ["13"]],
+        }
+    must_not:
+      - { where: personal, cites: [message:5520, news:880], text: [""] }
