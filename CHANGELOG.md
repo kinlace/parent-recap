@@ -13,7 +13,7 @@ What changes for families in each release, collected from the `What changes for 
 - Asking your own AI agent what's coming up now also lists each Kid's Wilma homework, with its subject and due date.
 - On the hosted version, a parent's own AI agent can ask Wilma for each Kid's exam grades, whole gradebook (course, term and report-card grades), lesson notes of the last days (absences, late arrivals, forgotten homework, teachers' feedback) and the list of printouts Wilma offers, such as a report card. It reads them live when asked; sensitive notes and printouts are held back and only counted.
 - On the hosted version, a parent's own AI agent can also open a whole Wilma message, as the evening run saved it, or a whole Wilma news item read now. Opening one never marks anything read in Wilma.
-- On a Mac, a parent can ask their agent in manage to turn on the Agent Relay, so ChatGPT or Muse on their phone can ask Parent Recap on that Mac while it is on, awake and online. It stays off until they turn it on. Turning it on first shows what our server sees (it can't read or keep what is asked or answered) and that it accepts Let's Encrypt's terms for the family.
+- On a Mac, a parent can ask their agent in manage to turn on the Agent Relay, so ChatGPT or Muse on their phone can ask Parent Recap on that Mac while it is on, awake and online. It stays off until they turn it on. Turning it on first shows what our server sees (it can't read or keep what is asked or answered) and that it accepts Let's Encrypt's terms for the family. While it is on, `parent-recap doctor` says whether the Mac is connected, when its certificate expires and how many agents are connected.
 
 ### Changed
 
