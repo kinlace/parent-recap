@@ -6,6 +6,8 @@
 
 [English](README.md) · [Suomi](README.fi.md) · **简体中文**
 
+**网站和安装：[parentrecap.com](https://parentrecap.com/?lang=zh)** · 媒体报道：[Yle 新闻，2026 年 12 月 17 日](https://yle.fi/a/74-20262731)（英文）
+
 每天晚上一封简短的邮件，写给在芬兰和荷兰的家长：Parent Recap 把 Wilma、学校邮件、班级 WhatsApp 群、MyClub、eVaka、Eepos 和 Social Schools 的消息按孩子整理好，告诉你要知道什么，要做什么，什么时候之前做，每位家长收到自己语言的版本。
 
 [![你和伴侣，各用自己的语言：两部手机上的同一份 Parent Recap 日报，一份中文，一份芬兰语](docs/images/demo-zh.jpg)](https://parentrecap.com/?lang=zh#demo)

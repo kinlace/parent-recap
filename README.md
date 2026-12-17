@@ -6,6 +6,8 @@
 
 **English** · [Suomi](README.fi.md) · [简体中文](README.zh-CN.md)
 
+**Website and setup: [parentrecap.com](https://parentrecap.com/?lang=en)** · In the news: [Yle News, 17 December 2026](https://yle.fi/a/74-20262731)
+
 One short email every evening for parents in Finland and the Netherlands: Parent Recap sums up Wilma, school email, class WhatsApp groups, MyClub, eVaka, Eepos and Social Schools into what to know, what to do, and by when, for each child, in each parent's language.
 
 [![At nine, one short email: a Parent Recap Brief on a phone](docs/images/demo.jpg)](https://parentrecap.com/?lang=en#demo)
