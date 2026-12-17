@@ -6,6 +6,8 @@
 
 [English](README.md) · **Suomi** · [简体中文](README.zh-CN.md)
 
+**Verkkosivu ja käyttöönotto: [parentrecap.com](https://parentrecap.com/?lang=fi)** · Uutisissa: [Yle News 17.12.2026](https://yle.fi/a/74-20262731) (englanniksi)
+
 Joka ilta yksi lyhyt sähköposti vanhemmille Suomessa ja Alankomaissa: Parent Recap kokoaa Wilman, koulun sähköpostin, luokan WhatsApp-ryhmien, MyClubin, eVakan, Eepoksen ja Social Schoolsin viestit siihen, mitä pitää tietää, mitä tehdä ja mihin mennessä, lapsittain ja jokaiselle vanhemmalle omalla kielellään.
 
 [![Klo 21 yksi lyhyt sähköposti: Parent Recap -kooste puhelimessa](docs/images/demo.jpg)](https://parentrecap.com/?lang=fi#demo)
