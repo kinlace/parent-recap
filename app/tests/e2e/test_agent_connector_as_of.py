@@ -1,7 +1,7 @@
 """Every answer of the hosted Agent Connector gives its times in the Household's time zone, with
 its offset, whatever zone the clock it is given is in (#1222, #1317): a caller may pass
-`datetime.now(UTC)`, as the hosted service's sign-in does for its own times, and an agent comparing two answers' as_of must not see
-+00:00 in one and +03:00 in the next. Driven through main() by the test MCP client over stdio,
+`datetime.now(UTC)`, as the hosted service's sign-in does for its own times, and an agent
+comparing two answers' as_of must not see +00:00 in one and +03:00 in the next. Driven through main() by the test MCP client over stdio,
 with the server's clock swapped for a UTC one and the wilma CLI faked at the process boundary
 (fake_sources.py). NOW is Sunday 2026-09-27 21:00 in Helsinki, 18:00 UTC."""
 from __future__ import annotations
