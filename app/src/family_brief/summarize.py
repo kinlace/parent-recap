@@ -298,19 +298,22 @@ def _for_the_model(m: Message, kid_called: Callable[[str | None], str | None]) -
 
 
 def _period_key(ev: dict[str, Any]) -> tuple[Any, ...] | None:
-    """What a queued all-day event shares with the other days of its period; None for a timed one."""
+    """What a queued all-day Eepos event shares with the other days of its period; None for a timed
+    one, or for another Source's, whose events each have an id of their own: two exams on Wilma with
+    the same title on consecutive days are two (#1318)."""
     def a_day(v: Any) -> bool:
         return isinstance(v, str) and len(v) == 10
-    if not (a_day(ev.get("start")) and (ev.get("end") is None or a_day(ev.get("end")))):
+    if ev.get("source") != "eepos" or not a_day(ev.get("start")) \
+            or not (ev.get("end") is None or a_day(ev.get("end"))):
         return None
-    return tuple(ev.get(k) for k in ("source", "title", "kid", "location", "description"))
+    return tuple(ev.get(k) for k in ("title", "kid", "location", "description"))
 
 
 def periods(queued: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The Sources' queued events as the model reads them: a run of all-day events on consecutive
-    days alike in all but their day, such as a holiday Eepos gives one entry a day, as one from its
-    first day to its last, with the first one's id, in the place of its first day. It may go on
-    past its end when its last day may (#1287)."""
+    """The Sources' queued events as the model reads them: a run of Eepos's all-day events on
+    consecutive days alike in all but their day, such as a holiday it gives one entry a day, as one
+    from its first day to its last, with the first one's id, in the place of its first day. It may
+    go on past its end when its last day may (#1287)."""
     kept: dict[int, dict] = {}
     runs: dict[tuple, dict] = {}
     for i, ev in sorted(enumerate(queued), key=lambda p: str(p[1].get("start"))):
@@ -410,8 +413,9 @@ def _build_prompt(cfg: Config, messages: list[Message], upcoming_events: list[di
         "title or description says what matters, tell what it means (Päiväkoti kiinni: the daycare is "
         "closed).\n"
         f"An event with `{OPEN_END}` is on the last day its Source reads ahead, so it may go on after "
-        "its `end` (its `start` when it has none): say it lasts at least until then, and never tell a "
-        "later end than an earlier Brief gave as a change: the Source shows one more day each evening.\n"
+        "its `end` (its `start` when it has none): say it lasts at least until then. Such an end "
+        "moves a day later each evening as the Source reads one more day, so when it is later than the "
+        "end an earlier Brief gave, don't report that as a change.\n"
         "Don't add calendar_events for the events in `already_queued_for_calendar` (a match or training "
         "already listed there must not be repeated). "
         "Produce the JSON as the system instructions say.\n\n"

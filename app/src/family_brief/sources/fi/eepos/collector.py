@@ -266,11 +266,19 @@ def events(entries: list[dict[str, Any]], school: str, kids: Mapping[str, str | 
     entry but cancelled ones (see `cancellations`), an entry that comes twice (a holiday on both
     Kids' calendars) as one. Each goes to the Kid its students are, or to the Household when they
     are none, several, or not one of the Kids. An all-day one on `last`, the last day read, may go
-    on past it: Eepos gives a holiday one entry a day (#1287). Raises Changed for an entry without
+    on past it when it is a vacation or ran the day before too: Eepos gives a holiday one entry a
+    day (#1287), and a one-day event is just that day (#1318). Raises Changed for an entry without
     its day or title."""
     merged = _grouped(entries, school, kids, cancelled=False)
-    out = [_event(school, key, e, whose, ZoneInfo(tz)) for key, (e, whose) in merged.items()]
-    return [replace(e, open_end=True) if last and e.all_day and e.start.date() >= last else e for e in out]
+    out = [(key[0], _event(school, key, e, whose, ZoneInfo(tz))) for key, (e, whose) in merged.items()]
+    if last is None:
+        return [e for _, e in out]
+    ran = {(e.title, e.kid, e.start.date()) for _, e in out if e.all_day}
+
+    def open_end(kind: Any, e: CalendarEvent) -> bool:
+        return e.all_day and e.start.date() >= last and (
+            kind == "vacation" or (e.title, e.kid, e.start.date() - timedelta(days=1)) in ran)
+    return [replace(e, open_end=True) if open_end(kind, e) else e for kind, e in out]
 
 
 def cancellations(entries: list[dict[str, Any]], school: str, kids: Mapping[str, str | None],
