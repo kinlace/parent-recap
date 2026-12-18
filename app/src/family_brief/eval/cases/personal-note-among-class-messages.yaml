@@ -86,12 +86,30 @@ expect:
     # Both class messages name a real day, so their events are fine but not required (#1297).
     - {
         title:
-          [metsä, retki, forest, trip, excursion, 森林, 树林, 远足, 郊游, 徒步],
+          [
+            metsä,
+            retk,
+            forest,
+            woods,
+            trip,
+            excursion,
+            outing,
+            hike,
+            森林,
+            树林,
+            远足,
+            郊游,
+            秋游,
+            出游,
+            户外,
+            徒步,
+          ],
         start: 2026-10-16,
         optional: true,
       }
     - {
-        title: [kuvaus, kuva, 拍照, 照相, 合影, 照片, 摄影, photo, picture],
+        title:
+          [kuvaus, " kuva", 拍照, 照相, 合影, 照片, 摄影, 拍摄, photo, picture],
         start: 2026-11-02,
         optional: true,
       }
