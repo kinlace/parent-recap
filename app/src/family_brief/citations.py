@@ -29,6 +29,13 @@ RE_REMINDER = tuple(t.re_reminder for t in TEXT.values())
 _LINK = re.compile(rf"mailto:{LINK_CHARS}+|{LINK}", re.IGNORECASE)
 
 
+# How far from the old event's day a move or cancellation of an event Parent Recap added may be,
+# and how many such events one night may cancel (#1316): one misleading message can then remove
+# a few events of the next two weeks, never all those of the next four.
+CHANGE_DAYS = 14
+MAX_CANCELLATIONS = 3
+
+
 def keep_links(text: str, allowed: str) -> str:
     """`text` without the links that don't appear in `allowed`."""
     def check(m: re.Match[str]) -> str:
@@ -189,16 +196,10 @@ def _resolve_calendar_changes(brief: Brief, messages: list[Message], upcoming_ev
     brief.cancelled = kept
 
 
-# How far from the old event's day a move or cancellation of an event Parent Recap added may be,
-# and how many such events one night may cancel (#1316): one misleading message can then remove
-# a few events of the next two weeks, never all those of the next four.
-CHANGE_DAYS = 14
-MAX_CANCELLATIONS = 3
-
-
 def _same_kid(kid: str | None, old: dict) -> bool:
-    """Whether `kid` is the Kid of the snapshot's event `old`, or neither has one."""
-    return (kid or None) == (old.get("kid") or None)
+    """Whether `kid` is the Kid of the snapshot's event `old`. An event written without a Kid
+    (one for the whole Household the model gave none) may be any Kid's."""
+    return not old.get("kid") or (kid or None) == old["kid"]
 
 
 def _day(when: object) -> date | None:
@@ -210,9 +211,11 @@ def _day(when: object) -> date | None:
 
 
 def _near(a: date | None, b: date | None) -> bool:
+    """Whether both days are known and at most CHANGE_DAYS apart."""
     return a is not None and b is not None and abs((a - b).days) <= CHANGE_DAYS
 
 
 def _leave(brief: Brief, event_id: str) -> None:
+    """Note that the event `event_id` stays as it was, so the Brief says so, once."""
     if event_id not in brief.left:
         brief.left.append(event_id)

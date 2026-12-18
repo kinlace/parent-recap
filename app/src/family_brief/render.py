@@ -616,7 +616,7 @@ CalendarProblem = tuple[Literal["not_authorized", "expired", "write_failed"], st
 
 
 def _calendar_note(problem: CalendarProblem | None, ics_fallback: bool, t: BriefText,
-                   assistant: str, left: list[dict] | None = None, tz: str = "UTC") -> str:
+                   assistant: str, left: list[dict], tz: str) -> str:
     """The warning when Google Calendar did not take tonight's events, and the one naming the
     events Parent Recap added that tonight's Messages move or cancel but it `left` as they were
     (#1316), each as the calendar snapshot has it."""
