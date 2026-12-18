@@ -106,7 +106,7 @@ def test_a_move_is_kept_only_for_the_same_kid_and_a_day_near_the_old_one():
     b = parse({"calendar_events": [
         {"kid": "Mia", "title": "trip", "start": "2026-10-01T09:00", "refs": ["g-101"], "replaces": "swim"},
         {"kid": "Mia", "title": "trip", "start": "2026-10-16T09:00", "refs": ["g-101"], "replaces": "trip"},
-        {"title": "all", "start": "2026-10-17", "refs": ["g-101"], "replaces": "all"},
+        {"kid": "Leo", "title": "all", "start": "2026-10-17", "refs": ["g-101"], "replaces": "all"},  # no Kid: any
         {"kid": "Leo", "title": "swim", "start": "2026-10-02T17:00", "refs": ["g-101"], "replaces": "swim"},
     ]})
 

@@ -255,6 +255,8 @@ def test_a_moved_event_gone_from_the_calendar_is_added_instead(harness):
 
     assert harness.calendar.inserted[0]["start"]["dateTime"] == "2026-10-01T09:00:00+03:00"
     assert len(harness.calendar.inserted) == 3
+    # The move failed, so the Brief says the old event may still be there (#1316).
+    assert LEFT in harness.sent[0].text
 
 
 def test_a_cancelled_event_parent_recap_added_is_removed(harness):

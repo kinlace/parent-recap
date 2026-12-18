@@ -155,7 +155,7 @@ Events Parent Recap added:
 - An event in upcoming_calendar_events with {ADDED_BY_PARENT_RECAP} true was put in the calendar by this program from an earlier message, and the program can change it
 - When tonight's messages move such an event to another time, date or place, add its calendar_events entry as it is now, with "replaces": "<that event's id>", so the program moves the event instead of adding a second one. Its kid is the event's kid. Don't use replaces for any other event, for a different event on the same day, or for another kid's event
 - When tonight's messages cancel such an event, add it to a top-level list "cancelled_calendar_events": [{{"id": "<that event's id>", "kid": "<the event's kid>", "refs": ["<the external_id of the message that cancels it>"]}}], and the program removes it from the calendar
-- Still tell the change or cancellation under its kid as a notice. For such an event, don't say the calendar still has the old time, place or event: the program fixes it tonight
+- Still tell the change or cancellation under its kid as a notice. For such an event, don't say the calendar still has the old time, place or event: the program fixes it tonight, and the Brief says so itself when it can't
 - An event without {ADDED_BY_PARENT_RECAP} is never in replaces or cancelled_calendar_events: tell a change to it as a disagreement with the calendar, as above
 """
 
