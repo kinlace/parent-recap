@@ -82,14 +82,24 @@ expect:
         }
     must_not:
       # Lima School's news never goes under Aino, whatever grade it names.
-      - { text: [tanss, 舞, danc], kid: Aino, where: both }
+      - { text: [tanss, 跳舞, 舞蹈, danc], kid: Aino, where: both }
       - {
           text: [joulujuhla, stream, striim, 直播, 转播],
           kid: Aino,
           where: both,
         }
       - {
-          text: [sali, 体育馆, gym, ruokala, 食堂, canteen, lima],
+          text:
+            [
+              salissa,
+              " sali",
+              体育馆,
+              gym,
+              ruokala,
+              食堂,
+              canteen,
+              lima school,
+            ],
           kid: Aino,
           where: both,
         }

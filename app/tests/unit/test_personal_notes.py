@@ -94,8 +94,8 @@ def test_email_and_whatsapp_have_no_addressee_signal_so_are_never_personal():
 def test_the_payload_marks_a_personal_message_and_only_it():
     personal, everyone = wilma("4411"), wilma("4412", addressees=30)
 
-    assert summarize._for_the_model(personal)["metadata"]["personal"] is True
-    assert "personal" not in summarize._for_the_model(everyone)["metadata"]
+    assert summarize._for_the_model(personal, kid_called)["metadata"]["personal"] is True
+    assert "personal" not in summarize._for_the_model(everyone, kid_called)["metadata"]
 
 
 def test_the_prompt_asks_for_personal_notes_only_on_a_night_with_a_personal_message():

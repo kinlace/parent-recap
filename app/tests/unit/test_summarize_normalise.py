@@ -238,7 +238,7 @@ def test_the_instructions_keep_one_kids_school_news_under_that_kid():
 
 
 def test_the_payload_names_a_messages_kid_as_the_kid_profiles_do():
-    # #1288: Wilma gives the student's full name; the model gets the Kid's name from kid_profiles.
+    # #1288: Wilma gives the Kid's full name as it spells it; the model gets the name kid_profiles give.
     cfg = Config.model_validate({"kids": [{"name": "Virtanen Aino", "everyday_name": "Aino"},
                                           {"name": "Virtanen Eero", "everyday_name": "Eero"}]})
     at = datetime(2026, 12, 1, 12, 0, tzinfo=ZoneInfo("UTC"))
