@@ -218,8 +218,10 @@ def test_the_instructions_give_a_teachers_hours_over_the_timetable_and_calendar(
     assert "give the teacher's as the answer" in school
     assert "never as a second option, and never say that the two disagree" in school
     # Two sources that are not a teacher still both get said.
-    assert "When two sources that are not a teacher differ" in school
-    assert "When the message is a teacher's, the teacher's time or place is the answer" in prompt
+    assert "When the calendar and a source that is not a teacher differ" in school
+    notes = prompt[prompt.index("Notes:"):prompt.index("School messages:")]
+    assert "Not when a teacher's message gives a different date or time" in notes
+    assert "never with the calendar's as a second option" in notes
 
 
 def test_the_instructions_word_each_prohibition_as_its_own_plain_negative():
