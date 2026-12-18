@@ -26,7 +26,7 @@ import json
 import logging
 import re
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
@@ -261,14 +261,16 @@ def _grouped(entries: list[dict[str, Any]], school: str, kids: Mapping[str, str 
 
 
 def events(entries: list[dict[str, Any]], school: str, kids: Mapping[str, str | None],
-           tz: str) -> list[CalendarEvent]:
+           tz: str, last: date | None = None) -> list[CalendarEvent]:
     """The calendar's `entries` at `school` as calendar events, their times in `tz`: one for each
     entry but cancelled ones (see `cancellations`), an entry that comes twice (a holiday on both
     Kids' calendars) as one. Each goes to the Kid its students are, or to the Household when they
-    are none, several, or not one of the Kids. Raises Changed for an entry without its day or
-    title."""
+    are none, several, or not one of the Kids. An all-day one on `last`, the last day read, may go
+    on past it: Eepos gives a holiday one entry a day (#1287). Raises Changed for an entry without
+    its day or title."""
     merged = _grouped(entries, school, kids, cancelled=False)
-    return [_event(school, key, e, whose, ZoneInfo(tz)) for key, (e, whose) in merged.items()]
+    out = [_event(school, key, e, whose, ZoneInfo(tz)) for key, (e, whose) in merged.items()]
+    return [replace(e, open_end=True) if last and e.all_day and e.start.date() >= last else e for e in out]
 
 
 def cancellations(entries: list[dict[str, Any]], school: str, kids: Mapping[str, str | None],
@@ -353,8 +355,9 @@ def read(cfg: Config, signin: EeposSignin,
     with Portal(signin.school) as portal:
         portal.sign_in(signin.username, password)
         kids = kids_of(signin, portal.students(), cfg.kids)
-        entries = portal.calendar(first, first + timedelta(days=LOOKAHEAD_DAYS))
-    return (events(entries, signin.school, kids, cfg.timezone),
+        last = first + timedelta(days=LOOKAHEAD_DAYS)
+        entries = portal.calendar(first, last)
+    return (events(entries, signin.school, kids, cfg.timezone, last),
             cancellations(entries, signin.school, kids, cfg.timezone))
 
 

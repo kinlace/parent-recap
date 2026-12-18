@@ -4,7 +4,7 @@ import json
 import logging
 import re
 from collections.abc import Callable, Collection, Mapping
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from email.utils import parseaddr
 from string import Template
 from typing import Any
@@ -14,7 +14,7 @@ from . import ai_filter, citations, held_back, kid_placeholders, languages, llm,
 from .brief import Brief, EarlierBrief, RunNotes, looks_cut_off, parse
 from .brief_text import TEXT, BriefText
 from .languages import FINNISH_TERMS, is_finnish
-from .collectors.base import CalendarEvent, Message
+from .collectors.base import OPEN_END, CalendarEvent, Message
 from .config import Config, ReReminders
 from .llm import CALL_BUDGET, LLMReply
 
@@ -278,6 +278,39 @@ def _for_the_model(m: Message) -> dict[str, Any]:
     return out
 
 
+def _period_key(ev: dict) -> tuple | None:
+    """What a queued all-day event shares with the other days of its period; None for a timed one."""
+    start = ev.get("start")
+    if not (isinstance(start, str) and len(start) == 10):
+        return None
+    return tuple(ev.get(k) for k in ("source", "title", "kid", "location", "description"))
+
+
+def periods(queued: list[dict]) -> list[dict]:
+    """The Sources' queued events as the model reads them: a run of all-day events on consecutive
+    days alike in all but their day, such as a holiday Eepos gives one entry a day, as one from its
+    first day to its last, with the first one's id, in the place of its first day. It may go on
+    past its end when its last day may (#1287)."""
+    kept: dict[int, dict] = {}
+    runs: dict[tuple, dict] = {}
+    for i, ev in sorted(enumerate(queued), key=lambda p: str(p[1].get("start"))):
+        key = _period_key(ev)
+        run = runs.get(key) if key else None
+        if run is not None:
+            last = date.fromisoformat(run["end"] or run["start"])
+            if date.fromisoformat(ev["start"]) <= last + timedelta(days=1):
+                ends = date.fromisoformat(ev.get("end") or ev["start"])
+                if ends >= last:
+                    run["end"] = ends.isoformat()
+                    run.pop(OPEN_END, None)
+                    run.update({k: v for k, v in ev.items() if k == OPEN_END})
+                continue
+        kept[i] = dict(ev)
+        if key:
+            runs[key] = kept[i]
+    return [kept[i] for i in sorted(kept)]
+
+
 def _build_prompt(cfg: Config, messages: list[Message], upcoming_events: list[dict],
                   already_captured: list[dict], now: datetime,
                   earlier_briefs: list[EarlierBrief] | None = None) -> tuple[str, dict[str, Any]]:
@@ -310,7 +343,7 @@ def _build_prompt(cfg: Config, messages: list[Message], upcoming_events: list[di
         "kid_profiles": kid_profiles,
         "whatsapp_chat_map": chat_map,
         "upcoming_calendar_events_next_7d": upcoming_events,
-        "already_queued_for_calendar": already_captured,
+        "already_queued_for_calendar": periods(already_captured),
         "earlier_briefs": [day.for_prompt() for day in earlier_briefs or []],
         "messages": [_for_the_model(m) for m in messages],
     }
@@ -356,6 +389,9 @@ def _build_prompt(cfg: Config, messages: list[Message], upcoming_events: list[di
         "reservation deadline. Leave routine group activities out of the Digest. When an event's Finnish "
         "title or description says what matters, tell what it means (Päiväkoti kiinni: the daycare is "
         "closed).\n"
+        f"An event with `{OPEN_END}` is on the last day its Source reads ahead, so it may go on after "
+        "its `end` (its `start` when it has none): say it lasts at least until then, and never tell its "
+        "end as changed or later than an earlier Brief said.\n"
         "Don't add calendar_events for the events in `already_queued_for_calendar` (a match or training "
         "already listed there must not be repeated). "
         "Produce the JSON as the system instructions say.\n\n"

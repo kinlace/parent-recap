@@ -94,6 +94,10 @@ class Message:
                    metadata=data.get("metadata") or {})
 
 
+# The key of an event's dict that is on, as the model reads it, when the event may go on past its end.
+OPEN_END = "may_continue_after_end"
+
+
 @dataclass
 class CalendarEvent:
     """Event discovered from a feed (e.g. MyClub iCal) to sync into Google Calendar."""
@@ -111,6 +115,9 @@ class CalendarEvent:
     # Its external_id stays when it moves to another day or time, as a Wilma exam's does: a
     # calendar knows it by that id rather than by its start, so the moved one replaces it.
     same_when_moved: bool = False
+    # On the last day its Source reads ahead, so it may go on past it: a holiday Eepos gives one
+    # day at a time (#1287). Only the model reads it; a calendar doesn't.
+    open_end: bool = False
 
     def in_zone(self, tz: str) -> CalendarEvent:
         """The same event with its times in `tz`, as the Brief shows them and the model reads them."""
@@ -136,6 +143,7 @@ class CalendarEvent:
             "location": self.location,
             "description": self.description,
             "kid": self.kid,
+            **({OPEN_END: True} if self.open_end else {}),
         }
 
 
