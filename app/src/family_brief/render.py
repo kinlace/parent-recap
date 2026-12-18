@@ -265,10 +265,11 @@ def _personal_html(brief: Brief, t: BriefText, assistant: str) -> str:
     return "".join(parts)
 
 
-def _right_weekdays(brief: Brief, created: list[dict], date_str: str,
-                    t: BriefText) -> tuple[Brief, list[dict]]:
+def _with_checked_weekdays(brief: Brief, created: list[dict], date_str: str,
+                           t: BriefText) -> tuple[Brief, list[dict]]:
     """The Brief and its listed events with every weekday the model wrote beside a date made that
-    date's own (#1303): the weekday never comes from the model."""
+    date's own (#1303): the weekday never comes from the model. Every free text the Brief shows,
+    the Week Ahead's from earlier Briefs too; the program's own lines already have the right one."""
     tonight = date.fromisoformat(date_str)
     fix = lambda text: weekdays.fixed(text, t.code, tonight) if text else text  # noqa: E731
     kids = [replace(k, notices=[replace(n, text=fix(n.text)) for n in k.notices],
@@ -276,9 +277,10 @@ def _right_weekdays(brief: Brief, created: list[dict], date_str: str,
             for k in brief.kids]
     brief = replace(brief, digest=fix(brief.digest), kids=kids,
                     groups=[replace(g, text=fix(g.text)) for g in brief.groups],
-                    personal=[replace(n, text=fix(n.text)) for n in brief.personal])
-    listed = [{k: fix(v) if k in ("title", "description") and isinstance(v, str) else v for k, v in ev.items()}
-              for ev in created]
+                    personal=[replace(n, text=fix(n.text)) for n in brief.personal],
+                    week=[replace(i, text=fix(i.text), detail=fix(i.detail)) for i in brief.week])
+    listed = [{k: fix(v) if k in ("title", "description", "location") and isinstance(v, str) else v
+               for k, v in ev.items()} for ev in created]
     return brief, listed
 
 
@@ -438,7 +440,7 @@ def _daily_brief_html(brief: Brief, calendar_created: list[dict],
     """Simple HTML rendering of the Brief, safe for Gmail. `top_note` holds the warnings shown
     above the Digest (see _top_note), and `held_back` the Held-back Messages, which were not sent
     to the `assistant`. `end_html` is the Brief's last lines, already HTML (EndNote.html)."""
-    brief, calendar_created = _right_weekdays(brief, calendar_created, date_str, t)
+    brief, calendar_created = _with_checked_weekdays(brief, calendar_created, date_str, t)
     parts = [f"<h2>👨‍👩‍👧‍👦 {PRODUCT_NAME} · {_h.escape(_header_date(date_str, t))}</h2>"]
     if top_note:
         warnings = _LINK.sub(lambda m: f'<a href="{m[0]}" style=\'color:#a33\'>{m[0]}</a>',
@@ -524,7 +526,7 @@ def _small(text: str) -> str:
 def _format_imessage_body(brief: Brief, calendar_created: list[dict], date_str: str,
                           t: BriefText, tz: str, top_note: str = "",
                           held_back: list[str] | None = None, assistant: str = "") -> str:
-    brief, calendar_created = _right_weekdays(brief, calendar_created, date_str, t)
+    brief, calendar_created = _with_checked_weekdays(brief, calendar_created, date_str, t)
     parts = [f"👨‍👩‍👧‍👦 {PRODUCT_NAME} {_header_date(date_str, t)}"]
     if top_note:
         parts += ["", top_note]

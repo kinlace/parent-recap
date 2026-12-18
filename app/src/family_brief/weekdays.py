@@ -40,6 +40,7 @@ class _Weekday:
 
 @dataclass(frozen=True)
 class _Language:
+    """How a language writes its dates and weekdays: each found in a text."""
     dates: Callable[[str], list[_Day]]
     weekdays: Callable[[str], list[_Weekday]]
     # Which side of its date the language usually writes a weekday on, for a weekday with a date
@@ -49,6 +50,20 @@ class _Language:
 
 # What may stand between a date and its weekday: spaces, a comma, a bracket, and nothing else.
 _BETWEEN = re.compile(r"[\s,，、(（)）]{0,3}")
+# What joins the two ends of a range: "14.–18.12. ma–pe", "Mon-Fri", "周一至周五". A weekday or
+# date at either end of one names the whole range, not the day beside it, so it is left as written.
+_TO = r"\s*[-–—~～至到]\s*"
+_DATE_RANGE_BEFORE = re.compile(r"[\d日号]\.?" + _TO + "$")
+_DATE_RANGE_AFTER = re.compile(_TO + r"\d")
+
+
+def _date_in_range(text: str, d: _Day) -> bool:
+    return bool(_DATE_RANGE_BEFORE.search(text[:d.start]) or _DATE_RANGE_AFTER.match(text, d.end))
+
+
+def _weekday_in_range(text: str, w: _Weekday, others: list[_Weekday]) -> bool:
+    return any(re.fullmatch(_TO, text[o.end:w.start] if o.end <= w.start else text[w.end:o.start])
+               for o in others if o is not w and (o.end <= w.start or o.start >= w.end))
 
 
 def _iso(text: str) -> list[_Day]:
@@ -106,6 +121,8 @@ def _en_weekdays(text: str) -> list[_Weekday]:
         full = word.lower() == _EN_WEEKDAYS[found[0]].lower()
         if not full and len(word) > 3 and not _EN_WEEKDAYS[found[0]].lower().startswith(word.lower()):
             continue  # "Satday": not a weekday
+        if not full and word[0].islower():
+            continue  # "sat", "sun", "wed": words before they are weekdays
         dot = "." if m[0].endswith(".") else ""
 
         def write(day: int, word: str = word, full: bool = full, dot: str = dot) -> str:
@@ -210,9 +227,12 @@ def fixed(text: str, language: str, tonight: date) -> str:
     if not dates:
         return text
     out, last = [], 0
-    for w in lang.weekdays(text):
+    found = lang.weekdays(text)
+    for w in found:
         d = _beside(w, dates, text, lang.weekday_first)
-        day = _resolved(d, tonight) if d else None
+        if d is None or _weekday_in_range(text, w, found) or _date_in_range(text, d):
+            continue
+        day = _resolved(d, tonight)
         if day is None or day.weekday() == w.weekday:
             continue
         log.info("The Brief gave %s the weekday %r; it is %s", day.isoformat(), text[w.start:w.end],
