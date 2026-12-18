@@ -63,7 +63,18 @@ expect:
   calendar_events:
     - {
         title:
-          [lakk, lakon, lakos, 罢工, strike, opetus, 停课, 无课, no teaching, no school],
+          [
+            lakk,
+            lakon,
+            lakos,
+            罢工,
+            strike,
+            opetus,
+            停课,
+            无课,
+            no teaching,
+            no school,
+          ],
         start: 2026-12-17,
         optional: true,
       }
