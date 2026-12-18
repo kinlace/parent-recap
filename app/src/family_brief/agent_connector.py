@@ -37,6 +37,8 @@ Wilma session, within the limits of live_reads.py (ADR 0063):
   and a news item, its files and a printout, which have no read state, are read from Wilma now. A
   file comes back as its text when it is text or a PDF with text, as it is (an embedded resource)
   up to 5 MB, or as a note saying where it is in Wilma; nothing of it is kept.
+The Demo Household's Live Reads answer from its made-up data (demo/hosted.py) and read no Wilma
+(#1256).
 """
 from __future__ import annotations
 
@@ -52,7 +54,7 @@ import shutil
 import sys
 from collections import Counter
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
@@ -1033,14 +1035,18 @@ def school_record(cfg: Config, now: datetime, days: int = SCHOOL_RECORD_DAYS, ki
     tz = ZoneInfo(cfg.timezone)
     now = now.astimezone(tz)
     first, today = now.date() - timedelta(days=days - 1), now.date()
-    try:
-        with live_reads.one(cfg, now, _last_refresh(cfg)):
-            record = wilma.school_record(cfg, first, today)
-    except live_reads.Refused as e:
-        raise ToolError(e.said(tz)) from None
-    except wilma.WilmaError as e:
-        raise ToolError(f"Wilma couldn't be read just now: {_failure(source, str(e))}. Try again later; what "
-                        "the evening runs read is in recent_messages.") from None
+    if cfg.demo:  # made up, as its archive is, and no Wilma read (#1256)
+        from .demo import hosted as demo
+        record = demo.school_record(now, cfg.timezone)
+    else:
+        try:
+            with live_reads.one(cfg, now, _last_refresh(cfg)):
+                record = wilma.school_record(cfg, first, today)
+        except live_reads.Refused as e:
+            raise ToolError(e.said(tz)) from None
+        except wilma.WilmaError as e:
+            raise ToolError(f"Wilma couldn't be read just now: {_failure(source, str(e))}. Try again later; what "
+                            "the evening runs read is in recent_messages.") from None
 
     def in_span(item: dict[str, Any]) -> date | None:
         try:
@@ -1093,7 +1099,7 @@ def school_record(cfg: Config, now: datetime, days: int = SCHOOL_RECORD_DAYS, ki
                            "ref": printout_reference(_str(s.get("studentNumber")) or "", _str(p.get("id")) or "")}
                           for k, s, p in printouts if k == who],
         })
-    notes_said = ["Read from Wilma now (as_of); nothing of it is kept. grades lists the exams of these days that "
+    notes_said = [f"{_read_now(cfg)} grades lists the exams of these days that "
                   "have a grade; lesson_notes are what teachers marked for a lesson, such as an absence, a late "
                   "arrival, forgotten homework or feedback. gradebook is the whole of Wilma's gradebook "
                   "(Suoritukset), not only these days: each subject with its course, term and report-card grades, "
@@ -1122,6 +1128,13 @@ def school_record(cfg: Config, now: datetime, days: int = SCHOOL_RECORD_DAYS, ki
                       for count, where in held_said if count],
         "notes": notes_said + _filter_notes(cfg),
     }
+
+
+def _read_now(cfg: Config) -> str:
+    """Where a Live Read's answer came from: Wilma now, or for the Demo Household its made-up data
+    (#1256)."""
+    return ("This is the Demo Household, a made-up family: this is made up as its archive is, and no Wilma was "
+            "read." if cfg.demo else "Read from Wilma now (as_of); nothing of it is kept.")
 
 
 def printout_reference(student_number: str, printout_id: str) -> str:
@@ -1178,6 +1191,9 @@ def open_ref(cfg: Config, now: datetime, ref: Any) -> dict[str, Any]:
                             f"recent_messages gives the {label} item as the evening run archived it.")
         if _wilma_kind(m) != "news" or not (m.metadata.get("raw_id") and m.metadata.get("student_number")):
             return _opened(cfg, m, _iso(evening.at, tz), "archive", tz)
+    if cfg.demo:  # its archive is all it has: no Wilma is read (#1256)
+        raise ToolError(f"No Wilma message or news item has the ref {ref} in this family's archive. "
+                        "recent_messages and upcoming give the refs there are.")
 
     try:
         source = _wilma_read(cfg, "no Wilma message or news item")
@@ -1212,6 +1228,8 @@ def _wilma_read(cfg: Config, nothing: str) -> sources.Source:
     """The Wilma Source, when this Household reads it and it can be read now; else a ToolError,
     which says the Household has `nothing` when it doesn't read Wilma."""
     source = sources.named("wilma")
+    if cfg.demo and source is not None:  # its Wilma is made up, and never read (#1256)
+        return source
     state = State(cfg.resolved_state_path())  # never saved
     unread = sources.unread(cfg, state)
     if source is None or not (source.connected(cfg) or source.name in unread):
@@ -1308,9 +1326,8 @@ def _not_archived_message(cfg: Config, ref: str, item: Any, now: datetime) -> di
 def _open_news_file(cfg: Config, now: datetime, ref: str, item_ref: str, number: int) -> dict[str, Any]:
     """The file `number` of the Wilma news item `item_ref`, read from Wilma now, as open gives a file
     (_file_answer). A news item has no read state in Wilma, so reading its file changes nothing
-    there. Only a news item's files on Wilma open: the wilma CLI can't fetch a message's."""
-    from .collectors import wilma
-
+    there. Only a news item's files on Wilma open: the wilma CLI can't fetch a message's. The Demo
+    Household's are made up, as its archive is, and no Wilma is read (#1256)."""
     tz = ZoneInfo(cfg.timezone)
     now = now.astimezone(tz)
     found = _archived_ref(cfg, item_ref)
@@ -1322,12 +1339,35 @@ def _open_news_file(cfg: Config, now: datetime, ref: str, item_ref: str, number:
                             "Wilma's news items open here.")
         if _wilma_kind(m) != "news":
             raise ToolError(_MESSAGE_FILES.format(ref=item_ref, kind=f"Wilma {_wilma_kind(m)}"))
-        if m.metadata.get("raw_id") and m.metadata.get("student_number"):
+        if cfg.demo or (m.metadata.get("raw_id") and m.metadata.get("student_number")):
             news = m
     try:
         source = _wilma_read(cfg, "no Wilma news item")
     except ToolError as e:
         raise ToolError(f"{ref} can't be opened now. {e}") from None
+    if cfg.demo:
+        from .demo import hosted as demo
+        if news is None:
+            raise ToolError(f"No Wilma news item has the ref {item_ref} in this family's archive, so it has no file "
+                            f"{number}. recent_messages and upcoming give the refs there are.")
+        got = demo.news_file(news.external_id, number, now, cfg.timezone)
+        if got is None:
+            raise ToolError(_NO_FILE.format(ref=item_ref, number=number))
+    else:
+        got, news = _news_file_from_wilma(cfg, now, source, item_ref, number, news)
+    agent = _file_filter(cfg, now, [news])
+    where = f"among the news items (Tiedotteet), on the news item \"{agent.text(news.subject) or ''}\""
+    return _file_answer(cfg, now, ref, "attachment", got, news, agent, where,
+                        {"news_item": {"ref": item_ref, "subject": agent.text(news.subject)}})
+
+
+def _news_file_from_wilma(cfg: Config, now: datetime, source: sources.Source, item_ref: str, number: int,
+                          news: Message | None) -> tuple[Any, Message]:
+    """The file `number` of the Wilma news item `item_ref`, `news` when the archive has it, read
+    from Wilma now within live_reads.py's limits, with the news item."""
+    from .collectors import wilma
+
+    tz = ZoneInfo(cfg.timezone)
     try:
         with live_reads.one(cfg, now, _last_refresh(cfg)), wilma.signed_in(cfg), _download_folder(cfg) as folder:
             if news is None:
@@ -1349,14 +1389,12 @@ def _open_news_file(cfg: Config, now: datetime, ref: str, item_ref: str, number:
         raise ToolError(e.said(tz)) from None
     except wilma.WilmaError as e:
         if e.code == "not_found":
-            raise ToolError(f"The Wilma news item {item_ref} has no file {number}: open {item_ref} lists its files "
-                            "with their refs.") from None
+            raise ToolError(_NO_FILE.format(ref=item_ref, number=number)) from None
         raise ToolError(f"Wilma couldn't be read just now: {_failure(source, str(e))}. Try again later.") from None
-    agent = _file_filter(cfg, now, [news])
-    where = f"among the news items (Tiedotteet), on the news item \"{agent.text(news.subject) or ''}\""
-    return _file_answer(cfg, now, ref, "attachment", got, news, agent, where,
-                        {"news_item": {"ref": item_ref, "subject": agent.text(news.subject)}})
+    return got, news
 
+
+_NO_FILE = "The Wilma news item {ref} has no file {number}: open {ref} lists its files with their refs."
 
 _MESSAGE_FILES = ("{ref} is a {kind}'s ref, and only a Wilma news item's files open here: the wilma CLI can't "
                   "fetch the files a Wilma message links, so the parent opens them from the message in Wilma "
@@ -1366,8 +1404,10 @@ _MESSAGE_FILES = ("{ref} is a {kind}'s ref, and only a Wilma news item's files o
 def _open_printout(cfg: Config, now: datetime, ref: str) -> dict[str, Any]:
     """The Wilma printout whose ref school_record gave, read from Wilma now, as open gives a file
     (_file_answer). Wilma lists the printouts again to find it; one whose title looks sensitive is
-    only counted and never downloaded, as school_record holds its title back."""
+    only counted and never downloaded, as school_record holds its title back. The Demo Household's
+    are made up, as its archive is, and no Wilma is read (#1256)."""
     from .collectors import wilma
+    from .demo import hosted as demo
 
     tz = ZoneInfo(cfg.timezone)
     now = now.astimezone(tz)
@@ -1377,8 +1417,15 @@ def _open_printout(cfg: Config, now: datetime, ref: str) -> dict[str, Any]:
         raise ToolError(f"{ref} can't be opened now. {e}") from None
     head = {"as_of": now.isoformat(timespec="seconds"), "ref": ref, "source": source.label(), "kind": "printout"}
     try:
-        with live_reads.one(cfg, now, _last_refresh(cfg)), wilma.signed_in(cfg), _download_folder(cfg) as folder:
-            hit = next(((s, p) for s, p in wilma.printouts(cfg)
+        with ExitStack() as reading:
+            if cfg.demo:
+                listed = demo.school_record(now, cfg.timezone).printouts or []
+            else:
+                reading.enter_context(live_reads.one(cfg, now, _last_refresh(cfg)))
+                reading.enter_context(wilma.signed_in(cfg))
+                folder = reading.enter_context(_download_folder(cfg))
+                listed = wilma.printouts(cfg)
+            hit = next(((s, p) for s, p in listed
                         if printout_reference(_str(s.get("studentNumber")) or "", _str(p.get("id")) or "") == ref),
                        None)
             if hit is None:
@@ -1389,7 +1436,8 @@ def _open_printout(cfg: Config, now: datetime, ref: str) -> dict[str, Any]:
             kid = _kid_by_name(cfg, student.get("name"))
             if cfg.ai_filter.enabled and held_back.sensitive(title):
                 return {**head, "kid": kid, "opened": False, "held_back": [_PRINTOUT_HELD], "notes": [_HELD_FILE]}
-            got = wilma.download_printout(cfg, printout.get("id"), student.get("studentNumber"), folder, FILE_MOST)
+            got = (demo.printout(printout.get("id"), now, cfg.timezone) if cfg.demo else
+                   wilma.download_printout(cfg, printout.get("id"), student.get("studentNumber"), folder, FILE_MOST))
     except live_reads.Refused as e:
         raise ToolError(e.said(tz)) from None
     except wilma.WilmaError as e:
@@ -1450,7 +1498,7 @@ def _file_answer(cfg: Config, now: datetime, ref: str, kind: str, got: Any, abou
         return {**head, **more, "file": file, "opened": False, "held_back": [],
                 "notes": [f"The file is larger than {FILE_MOST_SAID}, the most open gives, so it wasn't read: the "
                           f"parent finds it {where}, as \"{file['name']}\"."]}
-    notes = ["Read from Wilma now (as_of); nothing of it is kept."]
+    notes = [_read_now(cfg)]
     text = _file_text(got)
     if text is None:
         resource = {"type": "resource", "resource": {
@@ -1823,8 +1871,8 @@ def tools(cfg: Config) -> list[dict[str, Any]]:
     keeps (ADR 0057)."""
     if not cfg.hosted:
         return TOOLS
-    # Live Reads, a Hosted Household's only (ADR 0063); the Demo Household's answers come with #1256.
-    live = [] if cfg.demo else [_SCHOOL_RECORD, _OPEN]
+    # Live Reads, a Hosted Household's only (ADR 0063); the Demo Household's are made up (#1256).
+    live = [_SCHOOL_RECORD, _OPEN]
     out = []
     for tool in TOOLS:
         if tool["name"] == "refresh":

@@ -121,11 +121,9 @@ def test_a_hosted_household_s_agent_finds_open_after_school_record(harness, clie
     assert "open" in answers["init"]["result"]["instructions"]
 
 
-@pytest.mark.parametrize("household", ["local", "demo"])
-def test_open_is_a_hosted_household_s_only(harness, client, household):
-    if household == "demo":
-        harness.config.update(hosted=True, demo=True)
-
+def test_open_is_a_hosted_household_s_only(harness, client):
+    """The local Agent Connector keeps ADR 0055; the Demo Household's answers are
+    test_demo_household.py's (#1256)."""
     answers = client.session({"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
                              {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                               "params": {"name": "open", "arguments": {"ref": "m-000000000000"}}})

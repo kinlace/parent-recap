@@ -13,6 +13,11 @@
 # One message, the school psychologist's, has a word that makes it look sensitive
 # (sensitive_words.yaml): its evening's Brief held it back, so the archive keeps only its sender
 # and subject, as a Hosted Household's does (ADR 0057).
+#
+# A news item's `attachments` are its files on Wilma, numbered from 1 as Wilma numbers them, each
+# with the text `open` gives of it; the archive lists them by number and label only. What
+# `school_record` reads for each Kid, and the printouts `open` gives, are under `school_record` at
+# the end (#1256).
 
 kids:
   - name: Emma Lindqvist
@@ -81,6 +86,19 @@ evenings:
         subject: Outdoor day for all classes
         chat: News
         metadata: { wilma_kind: news }
+        attachments:
+          - label: Outdoor day plan.txt
+            text: |
+              Maple Hill School: outdoor day, {en:+3w}
+
+              08:15  Classes meet in their classrooms
+              08:45  Walk to Maple Park together
+              09:00  Games and orienteering by class
+              11:00  Packed lunch from the school kitchen
+              13:00  Walk back to school
+
+              Please bring: weather clothes, sturdy shoes and a water bottle.
+              If it rains hard, we stay at school and have a sports morning in the hall.
         body: |
           Dear guardians,
           on {en:+3w} the whole school has an outdoor day in Maple Park. Please dress your child for
@@ -287,3 +305,115 @@ evenings:
                 what: "Pack swimwear, a towel and a swimming cap for Leo",
                 by: "{iso:+3w}",
               }
+
+# What school_record reads for each Kid now (#1256), as the wilma CLI gives it: graded exams and
+# lesson notes dated from the day it is asked (`day` as above, lessons on weekdays), the whole
+# gradebook, and the printouts Wilma lists, each with the text open gives of it. One lesson note
+# mentions special education, so school_record holds it back and only counts it.
+school_record:
+  - kid: Emma Lindqvist
+    student_number: demo-3a-07
+    grades:
+      - day: -3w
+        subject: Mathematics
+        name: Multiplication tables 2–5
+        grade: "9"
+        teacher: Teacher Sarah Hill
+      - day: -8w
+        subject: English
+        name: Words of chapter 3
+        grade: "8+"
+        info: Very careful spelling.
+        teacher: Teacher Sarah Hill
+    notes:
+      - day: -1w
+        start: "08:15"
+        end: "09:00"
+        subject: Mathematics
+        typeLabel: Late arrival
+        teacher: Teacher Sarah Hill
+        note: Came ten minutes late; the bus was delayed.
+      - day: -4w
+        start: "12:30"
+        end: "13:15"
+        subject: Physical education
+        typeLabel: Positive feedback
+        teacher: Teacher Sarah Hill
+        note: Helped a classmate up after a fall and cheered the whole team on.
+      - day: -2w
+        start: "10:00"
+        end: "10:45"
+        subject: Reading
+        typeLabel: Note
+        teacher: Teacher Sarah Hill
+        note: Practised reading aloud with the special education teacher today.
+    gradebook:
+      - name: Mathematics
+        grade: "9"
+        children:
+          - name: Numbers and calculations
+            code: MA3.1
+            grade: "9"
+            date: "{iso:-30}"
+          - name: Measuring and geometry
+            code: MA3.2
+      - name: English
+        grade: "8"
+      - name: Visual arts
+    printouts:
+      - id: demo-emma-report
+        title: Mid-term report, 3A
+        text: |
+          Maple Hill School
+          Mid-term report, class 3A
+          Emma Lindqvist
+
+          Mathematics      9
+          English          8
+          Finnish          8
+          Environmental studies  9
+          Visual arts      good
+          Physical education     very good
+
+          Emma works carefully and helps others. Keep up the reading at home.
+  - kid: Leo Lindqvist
+    student_number: demo-1c-12
+    grades:
+      - day: -2w
+        subject: English
+        name: Spelling, words of chapter 3
+        verbalGrade: Very good
+        teacher: Teacher Tom Baker
+    notes:
+      - day: -3w
+        start: "09:00"
+        end: "09:45"
+        subject: Physical education
+        typeLabel: Forgotten kit
+        teacher: Teacher Tom Baker
+        note: Forgot his indoor shoes.
+      - day: -6w
+        start: "10:00"
+        end: "10:45"
+        subject: English
+        typeLabel: Homework not done
+        teacher: Teacher Tom Baker
+        note: ""
+    gradebook:
+      - name: English
+        grade: Good progress
+      - name: Mathematics
+        grade: Very good progress
+    printouts:
+      - id: demo-leo-report
+        title: Mid-term report, 1C
+        text: |
+          Maple Hill School
+          Mid-term report, class 1C
+          Leo Lindqvist
+
+          Mathematics      very good progress
+          English          good progress
+          Physical education     very good progress
+
+          Leo is a cheerful classmate and has learnt to read short words.

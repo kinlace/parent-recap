@@ -13,6 +13,11 @@ evenings and what is coming up in the next. No Source is read, no model is calle
 sent. The run's state says the archive's Sources, Wilma and MyClub, were read just now, so
 `list_sources` names them.
 
+Its Live Reads (ADR 0063, #1256) answer from hosted.yaml too, as its refresh does, and read no
+Wilma: `school_record` gives what `school_record` here makes up, dated from the day it is asked,
+and `open` gives a printout's or a news item's attachment's text from `printout` and `news_file`;
+its messages and news items open from its archive.
+
 Only the Demo Household may sign in to the hosted Agent Connector with a password
 (agent_oauth.py), which `sudo admin demo password` sets.
 """
@@ -33,6 +38,7 @@ from ..actions import archive
 from ..agent_grants import DEMO_ADDRESS
 from ..brief import from_archive
 from ..collectors.base import Message
+from ..collectors.wilma import Download, SchoolRecord
 from ..config import Config
 from ..state import State
 from . import day
@@ -105,7 +111,7 @@ def evenings(now: datetime, timezone: str) -> dict[str, dict[str, Any]]:
             message = Message(source=m["source"], external_id=str(m["id"]), timestamp=_at(today, m, zone),
                               sender=m.get("sender"), subject=_filled(today, m.get("subject")),
                               body=_filled(today, m["body"]), chat_name=m.get("chat"), kid_hint=m.get("kid"),
-                              metadata=_filled(today, dict(m.get("metadata") or {})))
+                              metadata=_filled(today, {**(m.get("metadata") or {}), **_files(m)}))
             if m.get("held_back"):  # as a Hosted Household's archive keeps one (ADR 0057)
                 held.append(message.external_id)
                 messages.append(held_back.as_listed(message))
@@ -127,6 +133,56 @@ def evenings(now: datetime, timezone: str) -> dict[str, dict[str, Any]]:
         out[on.isoformat()] = {"generated_at": datetime.combine(on, EVENING, zone).isoformat(), "messages": messages,
                                "summary": summary, "calendar_created": created, "delivered": True}
     return out
+
+
+def _files(m: dict[str, Any]) -> dict[str, Any]:
+    """A news item's files on Wilma as the archive lists them: each by its number and label."""
+    attached = m.get("attachments") or []
+    return {"files": [{"number": n, "label": a["label"]} for n, a in enumerate(attached, 1)]} if attached else {}
+
+
+def school_record(now: datetime, timezone: str) -> SchoolRecord:
+    """What the Demo Household's school_record reads, made up (hosted.yaml): its Kids' graded exams
+    and lesson notes dated from `now`'s day in `timezone`, their gradebooks and their printouts, as
+    the wilma CLI gives them."""
+    today = now.astimezone(ZoneInfo(timezone)).date()
+    grades: list[tuple[dict, dict]] = []
+    notes: list[tuple[dict, dict]] = []
+    gradebook: list[tuple[dict, dict]] = []
+    printouts: list[tuple[dict, dict]] = []
+    for kid in yaml.safe_load(ARCHIVE.read_text(encoding="utf-8"))["school_record"]:
+        student = {"name": kid["kid"], "studentNumber": kid["student_number"]}
+        for listed, items in ((grades, kid.get("grades")), (notes, kid.get("notes"))):
+            listed += [(student, {**_filled(today, {k: v for k, v in item.items() if k != "day"}),
+                                  "date": day(today, item["day"]).isoformat()}) for item in items or []]
+        gradebook += [(student, _filled(today, row)) for row in kid.get("gradebook") or []]
+        printouts += [(student, {"id": p["id"], "title": p["title"]}) for p in kid.get("printouts") or []]
+    return SchoolRecord(grades=grades, notes=notes, problems=0, gradebook=gradebook, printouts=printouts)
+
+
+def printout(printout_id: Any, now: datetime, timezone: str) -> Download | None:
+    """The Demo Household's printout `printout_id` as open reads it, or None when it has none."""
+    data = yaml.safe_load(ARCHIVE.read_text(encoding="utf-8"))
+    found = next((p for kid in data["school_record"] for p in kid.get("printouts") or []
+                  if p["id"] == printout_id), None)
+    return _download(f"{found['title']}.txt", found["text"], now, timezone) if found else None
+
+
+def news_file(external_id: str, number: int, now: datetime, timezone: str) -> Download | None:
+    """The file `number` of the Demo Household's news item `external_id` as open reads it, or None
+    when it has none."""
+    data = yaml.safe_load(ARCHIVE.read_text(encoding="utf-8"))
+    for evening in data["evenings"]:
+        for m in evening.get("messages") or []:
+            attached = m.get("attachments") or []
+            if str(m["id"]) == external_id and 1 <= number <= len(attached):
+                return _download(attached[number - 1]["label"], attached[number - 1]["text"], now, timezone)
+    return None
+
+
+def _download(label: str, text: str, now: datetime, timezone: str) -> Download:
+    data = _filled(now.astimezone(ZoneInfo(timezone)).date(), text).encode("utf-8")
+    return Download(label=label, content_type="text/plain", size=len(data), data=data)
 
 
 def write(cfg: Config, now: datetime) -> int:

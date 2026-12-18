@@ -129,21 +129,16 @@ def test_a_hosted_household_s_agent_finds_school_record_reading_wilma_now(harnes
     assert "school_record" in answers["init"]["result"]["instructions"]
 
 
-@pytest.mark.parametrize("household", ["local", "demo"])
-def test_school_record_is_a_hosted_household_s_only(harness, client, household):
-    """The local Agent Connector keeps ADR 0055; the Demo Household's answers come with #1256. The
-    hosted service gives every Hosted Household the same instructions, the Demo Household's too."""
-    if household == "demo":
-        harness.config.update(hosted=True, demo=True)
-
+def test_school_record_is_a_hosted_household_s_only(harness, client):
+    """The local Agent Connector keeps ADR 0055; the Demo Household's answers are
+    test_demo_household.py's (#1256)."""
     answers = client.session({"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
                              {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
                               "params": {"name": "school_record", "arguments": {}}})
 
     assert "school_record" not in [t["name"] for t in answers[2]["result"]["tools"]]
     assert answers[3]["result"]["isError"] is True
-    if household == "local":
-        assert "school_record" not in answers["init"]["result"]["instructions"]
+    assert "school_record" not in answers["init"]["result"]["instructions"]
 
 
 # ── What it reads
