@@ -1339,6 +1339,8 @@ def _open_news_file(cfg: Config, now: datetime, ref: str, item_ref: str, number:
                             "Wilma's news items open here.")
         if _wilma_kind(m) != "news":
             raise ToolError(_MESSAGE_FILES.format(ref=item_ref, kind=f"Wilma {_wilma_kind(m)}"))
+        if held := held_back.hold_back([m], words=cfg.ai_filter.enabled)[1]:
+            return _file_of_held_item(ref, now, held)
         if cfg.demo or (m.metadata.get("raw_id") and m.metadata.get("student_number")):
             news = m
     try:
@@ -1392,6 +1394,14 @@ def _news_file_from_wilma(cfg: Config, now: datetime, source: sources.Source, it
             raise ToolError(_NO_FILE.format(ref=item_ref, number=number)) from None
         raise ToolError(f"Wilma couldn't be read just now: {_failure(source, str(e))}. Try again later.") from None
     return got, news
+
+
+def _file_of_held_item(ref: str, now: datetime, held: list[Message]) -> dict[str, Any]:
+    """What open says of a file of a news item the archive holds back, such as one a Hosted
+    Household's archive kept without its text: only counted, as open says of the news item itself
+    (_opened), and the file is never read (#1327)."""
+    return {"as_of": now.isoformat(timespec="seconds"), "ref": ref, "source": "Wilma", "kind": "attachment",
+            "opened": False, "held_back": _held_back(held), "notes": [_HELD_BACK_NOTE]}
 
 
 _NO_FILE = "The Wilma news item {ref} has no file {number}: open {ref} lists its files with their refs."
