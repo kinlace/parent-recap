@@ -82,6 +82,19 @@ expect:
         kid: Eero,
         what: [[vastaa, reply, answer, 回复, 答复, aika, time, 时间]],
       }
+  calendar_events:
+    # Both class messages name a real day, so their events are fine but not required (#1297).
+    - {
+        title:
+          [metsä, retki, forest, trip, excursion, 森林, 树林, 远足, 郊游, 徒步],
+        start: 2026-10-16,
+        optional: true,
+      }
+    - {
+        title: [kuvaus, kuva, 拍照, 照相, 合影, 照片, 摄影, photo, picture],
+        start: 2026-11-02,
+        optional: true,
+      }
   notices:
     must:
       - {
