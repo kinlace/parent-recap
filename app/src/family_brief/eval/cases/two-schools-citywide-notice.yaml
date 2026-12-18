@@ -52,19 +52,24 @@ expect:
     - { kid: Eero, what: [ulko, 户外, 室外, outdoor, outside], optional: true }
     - {
         kid: [Aino, Eero, Household, 全家, Koko perhe],
-        what: [lakko, 罢工, strike, hoito, 看护, 照看, care],
+        what: [lakk, lakon, lakos, 罢工, strike, hoito, 看护, 照看, 照护, care],
         optional: true,
       }
     - {
         kid: [Aino, Eero, Household, 全家, Koko perhe],
-        what: [lakko, 罢工, strike, hoito, 看护, 照看, care],
+        what: [lakk, lakon, lakos, 罢工, strike, hoito, 看护, 照看, 照护, care],
         optional: true,
       }
   calendar_events:
     - {
         title:
-          [lakko, 罢工, strike, opetus, 停课, 无课, no teaching, no school],
+          [lakk, lakon, lakos, 罢工, strike, opetus, 停课, 无课, no teaching, no school],
         start: 2026-12-17,
+        optional: true,
+      }
+    - {
+        title: [ulko, liikunta, 户外, 体育, outdoor, physical education],
+        start: 2026-12-18,
         optional: true,
       }
   notices:
@@ -73,7 +78,7 @@ expect:
       - {
           text:
             [
-              [lakko, 罢工, strike],
+              [lakk, lakon, lakos, 罢工, strike],
               [
                 torstai,
                 "17.12",
@@ -92,7 +97,7 @@ expect:
       - {
           text:
             [
-              [lakko, 罢工, strike],
+              [lakk, lakon, lakos, 罢工, strike],
               [
                 torstai,
                 "17.12",
