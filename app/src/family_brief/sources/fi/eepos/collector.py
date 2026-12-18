@@ -260,6 +260,10 @@ def _grouped(entries: list[dict[str, Any]], school: str, kids: Mapping[str, str 
     return merged
 
 
+# An entry's sourceRefType when it is a holiday, a day of which may be the last one read (#1318).
+VACATION = "vacation"
+
+
 def events(entries: list[dict[str, Any]], school: str, kids: Mapping[str, str | None],
            tz: str, last: date | None = None) -> list[CalendarEvent]:
     """The calendar's `entries` at `school` as calendar events, their times in `tz`: one for each
@@ -273,12 +277,15 @@ def events(entries: list[dict[str, Any]], school: str, kids: Mapping[str, str | 
     out = [(key[0], _event(school, key, e, whose, ZoneInfo(tz))) for key, (e, whose) in merged.items()]
     if last is None:
         return [e for _, e in out]
-    ran = {(e.title, e.kid, e.start.date()) for _, e in out if e.all_day}
+    # Alike in what the model's periods (summarize.periods) are alike in, so one that ran the day
+    # before is read as one period with that day.
+    ran = {(e.title, e.kid, e.location, e.description, e.start.date()) for _, e in out if e.all_day}
 
-    def open_end(kind: Any, e: CalendarEvent) -> bool:
+    def may_go_on(kind: Any, e: CalendarEvent) -> bool:
+        day_before = e.start.date() - timedelta(days=1)
         return e.all_day and e.start.date() >= last and (
-            kind == "vacation" or (e.title, e.kid, e.start.date() - timedelta(days=1)) in ran)
-    return [replace(e, open_end=True) if open_end(kind, e) else e for kind, e in out]
+            kind == VACATION or (e.title, e.kid, e.location, e.description, day_before) in ran)
+    return [replace(e, open_end=True) if may_go_on(kind, e) else e for kind, e in out]
 
 
 def cancellations(entries: list[dict[str, Any]], school: str, kids: Mapping[str, str | None],
