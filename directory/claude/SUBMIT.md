@@ -16,7 +16,9 @@ The **Test & launch** step asks you to confirm you ran every tool yourself. Do i
 1. claude.ai → Settings → Connectors → **Add custom connector**. Name `Parent Recap`, URL `https://gateway.parentrecap.com/mcp`. Leave the OAuth client ID and secret empty.
 2. Click **Connect**. Parent Recap's sign-in page opens. Type `demo@parentrecap.com`, then the password (ask Zhao or Xi, sent privately), then **Allow** on the consent page.
 3. Open the connector's page: under **Tool permissions** there are seven tools, all listed as read-only: `list_sources`, `recent_messages`, `brief`, `refresh`, `upcoming`, `school_record`, `open`.
-4. In a new chat, turn the connector on (**+ → Connectors**) and ask the seven example prompts in section 4 below. Each should call the tool named there and answer from the Demo Household's data.
+4. In a new chat, turn the connector on (**+ → Connectors**) and ask the seven example prompts in section 4 below. Each should call the tool named there and answer from the Demo Household's data. `refresh` reads nothing for the Demo Household and says so.
+
+Until #1256 ships, the Demo Household gets only five tools: no `school_record` and no `open`, so prompts 6 and 7 can't run there and a reviewer on the Demo Household can't try them. Submit after #1256, or run those two on a real hosted Household and tell Zhao before submitting.
 
 If sign-in fails with "the agent's return address isn't one it registered", tell Zhao: that is a server problem to fix before submitting.
 
@@ -211,8 +213,9 @@ Mapped to Anthropic's connector review criteria (RC), the submission requirement
 ## Known risks
 
 - **Sign-up has a cap.** Sign-up is open through one public Invite Link (#1176, ADR 0059) until 25 Households are hosted; then the sign-up page says sign-up is closed for now. A parent who finds Parent Recap in the directory then can't connect it until there is room again.
-- **Wilma marks messages as read.** Wilma shows a message the evening run read as read, for the parent and for the teacher (#1177). `refresh` reads new Wilma messages as the evening run does, so Wilma then shows them as read too. `open` gives a message's text from the archive and never marks it read, and `school_record` reads only grades, lesson notes and printouts, which have no read state. Never write in any listing, reply or email that Parent Recap "marks nothing read" or "changes nothing in Wilma". The Muse answer in `directory/SUBMIT.md` still says "never marks anything read" and should not be reused.
+- **Wilma marks messages as read.** Wilma shows a message the evening run read as read, for the parent and for the teacher (#1177). `refresh` reads new Wilma messages as the evening run does, so Wilma then shows them as read too. `open` gives a message's text from the archive and never marks it read, and `school_record` reads only grades, lesson notes, the gradebook and printouts, which have no read state. Never write in any listing, reply or email that Parent Recap "marks nothing read" or "changes nothing in Wilma". The Muse answer in `directory/SUBMIT.md` still says "never marks anything read" and should not be reused.
 - **Children's school data.** The connector returns children's school and club information to their own parents and guardians: the children appear by first name, as they would if the parent pasted a school message into Claude. Other people's names are replaced and sensitive messages are held back. Anthropic's directory policy has no section on minors' data, so a reviewer may ask; the answer is that the user is the parent, the data is the parent's own, and children never use it. Keep the Demo Household and all examples free of real families.
+- **The Demo Household lacks the Live Reads** until #1256 ships: a reviewer signed in to it sees five tools, not the seven a real Household gets, and prompts 6 and 7 fail. See step 0.
 - **Claude Code sign-in** fails until #1198 is fixed. The listing also appears in Claude Code, so fix it before or soon after the listing goes live.
 - **Reconnect every 30 days.** A connection ends after 30 days and the parent signs in again. Expected, but it shows up as a "Reconnect" in Claude.
 - **The listing belongs to the submitting organization.** If Xi submits from a personal plan, the listing is tied to that account. Listing edits, the slug and the dashboard live there.
