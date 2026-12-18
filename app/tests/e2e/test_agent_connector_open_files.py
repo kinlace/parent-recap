@@ -26,7 +26,7 @@ from test_agent_connector_school_record import session_saved
 from test_wilma_hosted import one
 from test_wilma_source import FIRST, MIA
 
-from family_brief import run_lock
+from family_brief import held_back, run_lock
 from family_brief.agent_connector import printout_reference
 from family_brief.config import Config
 
@@ -293,6 +293,37 @@ def test_a_file_of_a_news_item_since_the_evening_run_is_found_in_wilma_s_list(ha
 
     assert [a[:2] for a in files.ran] == [["messages", "list"], ["news", "list"], ["news", "78"]]
     assert result["text"] == "Kuvauslupa"
+
+
+@pytest.mark.parametrize("ai_filter", [True, False])
+def test_a_file_of_a_held_back_news_item_is_only_counted_as_the_item_is_and_never_read(harness, client, files,
+                                                                                        ai_filter):
+    # A Hosted Household's archive keeps a Held-back Message without its text (#1133); Wilma still
+    # lists the news item and gives its file (#1327).
+    said = dict(body="Ohjeet huoltajille liitteenä.", sender="Rehtori Laine", subject="Kiusaamisesta välitunnilla",
+                kid="Mia", chat="news")
+    held = msg("wilma", f"news:{SCOPE}:79", "2026-09-26T09:00:00+03:00", **said,
+               metadata={"wilma_kind": "news", "raw_id": 79, "student_number": MIA_NUMBER})
+    harness.write_archive("2026-09-25", {
+        "generated_at": "2026-09-25T21:00:00+03:00", "messages": [held_back.as_listed(held)],
+        "summary": {"per_kid": []}, "calendar_created": [], "delivered": True})
+    harness.sources["wilma"].append(msg("wilma", "news:79", "2026-09-26T09:00:00+03:00", **said,
+                                        metadata={"student_number": MIA_NUMBER}))
+    files.wilma_files.files[("news", "79", "download", "resource-1")] = ("Ohjeet.txt", "text/plain", b"Ohjeet")
+    files.answers[("news", "79", "download")] = files.wilma_files.download
+    harness.config["ai_filter"] = {"enabled": ai_filter}
+
+    item = opened(client, ref_of(held))
+    result = opened(client, f"{ref_of(held)}/1")
+
+    assert not files.wilma_files.folders  # nothing downloaded
+    assert item["opened"] is False and result["opened"] is False
+    assert result["held_back"] == item["held_back"] == [{
+        "source": "Wilma", "count": 1, "where": "Read them in Wilma itself, or in the evening Brief, which lists them."}]
+    assert result["notes"] == item["notes"]
+    assert (result["ref"], result["kind"]) == (f"{ref_of(held)}/1", "attachment")
+    assert "file" not in result and "text" not in result and "news_item" not in result
+    assert "Kiusaamisesta" not in json.dumps(result, ensure_ascii=False)
 
 
 def test_a_file_number_the_news_item_hasn_t_is_said_plainly(harness, client, files):
