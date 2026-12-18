@@ -5,8 +5,12 @@ The model writes the Brief's text, and with it now and then a date with the wron
 date with a weekday next to it, in the forms English, Chinese and Finnish write them ("Thursday 18
 December", "12月18日 周四", "torstaina 18.12."), and puts the date's own weekday in its place, in the
 same form (full or short, capitalised or not, the same Finnish case). A date without its year is
-the one in the year nearest tonight. A weekday without a date beside it, or a date that doesn't
-exist, is left as written."""
+the coming one, or one a few weeks past: a Brief speaks of what's coming, so a summer date read in
+winter is next summer's (#1314). A weekday is left as written when its date can't be placed so: a
+date without its year that is neither coming within ten months nor a few weeks past, a Finnish time
+written like a date ("alkaa ke 8.10." at a sentence's end, ten past eight), a date that doesn't
+exist, or no date beside it at all. Changing a right weekday into a wrong one is worse than not
+checking."""
 from __future__ import annotations
 
 import logging
@@ -168,9 +172,23 @@ _FI_WEEKDAY = re.compile(r"(?<![\w-])(" + "|".join(sorted(_FI_WORDS, key=len, re
                          + r"|" + "|".join(_FI_SHORT) + r")(?![\w-])", re.IGNORECASE)
 
 
+# What follows a sentence's last word: the end of the text, or a space and a new sentence or line.
+_FI_SENTENCE_END = re.compile(r"$|\s*\n|\s+[A-ZÅÄÖ]")
+
+
+def _fi_time(m: re.Match[str], text: str) -> bool:
+    """Whether `m`, a date written d.mm. at a sentence's end, may as well be a time: an hour and
+    minutes a clock is set to ("Koulu alkaa ke 8.10.", ten past eight), as a time is written
+    without "klo"."""
+    return (m[2] is not None and len(m[2]) == 2 and not m[3] and int(m[1]) <= 23
+            and int(m[2]) % 5 == 0 and bool(_FI_SENTENCE_END.match(text, m.end())))
+
+
 def _fi_dates(text: str) -> list[_Day]:
     out = _iso(text)
     for m in _FI_DATE.finditer(text):
+        if _fi_time(m, text):
+            continue
         month = int(m[2]) if m[2] else _FI_MONTHS.index(m[4].lower()) + 1
         year = m[3] or m[5]
         out.append(_Day(m.start(), m.end(), month, int(m[1]), int(year) if year else None))
@@ -196,16 +214,29 @@ _LANGUAGES = {"en": _Language(_en_dates, _en_weekdays, weekday_first=True),
               "fi": _Language(_fi_dates, _fi_weekdays, weekday_first=True)}
 
 
+# How far back and ahead of tonight a date without its year is placed: a few weeks past, or the
+# coming ten months. One in between (six weeks past, say, or eleven months ahead) can't be placed
+# with confidence.
+_PAST_DAYS = 28
+_AHEAD_DAYS = 300
+
+
 def _resolved(d: _Day, tonight: date) -> date | None:
-    """`d` as a date: in its own year, or else in the year that puts it nearest `tonight`."""
-    years = [d.year] if d.year else [tonight.year - 1, tonight.year, tonight.year + 1]
-    days = []
-    for year in years:
+    """`d` as a date: in its own year, or else the coming one or one a few weeks past (#1314);
+    None when it doesn't exist or can't be placed so."""
+    if d.year:
         try:
-            days.append(date(year, d.month, d.day))
+            return date(d.year, d.month, d.day)
         except ValueError:
-            pass
-    return min(days, key=lambda day: abs((day - tonight).days), default=None)
+            return None
+    for year in (tonight.year - 1, tonight.year, tonight.year + 1):
+        try:
+            day = date(year, d.month, d.day)
+        except ValueError:
+            continue
+        if -_PAST_DAYS <= (day - tonight).days <= _AHEAD_DAYS:
+            return day
+    return None
 
 
 def _beside(w: _Weekday, dates: list[_Day], text: str, weekday_first: bool) -> _Day | None:
