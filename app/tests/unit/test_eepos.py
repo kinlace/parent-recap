@@ -105,6 +105,22 @@ def test_an_all_day_entry_on_the_last_day_read_may_go_on_past_it_and_others_may_
     assert not lesson.open_end
 
 
+def test_a_one_day_all_day_entry_on_the_last_day_read_is_one_day():
+    concert, = eepos.events([eepos_entry("Joulukonsertti", "2026-12-28", "00:00:00", "23:59:59", kind="event")],
+                            "emo", KIDS_BY_ID, "Europe/Helsinki", last=date(2026, 12, 28))
+
+    assert not concert.open_end and "may_continue_after_end" not in concert.to_dict()
+
+
+def test_an_all_day_entry_already_running_the_day_before_the_last_may_go_on_past_it():
+    camp, first = eepos.events(
+        [eepos_entry("Leiri", "2026-12-28", "00:00:00", "23:59:59", kind="event"),
+         eepos_entry("Leiri", "2026-12-27", "00:00:00", "23:59:59", kind="event")],
+        "emo", KIDS_BY_ID, "Europe/Helsinki", last=date(2026, 12, 28))
+
+    assert camp.open_end and not first.open_end
+
+
 def test_an_entry_of_none_of_the_kids_or_of_two_is_the_household_s():
     concert, group = events(eepos_entry("Pianomaraton 19", "2026-10-03", kind="event"),
                             eepos_entry("Musiikin hahmottaminen 2", "2026-10-01", students=(11, 12)))

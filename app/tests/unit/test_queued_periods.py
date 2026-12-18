@@ -1,5 +1,5 @@
-"""The Sources' events as the model reads them in `already_queued_for_calendar`: a run of all-day
-events with the same title on consecutive days is one period (#1287)."""
+"""The Sources' events as the model reads them in `already_queued_for_calendar`: a run of Eepos's
+all-day events with the same title on consecutive days is one period (#1287), and no other Source's (#1318)."""
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
@@ -50,7 +50,7 @@ def day(title: str, on: str, **kw) -> dict:
 
 def test_only_consecutive_all_day_events_alike_in_all_but_their_day_are_one():
     queued = [day("Loma", "2026-12-23"), day("Loma", "2026-12-25"), day("Loma", "2026-12-24", kid="Mia"),
-              day("Loma", "2026-12-26", source="evaka"), day("Kevätkonsertti", "2026-12-24")]
+              day("Kevätkonsertti", "2026-12-24")]
 
     assert periods(queued) == queued
 
@@ -73,3 +73,9 @@ def test_an_all_day_event_whose_end_has_a_time_is_left_as_it_is():
     odd = {**day("Loma", "2026-12-23"), "end": "2026-12-24T00:00:00+02:00"}
 
     assert periods([odd, day("Loma", "2026-12-24")]) == [odd, day("Loma", "2026-12-24")]
+
+
+def test_all_day_events_of_another_source_are_never_merged():
+    first, second = day("Matematiikan koe", "2026-12-15", source="wilma"), day("Matematiikan koe", "2026-12-16", source="wilma")
+
+    assert periods([first, second]) == [first, second]
