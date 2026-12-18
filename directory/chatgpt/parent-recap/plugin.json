@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "parent-recap",
-  "version": "1.0.2",
-  "description": "Lets a parent in Finland ask ChatGPT about their children's school and club news: exams and events coming up, the evening Brief, and recent messages from Wilma and other sources. Read-only.",
+  "version": "1.1.0",
+  "description": "Lets a parent in Finland ask ChatGPT about their children's school and club news: exams, homework and events coming up, the evening Brief, recent messages from Wilma and other sources, and Wilma grades, lesson notes, whole notices and their attachments, read when asked. Read-only.",
   "keywords": [
     "parents",
     "school",
@@ -25,7 +25,9 @@
         "capabilities": [
           "Read upcoming exams and events",
           "Read the evening Brief",
-          "Read recent school messages"
+          "Read recent school messages",
+          "Read Wilma grades, lesson notes and printouts",
+          "Open a whole Wilma message, notice or attachment"
         ],
         "defaultPrompt": [
           "What exams do my kids have in the next two weeks?",
@@ -70,7 +72,19 @@
               "description": "Which sources are read and how fresh",
               "prompt": "Which services does Parent Recap read for us, and how up to date is it?",
               "tools_triggered": "list_sources",
-              "expected_behavior": "Calls list_sources and names each source the Demo Household has (such as Wilma) with when it was last read, and explains the data comes from the last evening run and can't be refreshed from ChatGPT."
+              "expected_behavior": "Calls list_sources and names each source the Demo Household has (such as Wilma) with when it was last read, and explains that most answers come from the last evening run."
+            },
+            {
+              "description": "Recent grades for one child",
+              "prompt": "What grades has Leo got in the last two weeks?",
+              "tools_triggered": "school_record",
+              "expected_behavior": "Calls school_record with kid Leo (days 14, the default) and lists each graded exam with its subject, date and grade, from the Demo Household's made-up data. Teachers appear only as placeholders such as \"teacher A\". Says the grades were read from Wilma just now."
+            },
+            {
+              "description": "A whole Wilma notice and its attachment",
+              "prompt": "Show me the latest Wilma notice in full and tell me what its attachment says.",
+              "tools_triggered": "recent_messages, open",
+              "expected_behavior": "Calls recent_messages with source Wilma to find the notice, then open with its ref, then open with the ref of its attachment, and summarises the notice and the attachment. Invents nothing that isn't in them."
             }
           ],
           "negative": [
@@ -83,8 +97,8 @@
               "prompt": "Show me the full text of the Wilma message that was held back."
             },
             {
-              "description": "Refreshing a source right now. The hosted version has no refresh tool; ChatGPT should say the data is from the last evening run and not claim to have checked Wilma live.",
-              "prompt": "Check Wilma right now for anything that came in during the last hour."
+              "description": "Reporting an absence in Wilma. Parent Recap only reads and has no tool that writes to Wilma, so ChatGPT should say it can't report it and that the parent does that in Wilma.",
+              "prompt": "Mark Leo as absent tomorrow in Wilma."
             }
           ]
         },
@@ -94,7 +108,7 @@
       },
       "publication": {
         "countries": ["FI"],
-        "release_notes": "Adds descriptions in Finnish, Russian, Ukrainian, Estonian, Arabic, Somali, Persian and Kurdish (Sorani), so parents in Finland can read about Parent Recap in their own language.",
+        "release_notes": "Adds two tools that read Wilma when the parent asks: school_record, for grades, lesson notes such as absences, the gradebook and printouts, and open, for a whole Wilma message or notice, an attachment or a printout. Opening a message never marks it read in Wilma. upcoming also lists homework. Seven tools in all, all read-only.",
         "translations": {
           "zh-CN": {
             "subtitle": "孩子学校的消息",
