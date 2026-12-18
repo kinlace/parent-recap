@@ -66,7 +66,7 @@ THREE_EVENINGS_AGO = {
 # Tonight: Monday's changed school hours from Wilma's timetable, and the model's piano concert,
 # which names the coach who wrote.
 TONIGHT = {
-    "generated_at": "2026-09-27T21:00:00",
+    "generated_at": "2026-09-27T21:00:00+03:00",
     "messages": [
         msg("wilma", "schedule:20260927", "2026-09-27T17:00:00+03:00", "[2026-09-28 Mon · tomorrow]",
             subject="Timetable for the next school day (from 2026-09-28)", chat="schedule",
@@ -140,7 +140,7 @@ def test_the_coming_week_per_kid_with_dates_sources_and_refs(harness, client):
         for item in kid["items"]:
             assert set(item) >= {"ref", "kind", "date", "source", "text"}
             assert re.fullmatch(r"[mu]-[0-9a-f]{12}", item["ref"])
-    assert result["as_of"] == "2026-09-27T21:00:00"
+    assert result["as_of"] == "2026-09-27T21:00:00+03:00"
 
 
 def test_past_far_and_undelivered_items_are_left_out(harness, client):

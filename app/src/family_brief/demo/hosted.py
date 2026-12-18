@@ -124,7 +124,7 @@ def evenings(now: datetime, timezone: str) -> dict[str, dict[str, Any]]:
                                      + sum(1 for c in created if c["source"] == s), "error": None}
                                  for s in SOURCES},
                    "_held_back": held}
-        out[on.isoformat()] = {"generated_at": datetime.combine(on, EVENING).isoformat(), "messages": messages,
+        out[on.isoformat()] = {"generated_at": datetime.combine(on, EVENING, zone).isoformat(), "messages": messages,
                                "summary": summary, "calendar_created": created, "delivered": True}
     return out
 

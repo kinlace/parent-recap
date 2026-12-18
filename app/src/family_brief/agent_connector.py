@@ -93,7 +93,7 @@ class ToolError(Exception):
 @dataclass(frozen=True)
 class _Evening:
     day: str
-    generated_at: str | None
+    at: datetime | None  # when the evening run archived it, with its zone
     messages: list[dict[str, Any]]
     summary: Any = None
     calendar_created: list[dict[str, Any]] = field(default_factory=list)
@@ -112,13 +112,45 @@ def _archived(cfg: Config, day: date) -> dict[str, Any] | None:
 
 def _evening(day: date, data: dict[str, Any]) -> _Evening:
     """An archived evening, with what isn't of the kind the archive writes left out."""
-    generated_at, messages = data.get("generated_at"), data.get("messages")
+    messages = data.get("messages")
     created = data.get("calendar_created")
-    return _Evening(day.isoformat(), generated_at if isinstance(generated_at, str) else None,
+    return _Evening(day.isoformat(), _generated_at(data.get("generated_at")),
                     [m for m in messages if isinstance(m, dict)] if isinstance(messages, list) else [],
                     data.get("summary"),
                     [c for c in created if isinstance(c, dict)] if isinstance(created, list) else [],
                     data.get("delivered") is not False)
+
+
+def _generated_at(value: Any) -> datetime | None:
+    """An archived evening's generated_at, with its zone. One without a zone, as the evening run
+    wrote before #1222, is the computer's local time, which the run wrote it in."""
+    try:
+        at = datetime.fromisoformat(value) if isinstance(value, str) else None
+    except ValueError:
+        return None
+    return at if at is None or at.tzinfo else at.astimezone()
+
+
+def _newest(evenings: list[_Evening], tz: ZoneInfo) -> str | None:
+    """When the newest of `evenings` was archived, as every answer's as_of gives a time."""
+    return _iso(max((e.at for e in evenings if e.at), default=None), tz)
+
+
+def _last_run(cfg: Config, state: State) -> datetime | None:
+    """When the evening run last ran. The Demo Household's job only writes its archive, just after
+    midnight, so its newest evening stands for it, as the other tools' as_of give it (#1222)."""
+    if not cfg.demo:
+        return state.last_run_at
+    days = _archived_days(cfg)
+    data = _archived(cfg, days[-1]) if days else None
+    return _evening(days[-1], data).at if data is not None else None
+
+
+def _last_read(cfg: Config, state: State, source: str) -> datetime | None:
+    """When the evening run last read `source` whole, or None before its first run."""
+    if cfg.demo:
+        return _last_run(cfg, state)
+    return state.caught_up_at(source) if state.last_run_at else None
 
 
 def _evenings(cfg: Config, first: date, last: date) -> list[_Evening]:
@@ -183,6 +215,15 @@ def _hosted_sources_note() -> str:
             "so there is nothing to connect here: say so, and don't suggest connecting them.")
 
 
+def _made_of(cfg: Config) -> tuple[str, ...]:
+    """The Sources the Demo Household's archive is made of, which it names though it reads none
+    (#1155); none for any other Household."""
+    if not cfg.demo:
+        return ()
+    from .demo import hosted
+    return hosted.SOURCES
+
+
 def _refreshable(cfg: Config, source: sources.Source) -> bool:
     """Whether refresh reads `source` again: on a Hosted Household Wilma only (ADR 0060), elsewhere
     a Source where reading changes nothing (ADR 0055). The Demo Household reads none (#1155)."""
@@ -211,20 +252,15 @@ def list_sources(cfg: Config, now: datetime) -> dict[str, Any]:
     is no data yet and when the first Brief runs."""
     state = State(cfg.resolved_state_path())
     tz = ZoneInfo(cfg.timezone)
-    as_of = state.last_run_at
+    as_of = _last_run(cfg, state)
     unread = sources.unread(cfg, state)
     listed = []
-    # The Demo Household reads no Source: its archive is made of these (#1155).
-    made_of: tuple[str, ...] = ()
-    if cfg.demo:
-        from .demo import hosted
-        made_of = hosted.SOURCES
     for source in sources.available():
-        if not source.connected(cfg) and source.name not in unread and source.name not in made_of:
+        if not source.connected(cfg) and source.name not in unread and source.name not in _made_of(cfg):
             continue
         item: dict[str, Any] = {
             "source": source.name, "name": source.label(),
-            "last_read": _iso(state.caught_up_at(source.name) if as_of else None, tz),
+            "last_read": _iso(_last_read(cfg, state, source.name), tz),
             "refreshable": _refreshable(cfg, source),
         }
         if source.name in unread:
@@ -376,7 +412,7 @@ def recent_messages(cfg: Config, now: datetime, days: int = DEFAULT_DAYS, source
     items = [_item(agent, m, kids[m.source, m.external_id], tz) for m in shown]
 
     result: dict[str, Any] = {
-        "as_of": max((e.generated_at for e in evenings if e.generated_at), default=None),
+        "as_of": _newest(evenings, tz),
         "days": days,
         "messages": items,
         "held_back": _held_back(held),
@@ -464,7 +500,7 @@ def brief(cfg: Config, now: datetime, day: str | None = None) -> dict[str, Any]:
     if held:
         notes.append(_HELD_BACK_NOTE)
     notes += _filter_notes(cfg)
-    return {"date": wanted.isoformat(), "as_of": evening.generated_at, "text": agent.text(markdown),
+    return {"date": wanted.isoformat(), "as_of": _iso(evening.at, ZoneInfo(cfg.timezone)), "text": agent.text(markdown),
             "held_back": held, "notes": notes}
 
 
@@ -554,7 +590,7 @@ def refresh(cfg: Config, now: datetime, source: str | None = None) -> dict[str, 
     state = State(cfg.resolved_state_path())  # never saved
     tz = ZoneInfo(cfg.timezone)
     unread = sources.unread(cfg, state)
-    household = [s for s in sources.available() if s.connected(cfg) or s.name in unread]
+    household = [s for s in sources.available() if s.connected(cfg) or s.name in unread or s.name in _made_of(cfg)]
     if source:
         wanted = sources.named(_source_named(source))
         if wanted not in household:
@@ -611,7 +647,7 @@ def refresh(cfg: Config, now: datetime, source: str | None = None) -> dict[str, 
     shown, held = held_back.hold_back(new, words=cfg.ai_filter.enabled)
     shown.sort(key=lambda m: m.timestamp, reverse=True)
     agent = AgentFilter(cfg, [m.to_dict() for m in shown])
-    since = state.last_run_at
+    since = _last_run(cfg, state)
     refreshed = [s.label() for s in household if s.name in coverage and not coverage[s.name]["error"]]
     if refreshed:
         notes = [(f"The messages are those that came since the last evening run ({_iso(since, tz)}); "
@@ -646,9 +682,12 @@ def refresh(cfg: Config, now: datetime, source: str | None = None) -> dict[str, 
 
 def _not_refreshable(cfg: Config, source: sources.Source, state: State, tz: ZoneInfo) -> str:
     """Why `source` isn't read on a parent's request, and how fresh what the agent has of it is."""
-    last = state.caught_up_at(source.name) if state.last_run_at else None
+    last = _last_read(cfg, state, source.name)
     fresh = (f"What it had is as of the last evening run that read it, {last.astimezone(tz):%Y-%m-%d %H:%M}"
              if last else "The evening run hasn't read it yet")
+    if cfg.demo:
+        return (f"{source.label()} can't be read again: this is the Demo Household, a made-up family whose "
+                f"archive reads no Source. {fresh}; recent_messages gives it.")
     if cfg.hosted:
         return (f"{source.label()} can't be read again now: this hosted version reads only {_hosted_refreshed()} "
                 f"again on request, and {source.label()} only in the evening run. {fresh}; recent_messages gives it.")
@@ -797,7 +836,7 @@ def upcoming(cfg: Config, now: datetime, days: int = UPCOMING_DAYS, kid: str | N
             groups.append({"kid": who, "items": got})
 
     result: dict[str, Any] = {
-        "as_of": max((e.generated_at for e in evenings if e.generated_at), default=None),
+        "as_of": _newest(evenings, tz),
         "days": days,
         "from": window[0].isoformat(),
         "to": window[-1].isoformat(),
@@ -1120,7 +1159,7 @@ def open_ref(cfg: Config, now: datetime, ref: Any) -> dict[str, Any]:
             raise ToolError(f"This ref is a {label} item's. Only Wilma's messages and news items open here; "
                             f"recent_messages gives the {label} item as the evening run archived it.")
         if _wilma_kind(m) != "news" or not (m.metadata.get("raw_id") and m.metadata.get("student_number")):
-            return _opened(cfg, m, evening.generated_at, "archive", tz)
+            return _opened(cfg, m, _iso(evening.at, tz), "archive", tz)
 
     try:
         source = _wilma_read(cfg, "no Wilma message or news item")

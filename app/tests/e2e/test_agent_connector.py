@@ -19,7 +19,7 @@ import io
 import json
 import re
 import sys
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import pytest
@@ -70,7 +70,7 @@ CONTACTS = ("040 123 4567", "+358 50 765 4321", "forms.kilo.example.fi", "mike.b
 def archive(harness: Harness) -> None:
     for day, messages in (("2026-09-20", A_WEEK_AGO), ("2026-09-25", THREE_EVENINGS_AGO), ("2026-09-27", TONIGHT)):
         harness.write_archive(day, {
-            "generated_at": f"{day}T21:00:00", "messages": [m.to_dict() for m in messages],
+            "generated_at": f"{day}T21:00:00+03:00", "messages": [m.to_dict() for m in messages],
             "summary": {"per_kid": []}, "calendar_created": [], "delivered": True})
 
 
@@ -181,7 +181,7 @@ def test_the_kids_are_named_and_third_parties_are_stable_role_placeholders(harne
     assert len(letters) == len(set(letters.values())) == 5
     for item in result["messages"]:
         assert set(item) >= {"ref", "source", "kid", "date", "sender", "text"}
-    assert result["as_of"] == "2026-09-27T21:00:00"
+    assert result["as_of"] == "2026-09-27T21:00:00+03:00"
 
 
 def test_a_held_back_message_is_left_out_but_counted_with_where_to_read_it(harness, client):
@@ -229,6 +229,18 @@ def test_days_before_the_first_evening_are_not_missing(harness, client):
 
     assert result["missing_days"] == []
     assert len(result["messages"]) == len(TONIGHT)
+
+
+def test_an_evening_archived_without_a_zone_gives_its_as_of_with_the_households(harness, client):
+    # Before #1222 the evening run wrote generated_at in the computer's local time, without its zone.
+    harness.write_archive("2026-09-27", {"generated_at": "2026-09-27T21:00:00",
+                                         "messages": [m.to_dict() for m in TONIGHT]})
+
+    result = client.recent()
+
+    local = datetime.fromisoformat("2026-09-27T21:00:00").astimezone()
+    assert result["as_of"] == local.astimezone(NOW.tzinfo).isoformat()
+    assert result["as_of"].endswith("+03:00")
 
 
 def test_before_the_first_evening_run_the_agent_is_told_there_is_nothing_yet(harness, client):
@@ -388,7 +400,7 @@ def write_briefs(harness: Harness) -> None:
     for day, messages, summary in (("2026-09-20", A_WEEK_AGO, {"per_kid": []}),
                                    ("2026-09-25", THREE_EVENINGS_AGO, BRIEF_25), ("2026-09-27", TONIGHT, BRIEF_27)):
         harness.write_archive(day, {
-            "generated_at": f"{day}T21:00:00", "messages": [m.to_dict() for m in messages],
+            "generated_at": f"{day}T21:00:00+03:00", "messages": [m.to_dict() for m in messages],
             "summary": summary, "calendar_created": [], "delivered": True})
 
 
@@ -413,7 +425,7 @@ def test_the_latest_brief_through_the_ai_filter(harness, client):
 
     result = brief(client)
 
-    assert result["date"] == "2026-09-27" and result["as_of"] == "2026-09-27T21:00:00"
+    assert result["date"] == "2026-09-27" and result["as_of"] == "2026-09-27T21:00:00+03:00"
     text = result["text"]
     assert "Gym clothes for tomorrow" in text and "Mia" in text and "3B parents" in text
     for name in THIRD_PARTIES:

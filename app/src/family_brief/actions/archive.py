@@ -32,7 +32,8 @@ def write(cfg: Config, date_str: str, messages: list[Message], brief: Brief, not
     held = set(notes.held_back or []) if cfg.hosted else set()
     json_path.write_text(json.dumps(
         {
-            "generated_at": datetime.now().isoformat(),
+            # With its zone, so the Agent Connector's as_of says it as every other time (#1222).
+            "generated_at": datetime.now(ZoneInfo(cfg.timezone)).isoformat(timespec="seconds"),
             "messages": [held_back.as_listed(m) if m.external_id in held else m.to_dict() for m in messages],
             "summary": to_archive(brief, notes),
             "calendar_created": calendar_created,

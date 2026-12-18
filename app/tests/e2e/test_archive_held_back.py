@@ -90,7 +90,10 @@ def test_on_a_family_s_own_computer_a_held_back_message_is_archived_whole(harnes
 
     assert harness.run() == 0
 
-    archived = by_id(raw(harness))
+    data = raw(harness)
+    # With the Household's zone, as the Agent Connector's as_of gives it (#1222).
+    assert data["generated_at"] == "2026-09-27T21:00:00+03:00"
+    archived = by_id(data)
     assert "pedagoginen selvitys on valmis" in archived["1103"]["body"]
     assert "kiusattu" in archived["message:812"]["body"]
     assert archived["1:3"]["body"] and "held_back" not in archived["1:3"]["metadata"]
