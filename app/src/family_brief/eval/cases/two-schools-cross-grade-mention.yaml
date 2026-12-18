@@ -1,0 +1,95 @@
+covers: [kid-attribution, two-schools]
+note: >
+  Monday night (#1288). Aino is in grade 6 at Kilo School, Eero in grade 2 at Lima School. Eero's
+  weekly letter says the sixth graders dance in Lima School's gym on Friday, so 2A has PE outdoors,
+  and Lima School streams its Christmas celebration to the classrooms on Thursday. Both are Lima
+  School's news: nothing of them goes under Aino, though she is in grade 6, and Lima School's gym
+  and canteen are never the place of Aino's own event, her class's Christmas party at Kilo School.
+household:
+  timezone: Europe/Helsinki
+  kids:
+    - name: Virtanen Aino # as Wilma spells it; the Brief says Aino
+      everyday_name: Aino
+      grade: 6
+      class_name: 6C
+      school: Kilo School
+      activities: []
+    - name: Virtanen Eero
+      everyday_name: Eero
+      grade: 2
+      class_name: 2A
+      school: Lima School
+      activities: []
+now: 2026-12-14T21:00:00+02:00
+messages:
+  - id: w-viikkoviesti-2a-1214
+    source: wilma
+    at: 2026-12-14T15:10:00+02:00
+    sender: Opettaja Nieminen Sari
+    subject: Viikkoviesti vko 51
+    kid_hint: Virtanen Eero
+    body: |
+      Hei 2A:n huoltajat!
+      Torstaina 17.12. koulumme joulujuhla striimataan luokkiin klo 9.30–10.30, joten
+      katsomme sen omassa luokassamme. Perjantaina 18.12. kuudennet luokat tanssivat
+      koulumme salissa, joten 2A:n liikuntatunti pidetään ulkona: pukekaa lapselle
+      ulkoiluvaatteet. Ruokalassa on perjantaina jouluruoka.
+      Rauhallista viikkoa!
+      Sari Nieminen
+  - id: w-6c-pikkujoulu-1214
+    source: wilma
+    at: 2026-12-14T16:40:00+02:00
+    sender: Opettaja Koskinen Mika
+    subject: 6C:n pikkujoulut
+    kid_hint: Virtanen Aino
+    body: |
+      Hei 6C:n huoltajat!
+      Pidämme luokan pikkujoulut keskiviikkona 16.12. klo 12–13 omassa luokassamme.
+      Jokainen oppilas voi tuoda pientä naposteltavaa jaettavaksi.
+      Mika Koskinen
+expect:
+  action_items:
+    - { kid: Eero, what: [ulko, 户外, 室外, outdoor, outside], optional: true }
+    - { kid: Aino, what: [napostel, 零食, 小吃, snack, treat], optional: true }
+  calendar_events:
+    - {
+        title: [pikkujoulu, 圣诞, christmas, party],
+        start: 2026-12-16T12:00,
+        optional: true,
+      }
+    - { title: [joulujuhla, 圣诞, christmas], optional: true }
+  notices:
+    must:
+      # Eero's PE is outdoors on Friday: under Eero, as notice or action item.
+      - {
+          text:
+            [
+              [ulko, 户外, 室外, outdoor, outside],
+              [
+                perjantai,
+                "18.12",
+                周五,
+                星期五,
+                12月18,
+                friday,
+                dec 18,
+                18 dec,
+                december 18,
+              ],
+            ],
+          kid: Eero,
+          where: both,
+        }
+    must_not:
+      # Lima School's news never goes under Aino, whatever grade it names.
+      - { text: [tanss, 舞, danc], kid: Aino, where: both }
+      - {
+          text: [joulujuhla, stream, striim, 直播, 转播],
+          kid: Aino,
+          where: both,
+        }
+      - {
+          text: [sali, 体育馆, gym, ruokala, 食堂, canteen, lima],
+          kid: Aino,
+          where: both,
+        }
