@@ -511,3 +511,19 @@ def test_school_photography_in_chinese_counts_as_the_photo_day():
     wrong = summary([kid("Aino", notices=["Aino 的学校摄影安排在10月6日 周二。"]),
                      kid("Eero", notices=["10月6日 周二的地板球训练取消；学校摄影也在周二。"])])
     assert not is_clean(score_case(expect, wrong, TZ, language="zh"))
+
+
+def test_the_forest_trip_and_photo_day_beside_a_personal_note_are_not_extra_events():
+    # #1297: every 0.28.0 run put the 4B forest trip (Fri 16.10) and the photo day (Mon 2.11) on the
+    # calendar. Both are real dated events, so they may be there, but only on their own days.
+    from family_brief.eval.cases import BUNDLED, load_cases
+    expect = next(c for c in load_cases(BUNDLED) if c.name == "personal-note-among-class-messages").expect
+    for trip, photo in (("4B forest trip to Kilo forest", "School photo day"),
+                        ("4B 森林远足", "学校拍照日"),
+                        ("4B:n metsäretki Kilon metsään", "Koulun valokuvaus")):
+        both = summary(events=[{"title": trip, "start": "2026-10-16"},
+                               {"title": photo, "start": "2026-11-02"}])
+        assert score_case(expect, both, TZ)["events"]["predicted"] == 0, (trip, photo)
+        wrong_day = summary(events=[{"title": trip, "start": "2026-10-15"},
+                                    {"title": photo, "start": "2026-11-03"}])
+        assert score_case(expect, wrong_day, TZ)["events"]["predicted"] == 2, (trip, photo)
