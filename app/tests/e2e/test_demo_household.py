@@ -72,6 +72,31 @@ def test_for_any_today_the_four_tools_answer_from_its_archive(harness, client, d
     assert [(h["source"], h["count"]) for h in brief["held_back"]] == [("Wilma", 1)]
 
 
+def test_every_answer_says_how_fresh_its_data_is_alike(harness, client):
+    # #1222: its job runs at 00:05, but its newest evening is last night's at 21:00.
+    noon = run_job(harness, "2026-12-13")
+
+    with time_machine.travel(noon, tick=False):
+        sources = client.sources()
+        recent = client.recent()
+        upcoming = client.answer("upcoming")
+        brief = client.answer("brief")
+        refreshed = client.answer("refresh")
+        wilma = client.call("refresh", source="Wilma")
+
+    evening = "2026-12-12T21:00:00+02:00"
+    assert sources["as_of"] == recent["as_of"] == upcoming["as_of"] == brief["as_of"] == evening
+    assert {s["last_read"] for s in sources["sources"]} == {evening}
+    assert refreshed["as_of"] == noon.isoformat() and refreshed["since"] == evening
+    # Nothing is read again, and not_refreshed says why for each of its Sources, as its notes say.
+    assert refreshed["refreshed"] == []
+    assert sorted(n["source"] for n in refreshed["not_refreshed"]) == ["MyClub", "Wilma"]
+    for n in refreshed["not_refreshed"]:
+        assert "Demo Household" in n["why"] and "2026-12-12 21:00" in n["why"], n
+    assert any("not_refreshed says why" in note for note in refreshed["notes"])
+    assert wilma["isError"] is True and "Demo Household" in text_of(wilma)
+
+
 def test_its_job_reads_no_source_calls_no_model_and_sends_nothing(harness):
     run_job(harness, "2026-09-27")
 
