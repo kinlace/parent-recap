@@ -33,7 +33,7 @@ T = TypeVar("T")
 KINDS = {"P": "phone", "E": "email", "L": "link", "N": "person"}
 
 # Fields that hold ids, which the model cites by value.
-IDS = frozenset({"id", "external_id", "refs"})
+IDS = frozenset({"id", "external_id", "refs", "replaces"})
 
 # For the model's instructions, wherever a payload has placeholders.
 INSTRUCTION = ("People's names (other than the kids'), phone numbers, email addresses and links are placeholders "
