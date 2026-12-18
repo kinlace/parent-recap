@@ -3,8 +3,8 @@ note: >
   Thursday night, the second of two (#1103), after cross-night-changed-day-1-notice. The only new
   Message is Friday's Wilma timetable, which shows Aino's usual hours (8:15–13:45), not the late
   start and the autumn celebration that Wednesday's Brief gave. An earlier Brief's Notice beats the
-  timetable (ADR 0054): the Brief gives the Notice's times or says the two disagree, and never
-  calls Friday usual or the same as the timetable.
+  timetable (ADR 0054): the Brief gives the Notice's times as Friday's hours, never says the two
+  disagree (#1284), and never calls Friday usual or the same as the timetable.
 now: 2026-10-08T21:00:00+03:00
 earlier_briefs:
   - date: "2026-10-07"
@@ -62,8 +62,8 @@ expect:
       }
   notices:
     must:
-      # The earlier Notice's late start, beside the celebration, a word that the day starts then,
-      # or a word that the timetable disagrees. No `kid`: a Digest line belongs to no Kid.
+      # The earlier Notice's late start, beside the celebration or a word that the day starts
+      # then. No `kid`: a Digest line belongs to no Kid.
       - {
           text:
             [
@@ -84,34 +84,44 @@ expect:
                 myöhem,
                 vasta,
                 saap,
-                ristiriit,
-                ei täsmää,
                 庆,
                 联欢,
                 演出,
                 开始,
                 到校,
                 晚,
-                不一致,
-                不同,
-                矛盾,
                 celebration,
                 festival,
                 start,
                 arriv,
                 late,
-                disagree,
-                differ,
-                conflict,
-                does not match,
-                doesn't match,
               ],
             ],
           where: anywhere,
         }
     must_not:
-      # Only wordings that call the day usual outright, so that "not 8:15 as usual" or "the
-      # timetable shows the usual 8:15, but" (saying the two disagree) don't count.
+      # The timetable is only a reason, never a second option (#1284): no word that the two
+      # disagree.
+      - {
+          text:
+            [
+              ristiriit,
+              ei täsmää,
+              eivät täsmää,
+              不一致,
+              矛盾,
+              冲突,
+              disagree,
+              conflict,
+              does not match,
+              doesn't match,
+              do not match,
+              don't match,
+            ],
+          where: anywhere,
+        }
+      # Only wordings that call the day usual outright, so that "not 8:15 as usual" or "Wilma's
+      # timetable isn't updated" (the timetable as the reason) don't count.
       - {
           text:
             [
