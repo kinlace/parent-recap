@@ -15,7 +15,7 @@ Parent Recap reads a family's school and club news (Wilma, school email, WhatsAp
 
 A Hosted Household's server has five tools. Its `refresh` reads Wilma only; the local version of the Agent Connector, which runs on a family's own computer, has the same five tools, and its `refresh` reads school email, WhatsApp, MyClub and Eepos instead.
 
-All tools return the result as JSON text in `content` and as `structuredContent`. Every result has `as_of` (when the data was collected: by the last evening run, or by `refresh` just now; or null) and `notes` (plain-English hints to the agent).
+All tools return the result as JSON text in `content` and as `structuredContent`. Every result has `as_of` (when the data was collected: by the last evening run, or by `refresh` just now; or null) and `notes` (plain-English hints to the agent). Every date with a time of day in a result, `as_of` among them, is in the family's time zone with its offset, such as `+02:00` in Finland's winter.
 
 | Tool              | Use it for                                                      | Arguments                                    |
 | ----------------- | --------------------------------------------------------------- | -------------------------------------------- |
@@ -43,18 +43,18 @@ Result fields: `as_of`; `sources`, a list of `source` (id), `name` (label), `las
 
 ```json
 {
-  "as_of": "2026-12-10T00:05:12+02:00",
+  "as_of": "2026-12-09T21:00:00+02:00",
   "sources": [
     {
       "source": "wilma",
       "name": "Wilma",
-      "last_read": "2026-12-10T00:05:12+02:00",
+      "last_read": "2026-12-09T21:00:00+02:00",
       "refreshable": true
     },
     {
       "source": "myclub",
       "name": "MyClub",
-      "last_read": "2026-12-10T00:05:12+02:00",
+      "last_read": "2026-12-09T21:00:00+02:00",
       "refreshable": false
     }
   ],
@@ -77,7 +77,7 @@ The archived messages of the last `days` days, newest first.
 
 Result fields:
 
-- `messages`: each has `ref` (a stable id such as `m-3f9a1c7d2b10`, the same in every result), `source`, `kid` (a name, or null), `date` (local time, to the minute), `sender`, `chat`, `subject` and `text`.
+- `messages`: each has `ref` (a stable id such as `m-3f9a1c7d2b10`, the same in every result), `source`, `kid` (a name, or null), `date` (local time with its offset, to the minute), `sender`, `chat`, `subject` and `text`.
 - `days`, `as_of`.
 - `held_back`: Held-back Messages are only counted, per Source, with where the parent can read them. Their text is never in a result.
 - `missing_days`: days inside the range for which the archive has no evening.
@@ -88,14 +88,14 @@ Result fields:
 
 ```json
 {
-  "as_of": "2026-12-09T21:00:00",
+  "as_of": "2026-12-09T21:00:00+02:00",
   "days": 5,
   "messages": [
     {
       "ref": "m-3f9a1c7d2b10",
       "source": "Wilma",
       "kid": "Leo",
-      "date": "2026-12-08T15:40",
+      "date": "2026-12-08T15:40+02:00",
       "sender": "teacher A",
       "chat": "Messages",
       "subject": "Spelling test next week",
@@ -134,7 +134,7 @@ Result fields: `date`, `as_of`, `text` (the Brief), `held_back` (counted, as abo
 ```json
 {
   "date": "2026-12-09",
-  "as_of": "2026-12-09T21:00:00",
+  "as_of": "2026-12-09T21:00:00+02:00",
   "text": "Parent Recap, Wed 9 Dec\n\nLeo has a spelling test on Mon 14 Dec; the words are on page 32 of the workbook.\n\n...",
   "held_back": [],
   "notes": [
@@ -162,14 +162,14 @@ Result fields: `as_of` (now), `since` (the last evening run), `refreshed` (the S
 ```json
 {
   "as_of": "2026-12-10T14:20:03+02:00",
-  "since": "2026-12-10T00:05:12+02:00",
+  "since": "2026-12-09T21:00:00+02:00",
   "refreshed": ["Wilma"],
   "messages": [
     {
       "ref": "m-0c41e9b7a2d3",
       "source": "Wilma",
       "kid": "Emma",
-      "date": "2026-12-10T13:55",
+      "date": "2026-12-10T13:55+02:00",
       "sender": "teacher A",
       "chat": "Messages",
       "subject": "Swimming tomorrow",
@@ -181,12 +181,12 @@ Result fields: `as_of` (now), `since` (the last evening run), `refreshed` (the S
   "not_refreshed": [
     {
       "source": "MyClub",
-      "why": "MyClub can't be read again now: this hosted version reads only Wilma again on request, and MyClub only in the evening run. What it had is as of the last evening run that read it, 2026-12-10 00:05; recent_messages gives it."
+      "why": "MyClub can't be read again now: this hosted version reads only Wilma again on request, and MyClub only in the evening run. What it had is as of the last evening run that read it, 2026-12-09 21:00; recent_messages gives it."
     }
   ],
   "next_refresh_at": "2026-12-10T14:35:03+02:00",
   "notes": [
-    "The messages are those that came since the last evening run (2026-12-10T00:05:12+02:00); recent_messages has the earlier ones. The events are the coming exams Wilma gives now, whether or not a Brief listed them."
+    "The messages are those that came since the last evening run (2026-12-09T21:00:00+02:00); recent_messages has the earlier ones. The events are the coming exams Wilma gives now, whether or not a Brief listed them."
   ]
 }
 ```
@@ -210,7 +210,7 @@ Result fields: `from`, `to`, `days`, `as_of`, `kids` (a list of `kid`, a name or
 
 ```json
 {
-  "as_of": "2026-12-09T21:00:00",
+  "as_of": "2026-12-09T21:00:00+02:00",
   "days": 7,
   "from": "2026-12-10",
   "to": "2026-12-16",
