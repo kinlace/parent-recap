@@ -519,11 +519,13 @@ def test_the_forest_trip_and_photo_day_beside_a_personal_note_are_not_extra_even
     from family_brief.eval.cases import BUNDLED, load_cases
     expect = next(c for c in load_cases(BUNDLED) if c.name == "personal-note-among-class-messages").expect
     for trip, photo in (("4B forest trip to Kilo forest", "School photo day"),
-                        ("4B 森林远足", "学校拍照日"),
-                        ("4B:n metsäretki Kilon metsään", "Koulun valokuvaus")):
-        both = summary(events=[{"title": trip, "start": "2026-10-16"},
+                        ("4B 秋游", "学校拍照日"),
+                        ("4B:n retkipäivä", "Koulun valokuvaus")):
+        both = summary(events=[{"title": trip, "start": "2026-10-16T08:15:00"},
                                {"title": photo, "start": "2026-11-02"}])
-        assert score_case(expect, both, TZ)["events"]["predicted"] == 0, (trip, photo)
+        s = score_case(expect, both, TZ)
+        assert s["events"]["predicted"] == 0, s
         wrong_day = summary(events=[{"title": trip, "start": "2026-10-15"},
                                     {"title": photo, "start": "2026-11-03"}])
-        assert score_case(expect, wrong_day, TZ)["events"]["predicted"] == 2, (trip, photo)
+        s = score_case(expect, wrong_day, TZ)
+        assert s["events"]["predicted"] == 2, s
