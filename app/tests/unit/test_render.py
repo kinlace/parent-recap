@@ -654,3 +654,27 @@ def test_an_evening_with_no_re_reminders_has_no_block():
     [mail] = mails(render.brief(night, [render.Version(t, [PARENT], night.brief)], []))
 
     assert "Don't forget" not in mail.text and "Don't forget" not in mail.html
+
+
+@pytest.mark.parametrize("language, wrong, right", [
+    ("en", "Futsal practice on December 18, Thursday is cancelled.",
+     "Futsal practice on December 18, Friday is cancelled."),
+    ("zh", "12月18日 周四的五人足球训练取消。", "12月18日 周五的五人足球训练取消。"),
+    ("fi", "Futsalharjoitukset 18.12. torstai on peruttu.", "Futsalharjoitukset 18.12. perjantai on peruttu."),
+])
+def test_a_weekday_the_model_wrote_beside_a_date_is_the_date_s_own(language, wrong, right):
+    # The #1244 real-data check: the Brief wrote Thursday for Friday 18 December 2026 (#1303).
+    t = TEXT[language]
+    brief = parse({"message_digest": wrong,
+                   "per_kid": [{"kid": "Mia", "notices": [{"text": wrong}], "action_items": [{"what": wrong}]}],
+                   "calendar_events": [{"title": wrong, "start": "2026-12-18", "description": wrong}],
+                   "group_digests": [{"group": "Futsal", "text": wrong}],
+                   "personal_notes": [{"kid": "Mia", "text": wrong}]})
+    night = brief_of(brief, t)
+
+    [mail] = mails(render.brief(night, [render.Version(t, [PARENT], night.brief)], []))
+
+    for body in (mail.text, html.unescape(mail.html), night.text()):
+        assert wrong not in body
+        assert body.count(right) == 6  # Digest, Action Item, event's title and details, group, Personal Note
+    assert brief.digest == wrong  # the Brief as the model wrote it, which the archive keeps
