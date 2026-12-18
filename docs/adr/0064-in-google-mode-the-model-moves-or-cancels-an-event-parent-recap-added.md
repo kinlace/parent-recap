@@ -18,7 +18,7 @@ The Brief lists a moved event among the new calendar events, at its new time, as
 
 ## Consequences
 
-- A message can, through the model, move or remove an event Parent Recap added, never another one. A message that tries to steer the model is reported, as before (ADR 0013); at worst it moves or removes an event Parent Recap wrote, which Google keeps in the calendar's bin for 30 days.
+- A message can, through the model, move or remove an event Parent Recap added, never another one. A message that tries to steer the model is reported, as before (ADR 0013); at worst it moves or removes an event Parent Recap wrote, Google's help says a deleted event "stays in that calendar's trash for 30 days" ([Delete an event](https://support.google.com/calendar/answer/37113?hl=en&co=GENIE.Platform%3DDesktop)); it doesn't say whether that holds for an event deleted through the API, as here.
 - Only events in the next `google_calendar.lookahead_days_context` days (7 by default) can be moved or cancelled; one further off is added again, as before.
 - On the rare night the change isn't made (Google fails and the events go out as `.ics`, the event was deleted meanwhile, the model cited an id the program drops), the old event stays while the Brief no longer says the calendar still has it.
 - A moved event already written at its new time (by a night before this, or one that didn't say it replaces the old one) is skipped as written, and the old one stays.
