@@ -23,6 +23,7 @@ TONIGHT = date(2026, 12, 16)  # a Wednesday; 18 December 2026 is a Friday
     ("en", "on Monday, 18 December 2027", "on Saturday, 18 December 2027"),
     ("en", "2026-12-18 (Thu)", "2026-12-18 (Fri)"),
     ("en", "Mon 5 Jan and Sun 18 Dec", "Tue 5 Jan and Fri 18 Dec"),
+    ("en", "Futsal — Thursday 18 December", "Futsal — Friday 18 December"),  # a dash, not a range
     # Chinese
     ("zh", "12月18日 周四", "12月18日 周五"),
     ("zh", "12月18日（星期四）", "12月18日（星期五）"),
@@ -51,6 +52,14 @@ def test_the_weekday_beside_a_date_is_the_date_s_own(language, written, right):
     ("zh", "12月20日周天"),  # Sunday, as 周天 writes it
     ("fi", "pe 18.12."),
     ("fi", "to klo 18.30."),  # a time, not a date
+    # a range's ends name the whole range, not the day beside them
+    ("en", "14–18 December, Mon–Fri"),
+    ("en", "Mon-Thu 18 December"),
+    ("en", "December 18-19, Thursday"),
+    ("zh", "12月14日-12月18日 周一至周五"),
+    ("fi", "14.–18.12. ma–pe"),
+    # an English short form in lower case is a word
+    ("en", "18 December, sun expected"),
 ])
 def test_what_is_left_as_written(language, written):
     assert fixed(written, language, TONIGHT) == written

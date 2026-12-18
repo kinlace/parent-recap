@@ -667,14 +667,19 @@ def test_a_weekday_the_model_wrote_beside_a_date_is_the_date_s_own(language, wro
     t = TEXT[language]
     brief = parse({"message_digest": wrong,
                    "per_kid": [{"kid": "Mia", "notices": [{"text": wrong}], "action_items": [{"what": wrong}]}],
-                   "calendar_events": [{"title": wrong, "start": "2026-12-18", "description": wrong}],
+                   "calendar_events": [{"title": wrong, "start": "2026-12-18", "description": wrong,
+                                        "location": wrong}],
                    "group_digests": [{"group": "Futsal", "text": wrong}],
                    "personal_notes": [{"kid": "Mia", "text": wrong}]})
+    # The Week Ahead repeats an earlier Brief's words as the model wrote them.
+    brief.week = [week_ahead.WeekItem(date(2026, 9, 29), "Mia", wrong, time="17:00", detail=wrong)]
     night = brief_of(brief, t)
 
     [mail] = mails(render.brief(night, [render.Version(t, [PARENT], night.brief)], []))
 
     for body in (mail.text, html.unescape(mail.html), night.text()):
         assert wrong not in body
-        assert body.count(right) == 6  # Digest, Action Item, event's title and details, group, Personal Note
+        # Digest, Action Item, the event's title, place and details, group, Personal Note, and the
+        # Week Ahead's item and its detail
+        assert body.count(right) == 9
     assert brief.digest == wrong  # the Brief as the model wrote it, which the archive keeps
