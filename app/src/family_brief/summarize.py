@@ -278,15 +278,16 @@ def _for_the_model(m: Message) -> dict[str, Any]:
     return out
 
 
-def _period_key(ev: dict) -> tuple | None:
+def _period_key(ev: dict[str, Any]) -> tuple[Any, ...] | None:
     """What a queued all-day event shares with the other days of its period; None for a timed one."""
-    start = ev.get("start")
-    if not (isinstance(start, str) and len(start) == 10):
+    def a_day(v: Any) -> bool:
+        return isinstance(v, str) and len(v) == 10
+    if not (a_day(ev.get("start")) and (ev.get("end") is None or a_day(ev.get("end")))):
         return None
     return tuple(ev.get(k) for k in ("source", "title", "kid", "location", "description"))
 
 
-def periods(queued: list[dict]) -> list[dict]:
+def periods(queued: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The Sources' queued events as the model reads them: a run of all-day events on consecutive
     days alike in all but their day, such as a holiday Eepos gives one entry a day, as one from its
     first day to its last, with the first one's id, in the place of its first day. It may go on
@@ -390,8 +391,8 @@ def _build_prompt(cfg: Config, messages: list[Message], upcoming_events: list[di
         "title or description says what matters, tell what it means (Päiväkoti kiinni: the daycare is "
         "closed).\n"
         f"An event with `{OPEN_END}` is on the last day its Source reads ahead, so it may go on after "
-        "its `end` (its `start` when it has none): say it lasts at least until then, and never tell its "
-        "end as changed or later than an earlier Brief said.\n"
+        "its `end` (its `start` when it has none): say it lasts at least until then, and never tell a "
+        "later end than an earlier Brief gave as a change: the Source shows one more day each evening.\n"
         "Don't add calendar_events for the events in `already_queued_for_calendar` (a match or training "
         "already listed there must not be repeated). "
         "Produce the JSON as the system instructions say.\n\n"
