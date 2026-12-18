@@ -255,8 +255,9 @@ def list_sources(cfg: Config, now: datetime) -> dict[str, Any]:
     as_of = _last_run(cfg, state)
     unread = sources.unread(cfg, state)
     listed = []
+    made_of = _made_of(cfg)
     for source in sources.available():
-        if not source.connected(cfg) and source.name not in unread and source.name not in _made_of(cfg):
+        if not source.connected(cfg) and source.name not in unread and source.name not in made_of:
             continue
         item: dict[str, Any] = {
             "source": source.name, "name": source.label(),
@@ -500,8 +501,8 @@ def brief(cfg: Config, now: datetime, day: str | None = None) -> dict[str, Any]:
     if held:
         notes.append(_HELD_BACK_NOTE)
     notes += _filter_notes(cfg)
-    return {"date": wanted.isoformat(), "as_of": _iso(evening.at, ZoneInfo(cfg.timezone)), "text": agent.text(markdown),
-            "held_back": held, "notes": notes}
+    return {"date": wanted.isoformat(), "as_of": _iso(evening.at, ZoneInfo(cfg.timezone)),
+            "text": agent.text(markdown), "held_back": held, "notes": notes}
 
 
 def _here(cfg: Config) -> str:
@@ -590,7 +591,8 @@ def refresh(cfg: Config, now: datetime, source: str | None = None) -> dict[str, 
     state = State(cfg.resolved_state_path())  # never saved
     tz = ZoneInfo(cfg.timezone)
     unread = sources.unread(cfg, state)
-    household = [s for s in sources.available() if s.connected(cfg) or s.name in unread or s.name in _made_of(cfg)]
+    made_of = _made_of(cfg)
+    household = [s for s in sources.available() if s.connected(cfg) or s.name in unread or s.name in made_of]
     if source:
         wanted = sources.named(_source_named(source))
         if wanted not in household:

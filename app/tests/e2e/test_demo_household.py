@@ -2,7 +2,9 @@
 its fixture archive dated from today instead of running the evening run, reading no Source,
 calling no model and sending nothing; and for whatever day that is, the Agent Connector's four
 tools answer from it, through the same test MCP client over stdio as test_agent_connector.py:
-recent messages, upcoming exams and events, a Brief, and the Sources it is made of."""
+recent messages, upcoming exams and events, a Brief, and the Sources it is made of. Each gives how
+fresh its data is as the same evening, with its zone, and refresh's not_refreshed says why each
+Source isn't read (#1222)."""
 from __future__ import annotations
 
 import json
