@@ -15,6 +15,7 @@ import asyncio
 import json
 import time
 from collections.abc import Awaitable, Callable
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -241,7 +242,17 @@ def test_after_the_mac_wakes_it_connects_again_at_once(tmp_path, acme, clocks, m
     run(scenario)
 
 
-def test_while_the_gateway_cant_be_reached_it_tries_again_ever_more_slowly_up_to_a_cap(tmp_path, acme):
+def test_while_the_gateway_cant_be_reached_it_tries_again_ever_more_slowly_up_to_a_cap(tmp_path, acme, monkeypatch):
+    # The waits the process asks for, not the gaps a busy runner measures between tries (#1322).
+    monkeypatch.setattr(relay_process, "JITTER", 0.0)
+    waits: list[float] = []
+    pause = relay_process.Resident._pause
+
+    async def recorded(self: relay_process.Resident, seconds: float) -> None:
+        waits.append(seconds)
+        await pause(self, seconds)
+    monkeypatch.setattr(relay_process.Resident, "_pause", recorded)
+
     async def scenario() -> None:
         relay = await gateway(tmp_path, FakeKeys())
         acme.validate_at = relay.sni_address
@@ -249,10 +260,8 @@ def test_while_the_gateway_cant_be_reached_it_tries_again_ever_more_slowly_up_to
         cable.is_down = True
         mac = Mac(tmp_path, acme, lambda: cable.url)
 
-        await until(lambda: len(cable.connections) >= 8)
-        gaps = [b - a for a, b in zip(cable.connections, cable.connections[1:])]
-        assert gaps[0] < gaps[2] < gaps[4]  # doubling
-        assert max(gaps) < relay_process.LONGEST_RETRY * 1.25 + 0.2  # capped, with a little jitter
+        await until(lambda: len(waits) >= 7)
+        assert waits[:7] == [0.05, 0.1, 0.2, 0.4, 0.4, 0.4, 0.4]  # doubling from FIRST_RETRY, capped
 
         cable.is_down = False  # the network is back
         await served(relay, mac, acme)
@@ -260,6 +269,15 @@ def test_while_the_gateway_cant_be_reached_it_tries_again_ever_more_slowly_up_to
         await relay.stop()
 
     run(scenario)
+
+
+@pytest.mark.parametrize("draw", [0.0, 0.5, 0.999])
+def test_the_jitter_adds_at_most_its_share_to_each_wait(monkeypatch, draw):
+    monkeypatch.setattr(relay_process, "random", SimpleNamespace(random=lambda: draw))
+    waits = [relay_process._backoff(failures) for failures in range(1, 9)]
+    plain = [0.05, 0.1, 0.2, 0.4, 0.4, 0.4, 0.4, 0.4]
+    assert waits == pytest.approx([w * (1 + relay_process.JITTER * draw) for w in plain])
+    assert max(waits) < relay_process.LONGEST_RETRY * (1 + relay_process.JITTER)
 
 
 def test_after_waking_it_tries_at_once_rather_than_waiting_out_its_pause(tmp_path, acme, clocks, monkeypatch):
