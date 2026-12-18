@@ -76,6 +76,7 @@ def test_an_all_day_event_whose_end_has_a_time_is_left_as_it_is():
 
 
 def test_all_day_events_of_another_source_are_never_merged():
-    first, second = day("Matematiikan koe", "2026-12-15", source="wilma"), day("Matematiikan koe", "2026-12-16", source="wilma")
+    first = day("Matematiikan koe", "2026-12-15", source="wilma")
+    second = day("Matematiikan koe", "2026-12-16", source="wilma")
 
     assert periods([first, second]) == [first, second]
