@@ -21,6 +21,9 @@ log = logging.getLogger(__name__)
 SCOPES = ["https://www.googleapis.com/auth/calendar.events"]
 CREDS_PATH = os.path.expanduser("~/.family/calendar_credentials.json")
 TOKEN_PATH = os.path.expanduser("~/.family/calendar_token.json")
+# How far ahead the model sees the events Parent Recap added, beyond the calendar's next days: a
+# weekly letter often tells a day again two or three weeks on (#1285).
+OWN_EVENTS_AHEAD_DAYS = 28
 
 
 def event_hash(ev: CalendarEvent) -> str:
@@ -90,9 +93,10 @@ def _build_service():
     return build("calendar", "v3", credentials=load_credentials(), cache_discovery=False)
 
 
-def get_upcoming_events(cfg: Config, days: int) -> list[dict]:
-    """The calendar's events in the next N days, as the model sees them: to leave out events
-    already there and to notice clashes.
+def get_upcoming_events(cfg: Config, days: int, own_days: int = 0) -> list[dict]:
+    """The calendar's events in the next `days` days, and after them those Parent Recap added in
+    the next `own_days`, as the model sees them: to leave out events already there, even one a
+    later message announces again weeks ahead (#1285), and to notice clashes.
 
     Only Kid-related events keep their title and location (ADR 0013): those Parent Recap added,
     the MyClub ones among them, and those whose title names a Kid. Any other event, such as a
@@ -102,18 +106,26 @@ def get_upcoming_events(cfg: Config, days: int) -> list[dict]:
     from datetime import datetime, timedelta, timezone
     service = _build_service()
     now = datetime.now(timezone.utc)
-    resp = service.events().list(
-        calendarId=cfg.google_calendar.calendar_id,
-        timeMin=now.isoformat(),
-        timeMax=(now + timedelta(days=days)).isoformat(),
-        singleEvents=True,
-        orderBy="startTime",
-        maxResults=250,
-    ).execute()
+
+    def listed(until: int, **only: str) -> list[dict]:
+        return service.events().list(
+            calendarId=cfg.google_calendar.calendar_id,
+            timeMin=now.isoformat(),
+            timeMax=(now + timedelta(days=until)).isoformat(),
+            singleEvents=True,
+            orderBy="startTime",
+            maxResults=250,
+            **only,
+        ).execute().get("items", [])
+
+    items = listed(days)
+    if own_days > days:
+        seen = {e.get("id") for e in items}
+        items += [e for e in listed(own_days, privateExtendedProperty="family_brief=1") if e.get("id") not in seen]
     # An empty alias would match every title and send the whole calendar.
     kid_terms = [term.casefold() for k in cfg.kids for term in k.match_terms() if term.strip()]
     snapshot = []
-    for e in resp.get("items", []):
+    for e in items:
         times = {
             "start": e.get("start", {}).get("dateTime") or e.get("start", {}).get("date"),
             "end": e.get("end", {}).get("dateTime") or e.get("end", {}).get("date"),

@@ -10,8 +10,10 @@ import json
 import smtplib
 import subprocess
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
+from zoneinfo import ZoneInfo
 
 import pytest
 import requests
@@ -63,11 +65,26 @@ class FakeCalendarService:
         return self
 
     def list(self, **kw: Any) -> "_Call":
-        if "privateExtendedProperty" in kw:
-            key, value = kw["privateExtendedProperty"].split("=", 1)
-            return _Call(lambda: {"items": [e for e in self.inserted
-                                            if e["extendedProperties"]["private"].get(key) == value]})
-        return _Call(lambda: {"items": self.existing})
+        """The events matching `privateExtendedProperty`, or with none given the existing ones, in the
+        window `timeMin`–`timeMax` when given (as Google's: ending after the one, starting before the
+        other)."""
+        def in_window(e: dict) -> bool:
+            def at(when: dict) -> datetime:
+                if "dateTime" in when:
+                    return datetime.fromisoformat(when["dateTime"])
+                return datetime.fromisoformat(when["date"]).replace(tzinfo=ZoneInfo("Europe/Helsinki"))
+            return (("timeMin" not in kw or at(e["end"]) > datetime.fromisoformat(kw["timeMin"]))
+                    and ("timeMax" not in kw or at(e["start"]) < datetime.fromisoformat(kw["timeMax"])))
+
+        def run() -> dict:
+            if "privateExtendedProperty" in kw:
+                key, value = kw["privateExtendedProperty"].split("=", 1)
+                events = [e for e in [*self.existing, *self.inserted]
+                          if e.get("extendedProperties", {}).get("private", {}).get(key) == value]
+            else:
+                events = self.existing
+            return {"items": [e for e in events if in_window(e)]}
+        return _Call(run)
 
     def patch(self, calendarId: str, eventId: str, body: dict, sendUpdates: str) -> "_Call":
         """Changes the fields `body` gives of the event `eventId`, inserted or existing, as Google's

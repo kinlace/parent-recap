@@ -36,7 +36,7 @@ def test_google_mode_writes_events_and_links_them(harness):
     assert all(e["attendees"] == [{"email": "partner@example.com"}] for e in harness.calendar.inserted)
     assert harness.calendar.inserted[0]["start"] == {"dateTime": "2026-10-01T09:00:00+03:00",
                                                      "timeZone": "Europe/Helsinki"}
-    assert harness.model_payload()["upcoming_calendar_events_next_7d"][0]["summary"] == "Kid A dentist"
+    assert harness.model_payload()["upcoming_calendar_events"][0]["summary"] == "Kid A dentist"
 
     [email] = harness.sent
     assert email.attachments == []
@@ -57,7 +57,7 @@ def test_a_parents_own_appointment_reaches_the_ai_as_a_busy_block(harness):
 
     assert harness.run() == 0
 
-    snapshot = harness.model_payload()["upcoming_calendar_events_next_7d"]
+    snapshot = harness.model_payload()["upcoming_calendar_events"]
     assert [{k: v for k, v in e.items() if k != "id"} for e in snapshot] == [
         {"summary": "busy", "start": "2026-09-29T08:00:00+03:00", "end": "2026-09-29T09:00:00+03:00"},
         {"summary": "busy", "start": "2026-10-01", "end": "2026-10-03"},
@@ -80,7 +80,7 @@ def test_an_event_naming_a_kid_keeps_its_title_and_location(harness):
 
     assert harness.run() == 0
 
-    assert harness.model_payload()["upcoming_calendar_events_next_7d"] == [
+    assert harness.model_payload()["upcoming_calendar_events"] == [
         {"id": "k1", "summary": "Kid A swimming", "start": "2026-09-29T17:00:00+03:00",
          "end": "2026-09-29T18:00:00+03:00", "location": "Leppävaara pool"},
         {"id": "k2", "summary": "Kid B 理发", "start": "2026-09-30T15:00:00+03:00",
@@ -106,7 +106,7 @@ def test_events_parent_recap_added_keep_their_title_and_location(harness):
 
     assert harness.run() == 0
 
-    assert harness.model_payload()["upcoming_calendar_events_next_7d"] == [
+    assert harness.model_payload()["upcoming_calendar_events"] == [
         {"id": "fb1", "summary": "3B 远足 Nuuksio", "start": "2026-10-01T09:00:00+03:00",
          "end": "2026-10-01T14:00:00+03:00", "location": "Nuuksio", "added_by_parent_recap": True},
         {"id": "fb2", "summary": "⚽ FC Kilo P2017 training", "start": "2026-10-02T17:00:00+03:00",
@@ -114,6 +114,35 @@ def test_events_parent_recap_added_keep_their_title_and_location(harness):
     ]
     # Only then is the model told it can move or cancel them (ADR 0064).
     assert "cancelled_calendar_events" in harness.model_calls[-1].system_prompt
+
+
+def test_the_model_sees_the_events_parent_recap_added_weeks_ahead(harness):
+    # On 1.10. a weekly letter said Wednesday 28.10. is a short day, and the Brief added it. On
+    # 8.10. the next letter says it again: the model must see the event three weeks off, or it adds
+    # a second one (#1285). A parent's own event as far off stays out, as before.
+    google_mode(harness)
+    short_day = {"id": "fb1", "summary": "Short school day (ends 12:00)",
+                 "start": {"date": "2026-10-28"}, "end": {"date": "2026-10-29"},
+                 "extendedProperties": {"private": {"family_brief": "1", "family_brief_hash": "h-1",
+                                                    "source": "wilma", "external_id": "w-1", "kid": "Mia"}}}
+    harness.calendar.existing = [
+        {"id": "p1", "summary": "busy-tomorrow", "start": {"dateTime": "2026-10-09T08:00:00+03:00"},
+         "end": {"dateTime": "2026-10-09T09:00:00+03:00"}},
+        {"id": "p2", "summary": "Work trip", "start": {"date": "2026-10-28"}, "end": {"date": "2026-10-29"}},
+        short_day,
+        {**short_day, "id": "fb2", "start": {"date": "2026-11-20"}, "end": {"date": "2026-11-21"}},
+    ]
+    harness.sources["gmail"] = [msg("gmail", "1401", "2026-10-08T09:00:00+03:00",
+                                    "Ke 28.10. lyhyt päivä, koulu päättyy klo 12.00.",
+                                    sender="opettaja@kilo.example.fi", subject="Viikkoviesti vko 41")]
+
+    with time_machine.travel(datetime(2026, 10, 8, 21, 0, tzinfo=ZoneInfo(TZ)), tick=False):
+        assert harness.run() == 0
+
+    snapshot = harness.model_payload()["upcoming_calendar_events"]
+    assert [(e["summary"], e["start"]) for e in snapshot] == [
+        ("busy", "2026-10-09T08:00:00+03:00"), ("Short school day (ends 12:00)", "2026-10-28")]
+    assert snapshot[1]["added_by_parent_recap"] is True
 
 
 def test_the_model_is_told_how_to_move_an_event_only_when_parent_recap_added_one(harness):
@@ -273,7 +302,7 @@ def test_a_clash_with_a_busy_block_is_cited_without_the_events_own_id(harness):
                                   "end": {"dateTime": "2026-10-01T10:00:00+03:00"}}]
 
     def clash(prompt: str) -> dict:
-        [busy] = json.loads(prompt[prompt.index("\n{") + 1:])["upcoming_calendar_events_next_7d"]
+        [busy] = json.loads(prompt[prompt.index("\n{") + 1:])["upcoming_calendar_events"]
         return {"per_kid": [{"kid": "Mia", "action_items": [], "notices": [
             {"text": "The trip on Thu 1 Oct clashes with something in the calendar at 9:00",
              "refs": [busy["id"], "1101"]}]}],

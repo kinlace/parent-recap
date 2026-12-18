@@ -60,7 +60,7 @@ class IO:
     send_mail: Callable[[Config, render.Mail], None]  # by the config's sender
     send_imessage: Callable[[list[str], str], None]
     calendar_ready: Callable[[], bool]
-    upcoming_events: Callable[[Config, int], list[dict]]
+    upcoming_events: Callable[[Config, int, int], list[dict]]  # all next days, then Parent Recap's
     create_events: Callable[[Config, State, list[CalendarEvent], list[dict]], None]
     remove_events: Callable[[Config, list[str]], list[str]]
     recent_points: Callable[[Config, str], list[EarlierBrief]]
@@ -495,7 +495,8 @@ def _write(cfg: Config, options: Options, io: IO, state: State, read: _Read, sen
     upcoming: list[dict] = []
     if google_ready:
         try:
-            upcoming = io.upcoming_events(cfg, cfg.google_calendar.lookahead_days_context)
+            upcoming = io.upcoming_events(cfg, cfg.google_calendar.lookahead_days_context,
+                                          calendar_action.OWN_EVENTS_AHEAD_DAYS)
         except Exception as e:
             log.warning("Failed to fetch upcoming events (continuing): %s", e)
 
