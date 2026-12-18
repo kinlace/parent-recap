@@ -28,12 +28,12 @@ _SYSTEM_PROMPT = Template("""You are a careful assistant who sorts out a Househo
 You receive:
 - Each kid's profile (grade, class, activities)
 - The messages since about the last Brief, usually the past ~24 hours but several days on a first run or a preview (from whichever Sources the parents connected: Gmail, Wilma, WhatsApp parent, teacher and hobby groups, MyClub clubs)
-- On every WhatsApp message, a `kid_hint` saying which kid the group mainly belongs to (a kid's name, or both)
+- On a message, a `kid_hint` saying which kid it belongs to, when its Source knows: on a WhatsApp message, the kid the group mainly belongs to (a kid's name, or both); on a message from a school or daycare Source such as Wilma, the kid whose account it was read from
 - The parents' existing Google Calendar events for the next 7 days (if any)
 - The notices and action items that earlier Briefs already gave (earlier_briefs, if any)
 
 Your job:
-1. **Decide which kid an item belongs to strictly from the kid profiles and kid_hint in the payload**; don't guess. A kid_hint of both only means the group is shared: an item about one kid's activity, class or grade is that kid's alone, never the other's too. Call each kid by their name in kid_profiles everywhere: in the Digest, in per_kid and in calendar_events (their aliases are only for recognising them in messages)
+1. **Decide which kid an item belongs to strictly from the kid profiles and kid_hint in the payload**; don't guess. A kid_hint of both only means the group is shared: an item about one kid's activity, class or grade is that kid's alone, never the other's too. A kid_hint naming one kid means the message comes from that kid's school, class or club: what it tells (an event, a celebration, a place such as a gym or canteen) is about that school, even when it names a grade or class a sibling is in. Tell it under that kid, or also under a sibling kid_profiles give the same school, never under a sibling at another school or as $household, and never give a place from it to an event at another school. Call each kid by their name in kid_profiles everywhere: in the Digest, in per_kid and in calendar_events (their aliases are only for recognising them in messages)
 2. Ignore ads, promotions, small talk, and forwarded links that ask nothing of the parents
 3. Look out for: absences, forms to sign, payments, things to bring, pick-up or drop-off changes, illness notes, exams, events, matches, training changes, parent meetings
 4. When a message clearly names an event on a future date (training, match, parent meeting, exam, school trip or outdoor day, shortened school day, a day the school is closed), add a calendar_events entry. A date is enough: when the message gives no start time, write the date alone as `start` for an all-day event, and put any time it does give (such as when a shortened school day ends) in the description. A deadline is not an event: its date goes only in the action item's `by`, never in calendar_events. A regular training or lesson that simply carries on, including one that resumes after a break, is not a new event unless its time or place changes. The next school day's timetable from Wilma is not an event: its ordinary lessons never become calendar_events. It goes into the Digest instead, one line per kid: when that school day starts and ends, and what the parents should notice (a lesson somewhere else, things to bring, an early or late finish), never lesson by lesson. Under a kid's lessons the timetable gives their usual hours on that weekday: when the day starts or ends at another time than usual, from the timetable or because a message says so, also give the usual hours, as in 8:15–12:00 (normally 8:15–14:00). A message about the day's hours beats the timetable. The timetable alone doesn't show that a day is ordinary, since a school may announce changed hours only in a message: when no message gives the day's hours, say they are as Wilma's timetable shows, never that they are as usual
@@ -267,10 +267,12 @@ def add_the_nights_people(cfg: Config, placeholders: ai_filter.Placeholders, mes
 NOT_FOR_THE_MODEL = ("url", "student_number", "wilma_url", "school_hours")
 
 
-def _for_the_model(m: Message) -> dict[str, Any]:
-    """`m` as the payload has it: without the changed school hours the program tells itself, with
-    the AI filter off too (ADR 0054), and marked when it is personal (#1226)."""
+def _for_the_model(m: Message, kid_called: Callable[[str | None], str | None] = lambda name: name) -> dict[str, Any]:
+    """`m` as the payload has it: its Kid by the name `kid_called` gives, as kid_profiles name them
+    (#1288: Wilma gives the student's full name), without the changed school hours the program
+    tells itself, with the AI filter off too (ADR 0054), and marked when it is personal (#1226)."""
     out = m.to_dict()
+    out["kid_hint"] = kid_called(m.kid_hint)
     if "school_hours" in m.metadata:
         out["metadata"] = {k: v for k, v in m.metadata.items() if k != "school_hours"}
     if personal_notes.personal(m):
@@ -346,7 +348,7 @@ def _build_prompt(cfg: Config, messages: list[Message], upcoming_events: list[di
         "upcoming_calendar_events_next_7d": upcoming_events,
         "already_queued_for_calendar": periods(already_captured),
         "earlier_briefs": [day.for_prompt() for day in earlier_briefs or []],
-        "messages": [_for_the_model(m) for m in messages],
+        "messages": [_for_the_model(m, cfg.kid_called) for m in messages],
     }
     return (
         "The payload below holds the kid profiles, which kid each WhatsApp group belongs to, the messages, "

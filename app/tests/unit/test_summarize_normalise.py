@@ -11,7 +11,9 @@ from family_brief import ai_filter, kid_placeholders
 from family_brief.brief import ActionItem, Brief, Event, Notice, looks_cut_off, parse
 from family_brief.brief_text import TEXT
 from family_brief.languages import FINNISH_TERMS
-from family_brief.summarize import extract_calendar_events, system_prompt
+from family_brief.collectors.base import Message
+from family_brief.config import Config
+from family_brief.summarize import _build_prompt, extract_calendar_events, system_prompt
 
 HELSINKI = ZoneInfo("Europe/Helsinki")
 COMPLETE = {"per_kid": [], "calendar_events": [], "message_digest": "ok"}
@@ -221,3 +223,30 @@ def test_the_instructions_keep_what_an_earlier_brief_forbids_and_allows():
 
     assert "When an earlier notice or action item is repeated or re-reminded" in earlier
     assert "keep what it forbids and what it allows exactly as it was" in earlier
+
+
+def test_the_instructions_keep_one_kids_school_news_under_that_kid():
+    # #1288: a message from one Kid's school is about that school, even when it names a grade a
+    # sibling at another school happens to be in.
+    prompt = system_prompt("en")
+
+    assert "a `kid_hint` saying which kid it belongs to" in prompt
+    assert "the kid whose account it was read from" in prompt
+    assert "even when it names a grade or class a sibling is in" in prompt
+    assert "never under a sibling at another school" in prompt
+    assert "never give a place from it to an event at another school" in prompt
+
+
+def test_the_payload_names_a_messages_kid_as_the_kid_profiles_do():
+    # #1288: Wilma gives the student's full name; the model gets the Kid's name from kid_profiles.
+    cfg = Config.model_validate({"kids": [{"name": "Virtanen Aino", "everyday_name": "Aino"},
+                                          {"name": "Virtanen Eero", "everyday_name": "Eero"}]})
+    at = datetime(2026, 12, 1, 12, 0, tzinfo=ZoneInfo("UTC"))
+    messages = [Message(source="wilma", external_id="message:1", timestamp=at, kid_hint="Virtanen Eero"),
+                Message(source="whatsapp", external_id="wa:1", timestamp=at, kid_hint="both"),
+                Message(source="gmail", external_id="gm:1", timestamp=at)]
+
+    _, payload = _build_prompt(cfg, messages, [], [], at)
+
+    assert [m["kid_hint"] for m in payload["messages"]] == ["Eero", "both", None]
+    assert messages[0].kid_hint == "Virtanen Eero"  # the Message itself, as the archive keeps it
