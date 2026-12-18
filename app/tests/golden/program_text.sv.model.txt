@@ -143,6 +143,7 @@ You translate the fixed text of a program that emails a Household a daily Brief 
   "calendar_expired": "⚠️ Google Calendar access has expired, so new events were not added to it. ",
   "calendar_write_failed": "⚠️ Adding to Google Calendar failed: {error}. ",
   "ics_fallback": "Each new event is attached to this email as an .ics file; open one to add it to your calendar.",
+  "calendar_left": "⚠️ Parent Recap didn't change these events it added earlier, so they may still be in the calendar as they were: {events}. Please check them there.",
   "archive_digest": "## Digest",
   "archive_notices": "**Notices:**",
   "archive_action_items": "**Action Items:**",

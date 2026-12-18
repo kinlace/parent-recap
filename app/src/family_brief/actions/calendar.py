@@ -130,11 +130,16 @@ def get_upcoming_events(cfg: Config, days: int, own_days: int = 0) -> list[dict]
             "start": e.get("start", {}).get("dateTime") or e.get("start", {}).get("date"),
             "end": e.get("end", {}).get("dateTime") or e.get("end", {}).get("date"),
         }
-        added = e.get("extendedProperties", {}).get("private", {}).get("family_brief") == "1"
+        private = e.get("extendedProperties", {}).get("private", {})
+        added = private.get("family_brief") == "1"
         names_a_kid = any(term in (e.get("summary") or "").casefold() for term in kid_terms)
-        if added or names_a_kid:
+        if added:  # with its Kid, which a move or cancellation of it must be for (#1316)
+            snapshot.append({"id": e.get("id"), "summary": e.get("summary"), **times, "location": e.get("location"),
+                             **({"kid": cfg.kid_called(kid)} if (kid := private.get("kid")) else {}),
+                             ADDED_BY_PARENT_RECAP: True})
+        elif names_a_kid:
             snapshot.append({"id": e.get("id"), "summary": e.get("summary"), **times,
-                             "location": e.get("location"), **({ADDED_BY_PARENT_RECAP: True} if added else {})})
+                             "location": e.get("location")})
         else:
             snapshot.append({"id": _hash(e.get("id") or ""), "summary": "busy", **times})
     return snapshot
@@ -185,18 +190,41 @@ def sync_attendees(cfg: Config) -> dict[str, int]:
     return {"scanned": scanned, "patched": patched}
 
 
+def _description_hash(description: str | None) -> str:
+    """What Parent Recap keeps of an event's description as it wrote it, to tell whether a parent
+    has changed it since (#1316)."""
+    return _hash(description or "")
+
+
+def _unedited(event: dict) -> bool:
+    """Whether the event Parent Recap added still has the description it wrote. One written before
+    it kept that (#1316) counts as edited: nothing tells otherwise."""
+    private = event.get("extendedProperties", {}).get("private", {})
+    return private.get("family_brief_description") == _description_hash(event.get("description"))
+
+
 def _move(cfg: Config, service, ev: CalendarEvent, body: dict) -> dict | None:
     """The event Parent Recap added that `ev` replaces (ADR 0064), changed to be `ev` as `body` has
-    it, or None when it can't be, so `ev` is added as a new one. Its attendees and reminders stay."""
-    fields = {k: body[k] for k in ("summary", "description", "extendedProperties")}
+    it, or None when it can't be, so `ev` is added as a new one. Its attendees and reminders stay,
+    and so does its description when a parent has changed it (#1316); its exam uid goes, unless
+    `ev` has one (ADR 0040)."""
+    calendar_id = cfg.google_calendar.calendar_id
+    # An empty value, not a null: it matches no uid or description, however Google merges a patch.
+    private = {"family_brief_uid": "", **body["extendedProperties"]["private"]}
+    fields = {"summary": body["summary"], "description": body["description"]}
     # A patch merges into the event's start and end, so the kind of time it had (a date, or a time
     # in a zone) is cleared when the moved one has the other.
     cleared = {"date": None, "dateTime": None, "timeZone": None}
     fields.update(start={**cleared, **body["start"]}, end={**cleared, **body["end"]})
     try:
+        old = service.events().get(calendarId=calendar_id, eventId=ev.replaces).execute()
+        if not _unedited(old):
+            log.info("Moving the event %s keeps its description, which a parent changed", ev.replaces)
+            del fields["description"]
+            private["family_brief_description"] = ""
         return service.events().patch(
-            calendarId=cfg.google_calendar.calendar_id, eventId=ev.replaces,
-            body={**fields, "location": ev.location or ""},
+            calendarId=calendar_id, eventId=ev.replaces,
+            body={**fields, "location": ev.location or "", "extendedProperties": {"private": private}},
             sendUpdates=cfg.google_calendar.send_updates,
         ).execute()
     except Exception as e:  # noqa: BLE001 - such as an event deleted since tonight's snapshot
@@ -216,14 +244,19 @@ def _written(state: State, h: str, ev: CalendarEvent, resp: dict, created: list[
 
 def remove_events(cfg: Config, ids: list[str]) -> list[str]:
     """Delete the events Parent Recap added that tonight's Messages cancel (ADR 0064), by their
-    Google ids, giving those deleted. One that can't be is left, and the others still go."""
+    Google ids, giving those deleted. One that can't be is left, and the others still go. So is one
+    whose description a parent has changed since Parent Recap wrote it (#1316)."""
     if not ids:
         return []
     service = _build_service()
+    calendar_id = cfg.google_calendar.calendar_id
     removed = []
     for event_id in ids:
         try:
-            service.events().delete(calendarId=cfg.google_calendar.calendar_id, eventId=event_id,
+            if not _unedited(service.events().get(calendarId=calendar_id, eventId=event_id).execute()):
+                log.warning("Left the cancelled event %s: a parent changed its description", event_id)
+                continue
+            service.events().delete(calendarId=calendar_id, eventId=event_id,
                                     sendUpdates=cfg.google_calendar.send_updates).execute()
         except Exception as e:  # noqa: BLE001 - such as one deleted since tonight's snapshot
             log.warning("Couldn't remove the cancelled event %s: %s", event_id, e)
@@ -287,10 +320,11 @@ def create_events(cfg: Config, state: State, events: list[CalendarEvent],
                 _written(state, h, ev, resp, created)
                 log.info("Moved event: %s to %s", ev.title, ev.start_iso())
                 continue
+        description = (ev.description or "") + f"\n\n[{PRODUCT_NAME} • {ev.source}" \
+            + (f" • {ev.kid}" if ev.kid else "") + "]"
         body = {
             "summary": ev.title,
-            "description": (ev.description or "") + f"\n\n[{PRODUCT_NAME} • {ev.source}"
-                           + (f" • {ev.kid}" if ev.kid else "") + "]",
+            "description": description,
             "start": start,
             "end": end,
             "location": ev.location,
@@ -298,6 +332,7 @@ def create_events(cfg: Config, state: State, events: list[CalendarEvent],
                 "private": {
                     "family_brief": "1",
                     "family_brief_hash": h,
+                    "family_brief_description": _description_hash(description),
                     "source": ev.source,
                     "external_id": ev.external_id,
                     "kid": ev.kid or "",

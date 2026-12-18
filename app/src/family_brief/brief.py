@@ -82,8 +82,9 @@ class Event(_Refs):
 @dataclass
 class Cancellation(_Refs):
     """A calendar event Parent Recap added earlier that tonight's Messages cancel (ADR 0064): its id
-    as upcoming_calendar_events gives it."""
+    as upcoming_calendar_events gives it, and the Kid it is for, which must be the event's (#1316)."""
     id: str
+    kid: str | None = None
 
 
 @dataclass
@@ -119,6 +120,10 @@ class Brief:
     personal: list[PersonalNote] = field(default_factory=list)
     # The events Parent Recap added that tonight's Messages cancel, which it removes (ADR 0064).
     cancelled: list[Cancellation] = field(default_factory=list)
+    # The ids of the events Parent Recap added that tonight's Messages move or cancel but the
+    # program leaves as they are (#1316), so the Brief says they may still be in the calendar:
+    # never the model's to write, and not archived.
+    left: list[str] = field(default_factory=list)
     # The Week Ahead, which the program adds to Sunday's Brief from what it already has (ADR 0053):
     # never the model's to write, and not archived, since the archive is what it is made from.
     week: list[WeekItem] = field(default_factory=list)
@@ -219,7 +224,8 @@ def _cancellations(value: Any, archived: bool) -> list[Cancellation]:
         if (id_ := _scalar(entry, "id")) is None:
             log.warning("Dropped a cancelled calendar event with no id: %r", entry)
             continue
-        out.append(Cancellation(id_, refs=_refs(entry), ref_sources=_ref_sources(entry, archived)))
+        out.append(Cancellation(id_, _scalar(entry, "kid"), refs=_refs(entry),
+                                ref_sources=_ref_sources(entry, archived)))
     return out
 
 
@@ -391,7 +397,8 @@ def to_archive(brief: Brief, notes: RunNotes) -> dict[str, Any]:
         out["personal_notes"] = [_personal_json(n) for n in brief.personal]
     if brief.cancelled:
         out["cancelled_calendar_events"] = [
-            {k: v for k, v in {"id": c.id, "refs": c.refs, "ref_sources": c.ref_sources}.items() if v is not None}
+            {k: v for k, v in {"id": c.id, "kid": c.kid, "refs": c.refs, "ref_sources": c.ref_sources}.items()
+             if v is not None}
             for c in brief.cancelled]
     if notes.incomplete:
         out["_incomplete"] = True

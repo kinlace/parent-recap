@@ -95,6 +95,10 @@ class State:
     def has_created_event(self, event_hash: str) -> bool:
         return event_hash in self._data["created_event_hashes"]
 
+    def created_event_id(self, event_hash: str) -> str | None:
+        """The Google id the event with `event_hash` was written under ("ics" for one sent as .ics)."""
+        return (self._data["created_event_hashes"].get(event_hash) or {}).get("google_event_id")
+
     def mark_event_created(self, event_hash: str, google_event_id: str) -> None:
         self._data["created_event_hashes"][event_hash] = {
             "google_event_id": google_event_id,

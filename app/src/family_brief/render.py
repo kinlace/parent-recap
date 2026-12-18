@@ -494,7 +494,7 @@ def _daily_brief_html(brief: Brief, calendar_created: list[dict],
         parts.append(f"<h3>{_h.escape(t.dont_forget)}</h3><ul>"
                      + "".join(f"<li>{_h.escape(line)}</li>" for line in reminders) + "</ul>")
     if note:
-        parts.append(f"<p style='color:#a33'>{_h.escape(note)}</p>")
+        parts.append(f"<p style='color:#a33'>{'<br>'.join(_h.escape(line) for line in note.splitlines())}</p>")
     if coverage:
         parts.append("<p style='color:#888;font-size:12px'>"
                      + _h.escape(coverage).replace("\n", "<br>") + "</p>")
@@ -616,8 +616,19 @@ CalendarProblem = tuple[Literal["not_authorized", "expired", "write_failed"], st
 
 
 def _calendar_note(problem: CalendarProblem | None, ics_fallback: bool, t: BriefText,
-                   assistant: str) -> str:
-    """The warning when Google Calendar did not take tonight's events."""
+                   assistant: str, left: list[dict] | None = None, tz: str = "UTC") -> str:
+    """The warning when Google Calendar did not take tonight's events, and the one naming the
+    events Parent Recap added that tonight's Messages move or cancel but it `left` as they were
+    (#1316), each as the calendar snapshot has it."""
+    notes = [_problem_note(problem, ics_fallback, t, assistant)]
+    if left:
+        events = "; ".join(f"{e.get('summary') or t.untitled} ({_start(str(e.get('start') or ''), t, tz)})"
+                           for e in left)
+        notes.append(t.calendar_left.format(events=events))
+    return "\n".join(note for note in notes if note)
+
+
+def _problem_note(problem: CalendarProblem | None, ics_fallback: bool, t: BriefText, assistant: str) -> str:
     if problem is None:
         return ""
     kind, error = problem
@@ -651,6 +662,9 @@ class Night:
     held_back: list[HeldBack] = field(default_factory=list)
     calendar_problem: CalendarProblem | None = None
     ics_events: list[CalendarEvent] = field(default_factory=list)
+    # The events Parent Recap added that tonight's Messages move or cancel but which stay as they
+    # were (#1316), as the calendar snapshot has them.
+    calendar_left: list[dict] = field(default_factory=list)
     model_wrote: bool = True
     incomplete: bool = False
     # Where a Recipient writes instead of replying, when the Brief comes from an address nobody
@@ -681,7 +695,8 @@ class Night:
         """The plain-text Brief in the Brief's language: the iMessage, and what a dry run logs."""
         return _brief_text(self.brief, self.created, self.date, self.t, self.tz,
                            _coverage_note(self.coverage, self.t, self.hosted),
-                           _calendar_note(self.calendar_problem, bool(self.ics_events), self.t, self.assistant),
+                           _calendar_note(self.calendar_problem, bool(self.ics_events), self.t, self.assistant,
+                                          self.calendar_left, self.tz),
                            _top_note(self.incomplete, self.t, self.assistant, slept=self.slept,
                                      caught_up=self.caught_up, update=self.update, demo=self.demo,
                                      unconfirmed=self.unconfirmed),
@@ -775,7 +790,8 @@ def mail(night: Night, v: Version) -> Mail:
     t, assistant = v.t, night.assistant
     listed = v.translated_list(night.created)
     coverage_note = _coverage_note(night.coverage, t, night.hosted)
-    calendar_note = _calendar_note(night.calendar_problem, bool(night.ics_events), t, assistant)
+    calendar_note = _calendar_note(night.calendar_problem, bool(night.ics_events), t, assistant,
+                                   night.calendar_left, night.tz)
     top_note = _top_note(night.incomplete, t, assistant, v.translation_note, night.slept,
                          night.caught_up, night.update, night.demo, night.unconfirmed)
     attachments = [(name, payload, ics_action.MIME_TYPE) for name, payload in
