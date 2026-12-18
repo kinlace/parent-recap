@@ -22,6 +22,10 @@ SCOPES = ["https://www.googleapis.com/auth/calendar.events"]
 CREDS_PATH = os.path.expanduser("~/.family/calendar_credentials.json")
 TOKEN_PATH = os.path.expanduser("~/.family/calendar_token.json")
 
+# The key, set to True, of an event in the model's calendar snapshot that Parent Recap added, which
+# the model may move or cancel (ADR 0064).
+ADDED = "added_by_parent_recap"
+
 
 def event_hash(ev: CalendarEvent) -> str:
     """What makes two events the same one. Not the title: an undelivered night is summarized
@@ -97,7 +101,8 @@ def get_upcoming_events(cfg: Config, days: int) -> list[dict]:
     Only Kid-related events keep their title and location (ADR 0013): those Parent Recap added,
     the MyClub ones among them, and those whose title names a Kid. Any other event, such as a
     parent's own appointment, is a busy block with its times only. Its id is a hash, since an
-    invitation's event id can carry the sender's UID, and a conflict Notice can still cite it."""
+    invitation's event id can carry the sender's UID, and a conflict Notice can still cite it.
+    Those Parent Recap added are marked, so the model can move or cancel them (ADR 0064)."""
     from datetime import datetime, timedelta, timezone
     service = _build_service()
     now = datetime.now(timezone.utc)
@@ -121,7 +126,7 @@ def get_upcoming_events(cfg: Config, days: int) -> list[dict]:
         names_a_kid = any(term in (e.get("summary") or "").casefold() for term in kid_terms)
         if added or names_a_kid:
             snapshot.append({"id": e.get("id"), "summary": e.get("summary"), **times,
-                             "location": e.get("location")})
+                             "location": e.get("location"), **({ADDED: True} if added else {})})
         else:
             snapshot.append({"id": _hash(e.get("id") or ""), "summary": "busy", **times})
     return snapshot
@@ -170,6 +175,41 @@ def sync_attendees(cfg: Config) -> dict[str, int]:
         if not page_token:
             break
     return {"scanned": scanned, "patched": patched}
+
+
+def _move(cfg: Config, service, ev: CalendarEvent, body: dict) -> dict | None:
+    """The event Parent Recap added that `ev` replaces (ADR 0064), changed to be `ev` as `body` has
+    it, or None when it can't be, so `ev` is added as a new one. Its attendees and reminders stay."""
+    fields = {k: body[k] for k in ("summary", "description", "start", "end", "extendedProperties")}
+    try:
+        return service.events().patch(
+            calendarId=cfg.google_calendar.calendar_id, eventId=ev.replaces,
+            body={**fields, "location": ev.location or ""},
+            sendUpdates=cfg.google_calendar.send_updates,
+        ).execute()
+    except Exception as e:  # noqa: BLE001 - such as an event deleted since tonight's snapshot
+        log.warning("Couldn't move the event %s to %s, so it is added as a new one: %s", ev.replaces,
+                    ev.start_iso(), e)
+        return None
+
+
+def remove_events(cfg: Config, ids: list[str]) -> list[str]:
+    """Delete the events Parent Recap added that tonight's Messages cancel (ADR 0064), by their
+    Google ids, giving those deleted. One that can't be is left, and the others still go."""
+    if not ids:
+        return []
+    service = _build_service()
+    removed = []
+    for event_id in ids:
+        try:
+            service.events().delete(calendarId=cfg.google_calendar.calendar_id, eventId=event_id,
+                                    sendUpdates=cfg.google_calendar.send_updates).execute()
+        except Exception as e:  # noqa: BLE001 - such as one deleted since tonight's snapshot
+            log.warning("Couldn't remove the cancelled event %s: %s", event_id, e)
+            continue
+        removed.append(event_id)
+        log.info("Removed cancelled event %s", event_id)
+    return removed
 
 
 def create_events(cfg: Config, state: State, events: list[CalendarEvent],
@@ -253,6 +293,14 @@ def create_events(cfg: Config, state: State, events: list[CalendarEvent],
             body["attendees"] = [{"email": e} for e in cfg.google_calendar.invite_attendees]
         body = {k: v for k, v in body.items() if v is not None}
 
+        if ev.replaces and (resp := _move(cfg, service, ev, body)) is not None:
+            state.mark_event_created(h, resp["id"])
+            created.append({"title": ev.title, "start": ev.start_iso(), "kid": ev.kid,
+                            "location": ev.location, "description": ev.description,
+                            "source": ev.source, "external_id": ev.external_id,
+                            "google_event_id": resp["id"], "htmlLink": resp.get("htmlLink")})
+            log.info("Moved event: %s to %s", ev.title, ev.start_iso())
+            continue
         resp = service.events().insert(
             calendarId=calendar_id,
             body=body,

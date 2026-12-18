@@ -1,0 +1,19 @@
+# In google mode the model moves or cancels an event Parent Recap added
+
+A teacher says on Monday that Friday's trip leaves at 8.30, and the Brief adds an event at 8:30. On Wednesday the teacher moves it to 9.00: the Brief says so and adds an event at 9:00, and the 8:30 one stays, so the calendar shows the trip twice (#1286). A cancelled event stays too. Every event the model finds is known by its Source, Message, start and Kid (`calendar.event_hash`), so a moved one is a new event, and the model had no way to say it replaces another. Only a Wilma exam, which keeps its id, is moved (ADR 0040).
+
+In `google` mode the model already sees the calendar's next 7 days, and a conflict Notice cites an event by its id there. The snapshot now marks each event Parent Recap added (`added_by_parent_recap`), and on a night it has one, the prompt says how to change it: a `calendar_events` entry gets `"replaces": "<id>"` for an event it moves, and a top-level `cancelled_calendar_events: [{id, refs}]` lists those it cancels. The program keeps only an id of an event in tonight's snapshot that Parent Recap added (its `family_brief` property), each once, a move before a cancellation, and a cancellation only when it cites one of tonight's Messages (`citations.resolve`). It then patches that event to the new one (title, times, place, description and its properties, so its hash is the new one and a rerun doesn't write it again; attendees stay) instead of inserting, and deletes a cancelled one. An event it didn't add is never touched: a change to it stays a Notice, as before. A move that can't be made (the event is gone) is added as a new event; a removal that fails leaves the event.
+
+The Brief lists a moved event among the new calendar events, at its new time, as it lists a moved exam. A removal isn't listed: the model's Notice says the event is cancelled, and the prompt asks it not to say the calendar still has it.
+
+## Considered Options
+
+- **An Action Item to fix the calendar entry.** Rejected: it hands the parents a chore the program can do, and adds a to-do every time a time changes.
+- **Matching the moved event by title and Kid, without the model.** Rejected: the model words a title differently from night to night, and two events on one day would be mixed up.
+- **The `.ics` too.** Not now: in `ics` mode the model sees no calendar, and nothing tells which earlier attachment a parent imported, so it has no id to cite. The Brief still says what changed.
+
+## Consequences
+
+- A message can, through the model, move or remove an event Parent Recap added, never another one. A message that tries to steer the model is reported, as before (ADR 0013); at worst it moves or removes an event Parent Recap wrote, which Google keeps in the calendar's bin for 30 days.
+- Only events in the next `google_calendar.lookahead_days_context` days (7 by default) can be moved or cancelled; one further off is added again, as before.
+- The prompt of an `ics` night, and of a `google` night with no event Parent Recap added in the next days, is as it was.

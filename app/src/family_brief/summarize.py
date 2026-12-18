@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 from . import ai_filter, citations, held_back, kid_placeholders, languages, llm, personal_notes, sources
 from .brief import Brief, EarlierBrief, RunNotes, looks_cut_off, parse
+from .actions import calendar as calendar_action
 from .brief_text import TEXT, BriefText
 from .languages import FINNISH_TERMS, is_finnish
 from .collectors.base import OPEN_END, CalendarEvent, Message
@@ -147,19 +148,34 @@ Personal notes:
 """)
 
 
+# Only on a night whose calendar snapshot has an event Parent Recap added (ADR 0064), so the prompt
+# of every other night, and of every night in ics mode, stays as it was.
+_CALENDAR_CHANGES = f"""
+Events Parent Recap added:
+- An event in upcoming_calendar_events_next_7d with {calendar_action.ADDED} true was put in the calendar by this program from an earlier message, and the program can change it
+- When tonight's messages move such an event to another time, date or place, add its calendar_events entry as it is now, with "replaces": "<that event's id>", so the program moves the event instead of adding a second one. Don't use replaces for any other event, or for a different event on the same day
+- When tonight's messages cancel such an event, add it to a top-level list "cancelled_calendar_events": [{{"id": "<that event's id>", "refs": ["<the external_id of the message that cancels it>"]}}], and the program removes it from the calendar
+- Still tell the change or cancellation under its kid as a notice. For such an event, don't say the calendar still has the old time, place or event: the program fixes it tonight
+- An event without {calendar_action.ADDED} is never in replaces or cancelled_calendar_events: tell a change to it as a disagreement with the calendar, as above
+"""
+
+
 def _source_names(language: str) -> str:
     """How the Digest names each Source a message's `source` gives (#19), in the Brief's language."""
     return ", ".join(f"{s.name} as {s.label(language)}" for s in sources.ALL)
 
 
 def system_prompt(language: str, t: BriefText | None = None, masked: bool = False, kids_masked: bool = False,
-                  digests: bool = False, re_reminders: ReReminders = "once", personal: bool = False) -> str:
+                  digests: bool = False, re_reminders: ReReminders = "once", personal: bool = False,
+                  calendar_changes: bool = False) -> str:
     """The summarize instructions, asking for a Brief in `language` with its program text `t`
     (by default the reviewed table), and saying how to treat placeholders when the payload is
     `masked`, and the Kids' when `kids_masked`, and asking for the group digests when tonight's
     messages include a group's that wants one (`digests`), and re-reminding an earlier to-do as
     the Household's `re_reminders` says, and asking for the Personal Notes when a message tonight
-    is personal (`personal`). A Finnish Brief has no Finnish words to translate."""
+    is personal (`personal`), and saying how to move or cancel an event Parent Recap added when
+    tonight's calendar snapshot has one (`calendar_changes`). A Finnish Brief has no Finnish words
+    to translate."""
     t = t or TEXT[language]
     mom, dad, either = t.who
     keep_finnish = "" if is_finnish(language) else f". {FINNISH_TERMS}"
@@ -169,6 +185,7 @@ def system_prompt(language: str, t: BriefText | None = None, masked: bool = Fals
                                      re_reminder_rule=rule, source_names=_source_names(language)) \
         + (_GROUP_DIGESTS.substitute(language=t.language_name) if digests else "") \
         + (_PERSONAL_NOTES.substitute(language=t.language_name, household=t.household) if personal else "") \
+        + (_CALENDAR_CHANGES if calendar_changes else "") \
         + (_PLACEHOLDERS if masked else "") + (_KID_PLACEHOLDERS if masked and kids_masked else "")
 
 
@@ -465,9 +482,10 @@ def summarize_reply(cfg: Config, messages: list[Message], upcoming_events: list[
     t = languages.text(cfg, language)
     groups = digest_groups(messages)
     personal = any(personal_notes.personal(m) for m in messages)
+    changes = any(ev.get(calendar_action.ADDED) for ev in upcoming_events)
     reply = call_llm_filtered(cfg, intro, payload,
                               lambda masked, kids: system_prompt(language, t, masked, kids, bool(groups),
-                                                                 cfg.re_reminders, personal),
+                                                                 cfg.re_reminders, personal, changes),
                               t.placeholder_words(), placeholders, drop=NOT_FOR_THE_MODEL, budget=budget)
     brief = parse(reply.data)
     _wanted_groups(brief, groups)
@@ -554,5 +572,6 @@ def extract_calendar_events(brief: Brief, tz: str, untitled: str) -> list[Calend
             description=ev.description or "",
             kid=ev.kid,
             all_day=all_day,
+            replaces=ev.replaces,
         ))
     return out

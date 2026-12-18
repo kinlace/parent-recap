@@ -118,6 +118,9 @@ class CalendarEvent:
     # On the last day its Source reads ahead, so it may go on past it: a holiday Eepos gives one
     # day at a time (#1287). Only the model reads it; a calendar doesn't.
     open_end: bool = False
+    # The Google id of the event Parent Recap added earlier that this one moves, which a calendar
+    # write changes rather than adding this one beside it (ADR 0064). Only the model gives one.
+    replaces: str | None = None
 
     def in_zone(self, tz: str) -> CalendarEvent:
         """The same event with its times in `tz`, as the Brief shows them and the model reads them."""

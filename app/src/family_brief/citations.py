@@ -4,12 +4,15 @@ The model cites input ids in each Notice's, Action Item's and calendar event's `
 names a Source. Here each entry gets a program-derived `source` (the Sources its resolving refs
 came from) and a `verified` flag, so a made-up item cannot also make up where it came from.
 Calendar events are held to more, since they go into the family calendar and invite the partner:
-one that cites none of tonight's Messages is dropped, and it keeps only links those Messages have."""
+one that cites none of tonight's Messages is dropped, and it keeps only links those Messages have.
+So is a move or cancellation of an event Parent Recap added earlier (ADR 0064), which may only
+name such an event."""
 from __future__ import annotations
 
 import logging
 import re
 
+from .actions.calendar import ADDED
 from .ai_filter import LINK, LINK_CHARS
 from .brief import ActionItem, Brief, Citations, EarlierBrief
 from .brief_text import TEXT
@@ -72,6 +75,7 @@ def resolve(brief: Brief, messages: list[Message], upcoming_events: list[dict],
     has_legacy = any(a.refs is None for day in earlier_briefs for kid in day.kids for a in kid.action_items)
 
     _resolve_events(brief, messages)
+    _resolve_calendar_changes(brief, messages, upcoming_events)
 
     counts = Citations()
     for entry in brief.entries():
@@ -127,3 +131,36 @@ def _resolve_events(brief: Brief, messages: list[Message]) -> None:
             ev.description = keep_links(ev.description, allowed)
         kept.append(ev)
     brief.events = kept
+
+
+def _resolve_calendar_changes(brief: Brief, messages: list[Message], upcoming_events: list[dict]) -> None:
+    """Keep only the moves and cancellations of an event in tonight's calendar snapshot that Parent
+    Recap added (ADR 0064), each event moved or cancelled once, and a move before a cancellation.
+    A kept event that would move another event is added as before; a cancellation is dropped, as
+    is one that cites none of tonight's Messages."""
+    ours = {str(ev["id"]) for ev in upcoming_events if ev.get(ADDED) and ev.get("id")}
+    by_id: dict[str, set[str]] = {}
+    for m in messages:
+        by_id.setdefault(str(m.external_id), set()).add(m.source)
+    taken: set[str] = set()
+    for ev in brief.events:
+        if ev.replaces is None:
+            continue
+        if ev.replaces not in ours or ev.replaces in taken:
+            log.warning("Calendar event %r at %s is added, not moved: %s isn't an event Parent Recap "
+                        "added, or another event moves it", ev.title, ev.start, ev.replaces)
+            ev.replaces = None
+            continue
+        taken.add(ev.replaces)
+    kept = []
+    for c in brief.cancelled:
+        refs = c.refs = c.refs or []
+        cited = sorted(set(refs) & by_id.keys())
+        if c.id not in ours or c.id in taken or not cited:
+            log.warning("Dropped the cancellation of calendar event %s: not an event Parent Recap added, "
+                        "moved or cancelled already, or citing no message read tonight (refs %s)", c.id, refs)
+            continue
+        c.ref_sources = {r: sorted(by_id[r]) for r in cited}
+        taken.add(c.id)
+        kept.append(c)
+    brief.cancelled = kept

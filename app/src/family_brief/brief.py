@@ -72,8 +72,18 @@ class Event(_Refs):
     location: str | None = None
     description: str | None = None
     kid: str | None = None
+    # The id of the calendar event Parent Recap added earlier that this one moves (ADR 0064), as
+    # upcoming_calendar_events_next_7d gives it; citations.resolve drops any other.
+    replaces: str | None = None
     external_id: str | None = None
     source: str | None = None
+
+
+@dataclass
+class Cancellation(_Refs):
+    """A calendar event Parent Recap added earlier that tonight's Messages cancel (ADR 0064): its id
+    as upcoming_calendar_events_next_7d gives it."""
+    id: str
 
 
 @dataclass
@@ -107,6 +117,8 @@ class Brief:
     events: list[Event] = field(default_factory=list)
     groups: list[GroupDigest] = field(default_factory=list)
     personal: list[PersonalNote] = field(default_factory=list)
+    # The events Parent Recap added that tonight's Messages cancel, which it removes (ADR 0064).
+    cancelled: list[Cancellation] = field(default_factory=list)
     # The Week Ahead, which the program adds to Sunday's Brief from what it already has (ADR 0053):
     # never the model's to write, and not archived, since the archive is what it is made from.
     week: list[WeekItem] = field(default_factory=list)
@@ -196,7 +208,19 @@ def _brief(data: dict[str, Any], archived: bool) -> Brief:
     digest = data.get("message_digest") or data.get("message_digest_cn")
     return Brief(_text(digest), _kids(data.get("per_kid"), archived),
                  [_event(ev, archived) for ev in _objects(data.get("calendar_events"), "calendar event")],
-                 _groups(data.get("group_digests")), personal=_personal(data.get("personal_notes"), archived))
+                 _groups(data.get("group_digests")), personal=_personal(data.get("personal_notes"), archived),
+                 cancelled=_cancellations(data.get("cancelled_calendar_events"), archived))
+
+
+def _cancellations(value: Any, archived: bool) -> list[Cancellation]:
+    """The cancelled events, each with the id of the event; one with none is dropped."""
+    out = []
+    for entry in _objects(value, "cancelled calendar event"):
+        if (id_ := _scalar(entry, "id")) is None:
+            log.warning("Dropped a cancelled calendar event with no id: %r", entry)
+            continue
+        out.append(Cancellation(id_, refs=_refs(entry), ref_sources=_ref_sources(entry, archived)))
+    return out
 
 
 def _personal(value: Any, archived: bool) -> list[PersonalNote]:
@@ -312,7 +336,7 @@ def _items(value: Any, text_key: str, keys: tuple[str, ...], archived: bool) -> 
 
 
 def _event(ev: dict[str, Any], archived: bool) -> Event:
-    texts = {k: _scalar(ev, k) for k in ("kid", "title", "start", "end", "location", "description")}
+    texts = {k: _scalar(ev, k) for k in ("kid", "title", "start", "end", "location", "description", "replaces")}
     derived = {"external_id": _scalar(ev, "external_id"), "source": _scalar(ev, "source")} if archived else {}
     return Event(**texts, refs=_refs(ev), ref_sources=_ref_sources(ev, archived), **derived)
 
@@ -365,6 +389,10 @@ def to_archive(brief: Brief, notes: RunNotes) -> dict[str, Any]:
         out["group_digests"] = [{"group": g.group, "text": g.text} for g in brief.groups]
     if brief.personal:
         out["personal_notes"] = [_personal_json(n) for n in brief.personal]
+    if brief.cancelled:
+        out["cancelled_calendar_events"] = [
+            {k: v for k, v in {"id": c.id, "refs": c.refs, "ref_sources": c.ref_sources}.items() if v is not None}
+            for c in brief.cancelled]
     if notes.incomplete:
         out["_incomplete"] = True
     if notes.citations is not None:
@@ -403,6 +431,6 @@ def _personal_json(n: PersonalNote) -> dict[str, Any]:
 
 def _event_json(ev: Event) -> dict[str, Any]:
     out = {"kid": ev.kid, "title": ev.title, "start": ev.start, "end": ev.end, "location": ev.location,
-           "description": ev.description, "refs": ev.refs, "ref_sources": ev.ref_sources,
+           "description": ev.description, "replaces": ev.replaces, "refs": ev.refs, "ref_sources": ev.ref_sources,
            "external_id": ev.external_id, "source": ev.source}
     return {k: v for k, v in out.items() if v is not None}
