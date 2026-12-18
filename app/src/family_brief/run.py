@@ -60,7 +60,8 @@ class IO:
     send_mail: Callable[[Config, render.Mail], None]  # by the config's sender
     send_imessage: Callable[[list[str], str], None]
     calendar_ready: Callable[[], bool]
-    upcoming_events: Callable[[Config, int, int], list[dict]]  # all next days, then Parent Recap's
+    # Every event of the next N days, and Parent Recap's own of the next M days.
+    upcoming_events: Callable[[Config, int, int], list[dict]]
     create_events: Callable[[Config, State, list[CalendarEvent], list[dict]], None]
     remove_events: Callable[[Config, list[str]], list[str]]
     recent_points: Callable[[Config, str], list[EarlierBrief]]
