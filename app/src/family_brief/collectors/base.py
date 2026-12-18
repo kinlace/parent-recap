@@ -94,7 +94,7 @@ class Message:
                    metadata=data.get("metadata") or {})
 
 
-# The key of an event's dict that is on, as the model reads it, when the event may go on past its end.
+# The key, set to True, of an event's dict as the model reads it when the event may go on past its end.
 OPEN_END = "may_continue_after_end"
 
 

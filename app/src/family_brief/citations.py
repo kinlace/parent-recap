@@ -40,7 +40,8 @@ def keep_links(text: str, allowed: str) -> str:
 def resolve(brief: Brief, messages: list[Message], upcoming_events: list[dict],
             already_captured: list[dict], earlier_briefs: list[EarlierBrief]) -> Citations:
     """Annotate every entry of a model-written Brief in place, and count them. The inputs are
-    exactly what tonight's prompt showed the model."""
+    exactly what tonight's prompt showed the model, but the queued events day by day, where the
+    prompt has a run of days as one period under its first day's id (summarize.periods)."""
     known: dict[str, set[str]] = {}
 
     def supply(ref: object, source: str) -> None:

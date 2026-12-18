@@ -43,6 +43,7 @@ def test_a_break_whose_last_day_is_read_has_its_end():
 
 
 def day(title: str, on: str, **kw) -> dict:
+    """An all-day event on `on` as the model reads it, of Eepos unless `source` says otherwise."""
     return CalendarEvent(source=kw.pop("source", "eepos"), external_id=f"{title}{on}", title=title,
                          start=datetime.fromisoformat(on), all_day=True, **kw).to_dict()
 
@@ -66,3 +67,9 @@ def test_timed_events_are_never_merged():
     again = {**lesson, "external_id": "b", "start": "2026-12-24T15:15:00+02:00"}
 
     assert periods([lesson, again]) == [lesson, again]
+
+
+def test_an_all_day_event_whose_end_has_a_time_is_left_as_it_is():
+    odd = {**day("Loma", "2026-12-23"), "end": "2026-12-24T00:00:00+02:00"}
+
+    assert periods([odd, day("Loma", "2026-12-24")]) == [odd, day("Loma", "2026-12-24")]
