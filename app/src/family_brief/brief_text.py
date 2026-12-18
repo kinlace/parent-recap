@@ -166,6 +166,9 @@ class BriefText:
     calendar_expired: str
     calendar_write_failed: str          # {error}
     ics_fallback: str
+    # The events Parent Recap added that tonight's messages move or cancel but which it left (#1316):
+    # {events}, each its title and when
+    calendar_left: str
 
     # ── Archive Markdown, which stays in this language like the rest of the Brief (ADR 0004)
     archive_digest: str
@@ -315,6 +318,8 @@ EN = BriefText(
     calendar_expired="⚠️ Google Calendar access has expired, so new events were not added to it. ",
     calendar_write_failed="⚠️ Adding to Google Calendar failed: {error}. ",
     ics_fallback="Each new event is attached to this email as an .ics file; open one to add it to your calendar.",
+    calendar_left="⚠️ Parent Recap didn't change these events it added earlier, so they may still be in the "
+                  "calendar as they were: {events}. Please check them there.",
     archive_digest="## Digest",
     archive_notices="**Notices:**",
     archive_action_items="**Action Items:**",
@@ -422,6 +427,7 @@ ZH = BriefText(
     calendar_expired="⚠️ Google Calendar 授权已过期，新事件没有写入日历。",
     calendar_write_failed="⚠️ Google Calendar 写入失败：{error}。",
     ics_fallback="这些新事件都附在邮件里，每个是一个 .ics 文件，点开就能加入日历。",
+    calendar_left="⚠️ Parent Recap 没有改动它之前加入的这些事件，日历里可能还是原来的样子：{events}。请在日历里核对。",
     archive_digest="## 摘要",
     archive_notices="**注意事项：**",
     archive_action_items="**待办：**",
@@ -554,6 +560,8 @@ FI = BriefText(
     calendar_write_failed="⚠️ Tapahtumien lisääminen Google Kalenteriin epäonnistui: {error}. ",
     ics_fallback="Uudet tapahtumat ovat tämän sähköpostin liitteinä, kukin omana .ics-tiedostonaan; avaa tiedosto, "
                  "niin saat tapahtuman kalenteriisi.",
+    calendar_left="⚠️ Parent Recap ei muuttanut näitä aiemmin lisäämiään tapahtumia, joten ne voivat olla "
+                  "kalenterissa ennallaan: {events}. Tarkista ne kalenterista.",
     archive_digest="## Yhteenveto",
     archive_notices="**Tiedoksi:**",
     archive_action_items="**Hoidettavat:**",

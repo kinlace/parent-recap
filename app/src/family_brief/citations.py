@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import re
+from datetime import date
 
 from .ai_filter import LINK, LINK_CHARS
 from .brief import ActionItem, Brief, Citations, EarlierBrief
@@ -137,11 +138,17 @@ def _resolve_calendar_changes(brief: Brief, messages: list[Message], upcoming_ev
     Recap added (ADR 0064), each event moved or cancelled once, and a move before a cancellation.
     An event that would move any other event, or one already moved, is added as a new one. A
     cancellation of any other event, of one already moved or cancelled, or that cites none of
-    tonight's Messages is dropped."""
-    ours = {str(ev["id"]) for ev in upcoming_events if ev.get(ADDED_BY_PARENT_RECAP) and ev.get("id")}
-    by_id: dict[str, set[str]] = {}
+    tonight's Messages is dropped.
+
+    A change to an event Parent Recap added is held to more (#1316): a move only for the same Kid
+    and to a day within CHANGE_DAYS of the old one, a cancellation only for the same Kid, of an
+    event within CHANGE_DAYS of the Message that cancels it, and at most MAX_CANCELLATIONS a night.
+    Any other is dropped too, and the event's id goes into `brief.left`, so the Brief says it may
+    still be in the calendar as before."""
+    ours = {str(ev["id"]): ev for ev in upcoming_events if ev.get(ADDED_BY_PARENT_RECAP) and ev.get("id")}
+    by_id: dict[str, list[Message]] = {}
     for m in messages:
-        by_id.setdefault(str(m.external_id), set()).add(m.source)
+        by_id.setdefault(str(m.external_id), []).append(m)
     taken: set[str] = set()
     for ev in brief.events:
         if ev.replaces is None:
@@ -149,6 +156,13 @@ def _resolve_calendar_changes(brief: Brief, messages: list[Message], upcoming_ev
         if ev.replaces not in ours or ev.replaces in taken:
             log.warning("Calendar event %r at %s is added, not moved: %s isn't an event Parent Recap "
                         "added, or another event moves it", ev.title, ev.start, ev.replaces)
+            ev.replaces = None
+            continue
+        old = ours[ev.replaces]
+        if not _same_kid(ev.kid, old) or not _near(_day(ev.start), _day(old.get("start"))):
+            log.warning("Calendar event %r at %s is added, not moved: %s is another Kid's or on a day "
+                        "more than %d days off", ev.title, ev.start, ev.replaces, CHANGE_DAYS)
+            _leave(brief, ev.replaces)
             ev.replaces = None
             continue
         taken.add(ev.replaces)
@@ -160,7 +174,45 @@ def _resolve_calendar_changes(brief: Brief, messages: list[Message], upcoming_ev
             log.warning("Dropped the cancellation of calendar event %s: not an event Parent Recap added, "
                         "moved or cancelled already, or citing no message read tonight (refs %s)", c.id, refs)
             continue
-        c.ref_sources = {r: sorted(by_id[r]) for r in cited}
+        old = ours[c.id]
+        sent = max(m.timestamp for r in cited for m in by_id[r]).date()
+        if not _same_kid(c.kid, old) or not _near(_day(old.get("start")), sent) \
+                or len(kept) >= MAX_CANCELLATIONS:
+            log.warning("Left calendar event %s: its cancellation is for another Kid, more than %d days "
+                        "from the message, or one more than %d tonight", c.id, CHANGE_DAYS, MAX_CANCELLATIONS)
+            _leave(brief, c.id)
+            taken.add(c.id)
+            continue
+        c.ref_sources = {r: sorted({m.source for m in by_id[r]}) for r in cited}
         taken.add(c.id)
         kept.append(c)
     brief.cancelled = kept
+
+
+# How far from the old event's day a move or cancellation of an event Parent Recap added may be,
+# and how many such events one night may cancel (#1316): one misleading message can then remove
+# a few events of the next two weeks, never all those of the next four.
+CHANGE_DAYS = 14
+MAX_CANCELLATIONS = 3
+
+
+def _same_kid(kid: str | None, old: dict) -> bool:
+    """Whether `kid` is the Kid of the snapshot's event `old`, or neither has one."""
+    return (kid or None) == (old.get("kid") or None)
+
+
+def _day(when: object) -> date | None:
+    """The day an event's `start` (a date, or a date and time) is on, or None if it isn't one."""
+    try:
+        return date.fromisoformat(str(when)[:10])
+    except ValueError:
+        return None
+
+
+def _near(a: date | None, b: date | None) -> bool:
+    return a is not None and b is not None and abs((a - b).days) <= CHANGE_DAYS
+
+
+def _leave(brief: Brief, event_id: str) -> None:
+    if event_id not in brief.left:
+        brief.left.append(event_id)

@@ -59,8 +59,9 @@ def test_calendar_events_and_queued_events_can_be_cited():
 
 # ── Moving and cancelling an event Parent Recap added (ADR 0064)
 
-SNAPSHOT = [{"id": "fb1", "added_by_parent_recap": True}, {"id": "fb2", "added_by_parent_recap": True},
-            {"id": "k1"}]
+SNAPSHOT = [{"id": "fb1", "start": "2026-10-01T08:30:00+03:00", "added_by_parent_recap": True},
+            {"id": "fb2", "start": "2026-10-02", "added_by_parent_recap": True},
+            {"id": "k1", "start": "2026-10-01T08:30:00+03:00"}]
 
 
 def test_only_an_event_parent_recap_added_is_moved_and_each_once():
@@ -91,6 +92,54 @@ def test_only_a_cancellation_of_an_event_parent_recap_added_citing_tonights_mess
     resolve(b, MESSAGES, SNAPSHOT, [], [])
 
     assert [(c.id, c.ref_sources) for c in b.cancelled] == [("fb2", {"wa-2": ["whatsapp"]})]
+
+
+# One evening has Mia's forest trip and Leo's swimming, both added by Parent Recap (#1316).
+KIDS_SNAPSHOT = [
+    {"id": "trip", "start": "2026-10-01T08:30:00+03:00", "kid": "Mia", "added_by_parent_recap": True},
+    {"id": "swim", "start": "2026-10-01T17:00:00+03:00", "kid": "Leo", "added_by_parent_recap": True},
+    {"id": "all", "start": "2026-10-03", "added_by_parent_recap": True},
+]
+
+
+def test_a_move_is_kept_only_for_the_same_kid_and_a_day_near_the_old_one():
+    b = parse({"calendar_events": [
+        {"kid": "Mia", "title": "trip", "start": "2026-10-01T09:00", "refs": ["g-101"], "replaces": "swim"},
+        {"kid": "Mia", "title": "trip", "start": "2026-10-16T09:00", "refs": ["g-101"], "replaces": "trip"},
+        {"title": "all", "start": "2026-10-17", "refs": ["g-101"], "replaces": "all"},
+        {"kid": "Leo", "title": "swim", "start": "2026-10-02T17:00", "refs": ["g-101"], "replaces": "swim"},
+    ]})
+
+    resolve(b, MESSAGES, KIDS_SNAPSHOT, [], [])
+
+    # Another Kid's, and 15 days off, are added as new events; 14 days off is still a move.
+    assert [ev.replaces for ev in b.events] == [None, None, "all", "swim"]
+    assert b.left == ["swim", "trip"]
+
+
+def test_a_cancellation_is_kept_only_for_the_same_kid_near_the_message():
+    b = parse({"cancelled_calendar_events": [
+        {"id": "trip", "kid": "Leo", "refs": ["g-101"]},     # another Kid's
+        {"id": "far", "refs": ["g-101"]},                     # more than 14 days after the message
+        {"id": "swim", "kid": "Leo", "refs": ["g-101"]},
+        {"id": "all", "refs": ["g-101"]},
+    ]})
+    far = {"id": "far", "start": "2026-10-12", "added_by_parent_recap": True}
+
+    resolve(b, MESSAGES, [*KIDS_SNAPSHOT, far], [], [])
+
+    assert [c.id for c in b.cancelled] == ["swim", "all"]
+    assert b.left == ["trip", "far"]
+
+
+def test_a_night_cancels_at_most_three_events_and_leaves_the_rest():
+    snapshot = [{"id": f"fb{i}", "start": f"2026-10-0{i}", "added_by_parent_recap": True} for i in range(1, 6)]
+    b = parse({"cancelled_calendar_events": [{"id": f"fb{i}", "refs": ["g-101"]} for i in range(1, 6)]})
+
+    resolve(b, MESSAGES, snapshot, [], [])
+
+    assert [c.id for c in b.cancelled] == ["fb1", "fb2", "fb3"]
+    assert b.left == ["fb4", "fb5"]
 
 
 EARLIER = earlier(

@@ -425,14 +425,19 @@ class _Calendar:
     created: list[dict] = field(default_factory=list)
     ics_events: list[CalendarEvent] = field(default_factory=list)
     problem: render.CalendarProblem | None = None
+    # The ids of the events Parent Recap added that tonight's Messages move or cancel but which
+    # weren't moved or removed (#1316).
+    left: list[str] = field(default_factory=list)
 
 
 def _write_calendar(cfg: Config, io: IO, state: State, events: list[CalendarEvent], sends: bool,
                     google_ready: bool, cancelled: list[str]) -> _Calendar:
     """Tonight's events written as the calendar mode says, and in google mode the events Parent
-    Recap added that tonight's Messages cancel (`cancelled`, their Google ids) removed (ADR 0064)."""
+    Recap added that tonight's Messages cancel (`cancelled`, their Google ids) removed (ADR 0064).
+    The events it should have moved or removed but didn't are `left` (#1316)."""
     mode = cfg.google_calendar.mode
     out = _Calendar()
+    removed: list[str] = []
     if not sends:
         preview = _ics_candidates(cfg, state, events) if mode == "ics" else events
         log.info("DRY-RUN: calendar mode=%s, %d candidate events, %d to remove", mode, len(preview),
@@ -453,7 +458,7 @@ def _write_calendar(cfg: Config, io: IO, state: State, events: list[CalendarEven
                     out.problem = ("write_failed", msg[:120].rstrip('.。 '))
             if not out.problem:
                 try:
-                    io.remove_events(cfg, cancelled)
+                    removed = io.remove_events(cfg, cancelled)
                 except Exception as e:  # noqa: BLE001 - the cancelled events stay, as before
                     log.error("Removing the cancelled events failed: %s", e)
         if out.problem:
@@ -462,12 +467,21 @@ def _write_calendar(cfg: Config, io: IO, state: State, events: list[CalendarEven
             # from the .ics; they stay listed with their Google links.
             out.ics_events = _ics_candidates(cfg, state, events)
             out.created = out.created + _as_created(out.ics_events)
+        # A moved event is in the state under the id of the one it replaces; any other stays.
+        out.left = [ev.replaces for ev in events if ev.replaces
+                    and state.created_event_id(calendar_action.event_hash(ev)) != ev.replaces]
+        out.left += [event_id for event_id in cancelled if event_id not in removed]
     elif mode == "ics":
         out.ics_events = _ics_candidates(cfg, state, events)
         out.created = _as_created(out.ics_events)
     # A Source's events carry the Kid's configured name, which their calendar identity keeps.
     out.created = [{**c, "kid": cfg.kid_called(c.get("kid"))} for c in out.created]
     return out
+
+
+def _left(upcoming: list[dict], ids: list[str]) -> list[dict]:
+    """The events of tonight's calendar snapshot with these `ids`, each once, in the snapshot's order."""
+    return [ev for ev in upcoming if ev.get("id") in ids]
 
 
 @dataclass
@@ -549,6 +563,7 @@ def _write(cfg: Config, options: Options, io: IO, state: State, read: _Read, sen
         date=date_str, tz=cfg.timezone, t=t, assistant=llm.backend(cfg).display_name, brief=brief,
         coverage=read.coverage, created=calendar.created, held_back=_held_back(listed_held),
         calendar_problem=calendar.problem, ics_events=calendar.ics_events,
+        calendar_left=_left(upcoming, [*brief.left, *calendar.left]),
         # The rule-based fallback is a raw message list the model never wrote, and a night with only
         # Source events listed before or Held-back Messages asks no model: nothing to judge and no model to credit.
         model_wrote=asks_model and notes.error is None,

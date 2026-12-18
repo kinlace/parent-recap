@@ -4,6 +4,7 @@ by Gmail's SMTP server (ADR 0034), iMessage, and the Google Calendar API. Each r
 from __future__ import annotations
 
 import base64
+import copy
 import email
 import email.policy
 import json
@@ -60,6 +61,7 @@ class FakeCalendarService:
     deleted: list[str] = field(default_factory=list)
     error: Exception | None = None
     fail_after: int = 0  # inserts that succeed before `error` is raised
+    delete_error: Exception | None = None
 
     def events(self) -> "FakeCalendarService":
         return self
@@ -106,9 +108,20 @@ class FakeCalendarService:
             return ev
         return _Call(run)
 
-    def delete(self, calendarId: str, eventId: str, sendUpdates: str) -> "_Call":
-        """Removes the event `eventId`, inserted or existing."""
+    def get(self, calendarId: str, eventId: str) -> "_Call":
+        """The event `eventId`, inserted or existing."""
         def run() -> dict:
+            ev = next((e for e in [*self.inserted, *self.existing] if e["id"] == eventId), None)
+            if ev is None:
+                raise RuntimeError(f"<HttpError 404 \"Not Found\": {eventId}>")
+            return copy.deepcopy(ev)
+        return _Call(run)
+
+    def delete(self, calendarId: str, eventId: str, sendUpdates: str) -> "_Call":
+        """Removes the event `eventId`, inserted or existing. `delete_error` fails every delete."""
+        def run() -> dict:
+            if self.delete_error is not None:
+                raise self.delete_error
             for events in (self.inserted, self.existing):
                 if any(e["id"] == eventId for e in events):
                     events[:] = [e for e in events if e["id"] != eventId]

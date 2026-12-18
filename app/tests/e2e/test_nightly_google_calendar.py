@@ -108,9 +108,10 @@ def test_events_parent_recap_added_keep_their_title_and_location(harness):
 
     assert harness.model_payload()["upcoming_calendar_events"] == [
         {"id": "fb1", "summary": "3B 远足 Nuuksio", "start": "2026-10-01T09:00:00+03:00",
-         "end": "2026-10-01T14:00:00+03:00", "location": "Nuuksio", "added_by_parent_recap": True},
+         "end": "2026-10-01T14:00:00+03:00", "location": "Nuuksio", "kid": "Kid A", "added_by_parent_recap": True},
         {"id": "fb2", "summary": "⚽ FC Kilo P2017 training", "start": "2026-10-02T17:00:00+03:00",
-         "end": "2026-10-02T18:30:00+03:00", "location": "Leppävaara field", "added_by_parent_recap": True},
+         "end": "2026-10-02T18:30:00+03:00", "location": "Leppävaara field", "kid": "Kid A",
+         "added_by_parent_recap": True},
     ]
     # Only then is the model told it can move or cancel them (ADR 0064).
     assert "cancelled_calendar_events" in harness.model_calls[-1].system_prompt
@@ -159,14 +160,19 @@ def test_the_model_is_told_how_to_move_an_event_only_when_parent_recap_added_one
 
 # ── An event Parent Recap added, moved or cancelled (ADR 0064)
 
-def _trip_added(event_id: str = "fb1") -> dict:
-    """The trip as Parent Recap wrote it on an earlier evening, at 8:30."""
-    return {"id": event_id, "summary": "3B retki Nuuksio", "location": "Nuuksio",
+WRITTEN = "Bus leaves 8.30.\n\n[Parent Recap • gmail • Mia]"
+
+
+def _trip_added(event_id: str = "fb1", description: str = WRITTEN) -> dict:
+    """The trip as Parent Recap wrote it on an earlier evening, at 8:30, with its description as
+    `description` has it now (a parent may have changed it)."""
+    return {"id": event_id, "summary": "3B retki Nuuksio", "location": "Nuuksio", "description": description,
             "start": {"dateTime": "2026-10-01T08:30:00+03:00"},
             "end": {"dateTime": "2026-10-01T14:00:00+03:00"},
             "attendees": [{"email": "partner@example.com"}],
-            "extendedProperties": {"private": {"family_brief": "1", "family_brief_hash": "h-old",
-                                               "source": "gmail", "external_id": "0901", "kid": "Mia"}}}
+            "extendedProperties": {"private": {
+                "family_brief": "1", "family_brief_hash": "h-old", "source": "gmail", "external_id": "0901",
+                "kid": "Mia", "family_brief_description": hashlib.sha1(WRITTEN.encode()).hexdigest()[:20]}}}
 
 
 def _moved_trip(harness, **change) -> None:
@@ -258,9 +264,9 @@ def test_a_cancelled_event_parent_recap_added_is_removed(harness):
     harness.calendar.existing = [_trip_added("fb1"), dict(own)]
     harness.model_reply["calendar_events"].pop(0)
     harness.model_reply["cancelled_calendar_events"] = [
-        {"id": "fb1", "refs": ["1101"]},
-        {"id": "k1", "refs": ["1101"]},       # not Parent Recap's
-        {"id": "fb1", "refs": ["1101"]},       # twice
+        {"id": "fb1", "kid": "Mia", "refs": ["1101"]},
+        {"id": "k1", "kid": "Mia", "refs": ["1101"]},       # not Parent Recap's
+        {"id": "fb1", "kid": "Mia", "refs": ["1101"]},       # twice
     ]
 
     assert harness.run() == 0
@@ -268,7 +274,8 @@ def test_a_cancelled_event_parent_recap_added_is_removed(harness):
     assert harness.calendar.deleted == ["fb1"]
     assert harness.calendar.existing == [own]
     assert archived_summary(harness)["cancelled_calendar_events"] == [
-        {"id": "fb1", "refs": ["1101"], "ref_sources": {"1101": ["gmail"]}}]
+        {"id": "fb1", "kid": "Mia", "refs": ["1101"], "ref_sources": {"1101": ["gmail"]}}]
+    assert "may still be in" not in harness.sent[0].text
 
 
 def test_a_cancellation_citing_no_message_tonight_removes_nothing(harness):
@@ -291,6 +298,106 @@ def test_a_dry_run_moves_and_removes_nothing(harness):
 
     assert harness.calendar.deleted == []
     assert harness.calendar.existing[0]["start"]["dateTime"] == "2026-10-01T08:30:00+03:00"
+
+
+# ── Guards on moving and cancelling (#1316)
+
+LEFT = "Parent Recap 没有改动它之前加入的这些事件，日历里可能还是原来的样子：3B retki Nuuksio (10月1日 周四 08:30)。请在日历里核对。"
+
+
+def test_a_move_writes_a_new_description_only_over_the_one_parent_recap_wrote(harness):
+    google_mode(harness)
+    harness.calendar.existing = [_trip_added("fb1"), _trip_added("fb2", "Bus leaves 8.30. Bring 20 € cash!")]
+    harness.calendar.existing[1]["start"]["dateTime"] = "2026-10-02T08:30:00+03:00"
+    harness.calendar.existing[1]["extendedProperties"]["private"]["family_brief_uid"] = "exam-uid"
+    _moved_trip(harness, replaces="fb1")
+    second = {**harness.model_reply["calendar_events"][0], "start": "2026-10-02T09:00:00", "replaces": "fb2"}
+    harness.model_reply["calendar_events"].append(second)
+
+    assert harness.run() == 0
+
+    untouched, edited = harness.calendar.existing
+    assert untouched["start"]["dateTime"] == edited["start"]["dateTime"].replace("02T", "01T") \
+        == "2026-10-01T09:00:00+03:00"
+    assert "Bus leaves 8.30" not in untouched["description"]
+    assert edited["description"] == "Bus leaves 8.30. Bring 20 € cash!"  # the parent's, kept
+    assert edited["summary"] == second["title"]
+    # A moved exam's uid goes, so the exam path never finds this event again (ADR 0040).
+    assert edited["extendedProperties"]["private"]["family_brief_uid"] == ""
+
+    # Moved once more: the parent's description is still theirs.
+    harness.model_reply["calendar_events"] = [{**second, "start": "2026-10-02T10:00:00", "refs": ["1101"]}]
+    with time_machine.travel(NOW + timedelta(days=1), tick=False):
+        assert harness.run() == 0
+    assert harness.calendar.existing[1]["description"] == "Bus leaves 8.30. Bring 20 € cash!"
+
+
+def test_another_kids_event_is_not_moved_and_the_brief_says_it_stays(harness):
+    google_mode(harness)
+    swimming = _trip_added()
+    swimming["extendedProperties"]["private"]["kid"] = "Leo"
+    harness.calendar.existing = [swimming]
+    _moved_trip(harness, replaces="fb1")  # Mia's trip, as the model wrote it
+
+    assert harness.run() == 0
+
+    assert harness.calendar.existing[0]["start"]["dateTime"] == "2026-10-01T08:30:00+03:00"
+    assert harness.calendar.inserted[0]["start"]["dateTime"] == "2026-10-01T09:00:00+03:00"
+    [email] = harness.sent
+    assert LEFT in email.text and LEFT in email.html
+
+
+def test_a_cancelled_event_a_parent_changed_is_left_and_the_brief_says_so(harness):
+    google_mode(harness)
+    harness.calendar.existing = [_trip_added(description="Bus leaves 8.30. Bring 20 € cash!")]
+    harness.model_reply["cancelled_calendar_events"] = [{"id": "fb1", "kid": "Mia", "refs": ["1101"]}]
+
+    assert harness.run() == 0
+
+    assert harness.calendar.deleted == []
+    assert LEFT in harness.sent[0].text
+
+
+def test_a_failed_removal_is_told_in_the_brief(harness):
+    google_mode(harness)
+    harness.calendar.existing = [_trip_added()]
+    harness.calendar.delete_error = RuntimeError("HttpError 503: backendError")
+    harness.model_reply["cancelled_calendar_events"] = [{"id": "fb1", "kid": "Mia", "refs": ["1101"]}]
+
+    assert harness.run() == 0
+
+    assert len(harness.calendar.existing) == 1
+    assert LEFT in harness.sent[0].text
+
+
+def test_when_google_fails_and_events_go_as_ics_no_event_is_removed(harness):
+    google_mode(harness, error=RuntimeError("HttpError 503: backendError"))
+    harness.calendar.existing = [_trip_added()]
+    harness.model_reply["cancelled_calendar_events"] = [{"id": "fb1", "kid": "Mia", "refs": ["1101"]}]
+
+    assert harness.run() == 0
+
+    assert harness.calendar.deleted == [] and len(harness.calendar.existing) == 1
+    [email] = harness.sent
+    assert {mime for *_, mime in email.attachments} == {"application/ics"}
+    assert LEFT in email.text
+
+
+def test_with_kids_masked_the_ids_of_a_move_and_a_cancellation_go_back_unchanged(harness):
+    # A Google id is base32hex, so it can hold a Kid's name; the mask must leave it alone.
+    google_mode(harness)
+    harness.config["ai_filter"] = {"mask_kids": True}
+    trip, other = _trip_added("mia0leo1"), _trip_added("leo2mia")
+    other["start"]["dateTime"] = "2026-10-02T08:30:00+03:00"
+    harness.calendar.existing = [trip, other]
+    _moved_trip(harness, replaces="mia0leo1")
+    harness.model_reply["cancelled_calendar_events"] = [{"id": "leo2mia", "kid": "Mia", "refs": ["1101"]}]
+
+    assert harness.run() == 0
+
+    assert [e["id"] for e in harness.model_payload()["upcoming_calendar_events"]] == ["mia0leo1", "leo2mia"]
+    assert harness.calendar.deleted == ["leo2mia"]
+    assert harness.calendar.existing[0]["start"]["dateTime"] == "2026-10-01T09:00:00+03:00"
 
 
 def test_a_clash_with_a_busy_block_is_cited_without_the_events_own_id(harness):

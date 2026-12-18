@@ -153,8 +153,8 @@ Personal notes:
 _CALENDAR_CHANGES = f"""
 Events Parent Recap added:
 - An event in upcoming_calendar_events with {ADDED_BY_PARENT_RECAP} true was put in the calendar by this program from an earlier message, and the program can change it
-- When tonight's messages move such an event to another time, date or place, add its calendar_events entry as it is now, with "replaces": "<that event's id>", so the program moves the event instead of adding a second one. Don't use replaces for any other event, or for a different event on the same day
-- When tonight's messages cancel such an event, add it to a top-level list "cancelled_calendar_events": [{{"id": "<that event's id>", "refs": ["<the external_id of the message that cancels it>"]}}], and the program removes it from the calendar
+- When tonight's messages move such an event to another time, date or place, add its calendar_events entry as it is now, with "replaces": "<that event's id>", so the program moves the event instead of adding a second one. Its kid is the event's kid. Don't use replaces for any other event, for a different event on the same day, or for another kid's event
+- When tonight's messages cancel such an event, add it to a top-level list "cancelled_calendar_events": [{{"id": "<that event's id>", "kid": "<the event's kid>", "refs": ["<the external_id of the message that cancels it>"]}}], and the program removes it from the calendar
 - Still tell the change or cancellation under its kid as a notice. For such an event, don't say the calendar still has the old time, place or event: the program fixes it tonight
 - An event without {ADDED_BY_PARENT_RECAP} is never in replaces or cancelled_calendar_events: tell a change to it as a disagreement with the calendar, as above
 """
@@ -503,7 +503,7 @@ def summarize_reply(cfg: Config, messages: list[Message], upcoming_events: list[
 
 def _call_kids(brief: Brief, cfg: Config) -> None:
     """Each Kid under the one name the Brief calls them by, whichever of their names the model wrote."""
-    for entry in [*brief.kids, *brief.events, *brief.personal]:
+    for entry in [*brief.kids, *brief.events, *brief.personal, *brief.cancelled]:
         if entry.kid is not None:
             entry.kid = cfg.kid_called(entry.kid)
 
