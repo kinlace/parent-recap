@@ -52,9 +52,10 @@ class Report:
 
 @dataclass
 class FakeCalendarService:
-    """Stands in for googleapiclient's Calendar v3 service: events().list/insert/patch(...).execute()."""
+    """Stands in for googleapiclient's Calendar v3 service: events().list/insert/patch/delete(...).execute()."""
     existing: list[dict] = field(default_factory=list)
     inserted: list[dict] = field(default_factory=list)
+    deleted: list[str] = field(default_factory=list)
     error: Exception | None = None
     fail_after: int = 0  # inserts that succeed before `error` is raised
 
@@ -69,11 +70,24 @@ class FakeCalendarService:
         return _Call(lambda: {"items": self.existing})
 
     def patch(self, calendarId: str, eventId: str, body: dict, sendUpdates: str) -> "_Call":
-        """Changes the fields `body` gives of the inserted event `eventId`."""
+        """Changes the fields `body` gives of the event `eventId`, inserted or existing."""
         def run() -> dict:
-            ev = next(e for e in self.inserted if e["id"] == eventId)
+            ev = next((e for e in [*self.inserted, *self.existing] if e["id"] == eventId), None)
+            if ev is None:
+                raise RuntimeError(f"<HttpError 404 \"Not Found\": {eventId}>")
             ev.update(body)
             return ev
+        return _Call(run)
+
+    def delete(self, calendarId: str, eventId: str, sendUpdates: str) -> "_Call":
+        """Removes the event `eventId`, inserted or existing."""
+        def run() -> dict:
+            for events in (self.inserted, self.existing):
+                if any(e["id"] == eventId for e in events):
+                    events[:] = [e for e in events if e["id"] != eventId]
+                    self.deleted.append(eventId)
+                    return {}
+            raise RuntimeError(f"<HttpError 410 \"Resource has been deleted\": {eventId}>")
         return _Call(run)
 
     def insert(self, calendarId: str, body: dict, sendUpdates: str) -> "_Call":

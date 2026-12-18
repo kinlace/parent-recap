@@ -62,6 +62,7 @@ class IO:
     calendar_ready: Callable[[], bool]
     upcoming_events: Callable[[Config, int], list[dict]]
     create_events: Callable[[Config, State, list[CalendarEvent], list[dict]], None]
+    remove_events: Callable[[Config, list[str]], list[str]]
     recent_points: Callable[[Config, str], list[EarlierBrief]]
     earlier_nights: Callable[[Config, str], list[week_ahead.EarlierNight]]  # for the Week Ahead
     write_archive: Callable[[Config, str, list[Message], Brief, RunNotes, list[dict], bool], Path]
@@ -78,6 +79,7 @@ class IO:
             calendar_ready=calendar_action.is_configured,
             upcoming_events=calendar_action.get_upcoming_events,
             create_events=calendar_action.create_events,
+            remove_events=calendar_action.remove_events,
             recent_points=archive.recent_points,
             earlier_nights=archive.earlier_nights,
             write_archive=archive.write,
@@ -425,12 +427,15 @@ class _Calendar:
 
 
 def _write_calendar(cfg: Config, io: IO, state: State, events: list[CalendarEvent], sends: bool,
-                    google_ready: bool) -> _Calendar:
+                    google_ready: bool, cancelled: list[str]) -> _Calendar:
+    """Tonight's events written as the calendar mode says, and in google mode the events Parent
+    Recap added that tonight's Messages cancel (`cancelled`, their Google ids) removed (ADR 0064)."""
     mode = cfg.google_calendar.mode
     out = _Calendar()
     if not sends:
         preview = _ics_candidates(cfg, state, events) if mode == "ics" else events
-        log.info("DRY-RUN: calendar mode=%s, %d candidate events", mode, len(preview))
+        log.info("DRY-RUN: calendar mode=%s, %d candidate events, %d to remove", mode, len(preview),
+                 len(cancelled) if mode == "google" else 0)
         out.created = _as_created(preview)
     elif mode == "google":
         if not google_ready:
@@ -445,6 +450,11 @@ def _write_calendar(cfg: Config, io: IO, state: State, events: list[CalendarEven
                     out.problem = ("expired", "")
                 else:
                     out.problem = ("write_failed", msg[:120].rstrip('.。 '))
+            if not out.problem:
+                try:
+                    io.remove_events(cfg, cancelled)
+                except Exception as e:  # noqa: BLE001 - the cancelled events stay, as before
+                    log.error("Removing the cancelled events failed: %s", e)
         if out.problem:
             # Nothing is lost when Google fails: tonight's events go out as .ics instead. Events
             # written before a mid-loop failure are already in state, so the filter drops them
@@ -530,7 +540,8 @@ def _write(cfg: Config, options: Options, io: IO, state: State, read: _Read, sen
         brief.week = _week(cfg, read, brief, model_events)
         if placeholders is not None:  # the earlier evenings' people, for the translations (ADR 0013)
             placeholders.add_people(week_ahead.people(read.week_nights), keep_names=household_names(cfg))
-    calendar = _write_calendar(cfg, io, state, model_events + read.direct_events, sends, google_ready)
+    calendar = _write_calendar(cfg, io, state, model_events + read.direct_events, sends, google_ready,
+                               [c.id for c in brief.cancelled])
     date_str = read.today
     night = render.Night(
         date=date_str, tz=cfg.timezone, t=t, assistant=llm.backend(cfg).display_name, brief=brief,
