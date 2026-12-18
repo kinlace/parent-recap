@@ -73,7 +73,7 @@ class Event(_Refs):
     description: str | None = None
     kid: str | None = None
     # The id of the calendar event Parent Recap added earlier that this one moves (ADR 0064), as
-    # upcoming_calendar_events_next_7d gives it; citations.resolve drops any other.
+    # upcoming_calendar_events gives it; citations.resolve drops any other.
     replaces: str | None = None
     external_id: str | None = None
     source: str | None = None
@@ -82,7 +82,7 @@ class Event(_Refs):
 @dataclass
 class Cancellation(_Refs):
     """A calendar event Parent Recap added earlier that tonight's Messages cancel (ADR 0064): its id
-    as upcoming_calendar_events_next_7d gives it."""
+    as upcoming_calendar_events gives it."""
     id: str
 
 
