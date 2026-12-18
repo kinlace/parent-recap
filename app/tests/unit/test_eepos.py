@@ -2,7 +2,7 @@
 name, and the portal's calendar entries as events."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -91,6 +91,18 @@ def test_a_holiday_that_comes_twice_is_one_all_day_event_for_the_household():
 
     [e] = got
     assert (e.all_day, e.kid, e.start, e.end) == (True, None, datetime(2026, 10, 31, tzinfo=TZ), None)
+
+
+def test_an_all_day_entry_on_the_last_day_read_may_go_on_past_it_and_others_may_not():
+    holiday, earlier, lesson = eepos.events(
+        [eepos_entry("Joululoma", "2026-12-28", "00:00:00", "23:59:59", kind="vacation"),
+         eepos_entry("Joululoma", "2026-12-27", "00:00:00", "23:59:59", kind="vacation"),
+         eepos_entry("Zhao Harry, Piano", "2026-12-28", students=(11,))],
+        "emo", KIDS_BY_ID, "Europe/Helsinki", last=date(2026, 12, 28))
+
+    assert holiday.open_end and holiday.to_dict()["may_continue_after_end"] is True
+    assert not earlier.open_end and "may_continue_after_end" not in earlier.to_dict()
+    assert not lesson.open_end
 
 
 def test_an_entry_of_none_of_the_kids_or_of_two_is_the_household_s():
