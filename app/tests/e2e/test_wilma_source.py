@@ -1,7 +1,8 @@
 """The Wilma Source reads what the pinned wilma CLI (2.x) prints, run for real against a fake CLI on
 Parent Recap's own Node: a message's text, its sender and how many people it is addressed to, news with
 their text, and the CLI's errors. From 2.0 the CLI signs in with every profile in its config, so a
-Household can have two Wilmas, whose ids are unique only within each. A CLI kept from before 2.0,
+Household can have two Wilmas, whose ids are unique only within each, and an item one Wilma lists
+for two Kids is read once, hinted for both (#1315). A CLI kept from before 2.0,
 when an update couldn't install the new one, is still read. Each upcoming exam goes into the
 calendar once, and a moved one replaces itself there (ADR 0040). An exam, a lesson note and
 homework each reach the Brief once under their Kid, cited with a verified Source and counted in
@@ -272,6 +273,26 @@ def test_two_wilmas_items_with_one_id_are_both_read_each_linked_to_its_own_wilma
     with time_machine.travel(NOW + timedelta(hours=2), tick=False):
         assert harness.run() == 0
     assert not any(c[1] == "read" for c in cli.ran)
+
+
+def test_a_notice_one_wilma_lists_for_two_kids_is_read_once_and_hinted_for_both(harness, cli):
+    # #1315: one Wilma serves every school in the city, so a city-wide notice reaches two Kids at
+    # two schools. It is read once and its hint names both; one only Mia got stays hers.
+    signed_in((FIRST, "huoltaja", MIA), (FIRST, "huoltaja", LEO))
+    cli.answers = {
+        ("messages", "list"): {"students": [block(MIA, FIRST["name"], item(812, "Lakko"), item(813, "Retki")),
+                                            block(LEO, FIRST["name"], item(812, "Lakko"))]},
+        ("messages", "read", "812", "--student", "1001"): read(812, "Opetus on lakon vuoksi keskeytetty."),
+        ("messages", "read", "813", "--student", "1001"): read(813, "Retki torstaina."),
+    }
+
+    assert harness.run() == 0
+
+    strike, trip = archived(harness)
+    assert (strike["kid_hint"], trip["kid_hint"]) == ("Mia, Leo", "Mia")
+    assert [c[2:5:2] for c in cli.ran if c[1] == "read"] == [["812", "1001"], ["813", "1001"]]
+    hints = {m["external_id"]: m["kid_hint"] for m in harness.model_payload()["messages"]}
+    assert (hints[strike["external_id"]], hints[trip["external_id"]]) == ("Kid A, Kid B", "Kid A")
 
 
 def test_items_seen_before_the_update_are_not_read_again(harness, cli):

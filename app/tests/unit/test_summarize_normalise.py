@@ -250,3 +250,28 @@ def test_the_payload_names_a_messages_kid_as_the_kid_profiles_do():
 
     assert [m["kid_hint"] for m in payload["messages"]] == ["Eero", "both", None]
     assert messages[0].kid_hint == "Virtanen Eero"  # the Message itself, as the archive keeps it
+
+
+def test_a_school_message_that_reached_several_kids_is_told_for_each_of_them():
+    # #1315: one Wilma for every school in the city, so a city-wide notice reaches two Kids at two
+    # schools. Its kid_hint names both, and the one-school rule of #1288 holds only for one Kid's.
+    prompt = system_prompt("en")
+
+    assert "a school message that reached several kids names each of them, comma-separated" in prompt
+    assert "a kid_hint naming one kid means the message comes from that kid's school" in prompt
+    assert "A kid_hint naming several kids means the message reached each of them" in prompt
+    assert "tell it for each of them" in prompt
+
+
+def test_the_payload_names_each_kid_a_school_message_reached():
+    # #1315: the hint as kid_profiles name the Kids, the archived Message unchanged.
+    cfg = Config.model_validate({"kids": [{"name": "Virtanen Aino", "everyday_name": "Aino"},
+                                          {"name": "Virtanen Eero", "everyday_name": "Eero"}]})
+    at = datetime(2026, 12, 1, 12, 0, tzinfo=ZoneInfo("UTC"))
+    messages = [Message(source="wilma", external_id="message:1", timestamp=at,
+                        kid_hint="Virtanen Aino, Virtanen Eero")]
+
+    _, payload = _build_prompt(cfg, messages, [], [], at)
+
+    assert payload["messages"][0]["kid_hint"] == "Aino, Eero"
+    assert messages[0].kid_hint == "Virtanen Aino, Virtanen Eero"

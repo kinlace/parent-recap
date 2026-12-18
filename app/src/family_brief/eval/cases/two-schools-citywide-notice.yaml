@@ -1,0 +1,138 @@
+covers: [kid-attribution, two-schools]
+note: >
+  Monday night (#1315). Aino is in grade 6 at Kilo School, Eero in grade 2 at Lima School, and one
+  Wilma serves every school in their city. The city's education office tells every guardian that
+  Thursday has no teaching because of a strike: Wilma lists it for both Kids, so the Source reads it
+  once and its kid_hint names both. It goes under both Kids, or once for the whole Household, never
+  under one Kid alone. Eero's weekly letter still names grade 6 dancing in Lima School's gym, which
+  stays Lima School's news (#1288): nothing of it goes under Aino.
+household:
+  timezone: Europe/Helsinki
+  kids:
+    - name: Virtanen Aino # as Wilma spells it; the Brief says Aino
+      everyday_name: Aino
+      grade: 6
+      class_name: 6C
+      school: Kilo School
+      activities: []
+    - name: Virtanen Eero
+      everyday_name: Eero
+      grade: 2
+      class_name: 2A
+      school: Lima School
+      activities: []
+now: 2026-12-14T21:00:00+02:00
+messages:
+  - id: w-kaupunki-lakko-1214
+    source: wilma
+    at: 2026-12-14T13:05:00+02:00
+    sender: Kasvatus ja opetus, Kuvitteellinen kaupunki
+    subject: Lakko torstaina 17.12.
+    kid_hint: Virtanen Aino, Virtanen Eero
+    body: |
+      Hyvät huoltajat,
+      opettajien lakon vuoksi kaupungin kaikissa perusopetuksen kouluissa ei ole opetusta
+      torstaina 17.12. Koulut ovat auki, mutta oppilaat voivat tulla kouluun vain, jos
+      huoltaja ei voi järjestää hoitoa kotona. Perjantaina 18.12. koulua on normaalisti.
+      Kasvatuksen ja opetuksen toimiala
+  - id: w-viikkoviesti-2a-1214
+    source: wilma
+    at: 2026-12-14T15:10:00+02:00
+    sender: Opettaja Nieminen Sari
+    subject: Viikkoviesti vko 51
+    kid_hint: Virtanen Eero
+    body: |
+      Hei 2A:n huoltajat!
+      Perjantaina 18.12. kuudennet luokat tanssivat koulumme salissa, joten 2A:n
+      liikuntatunti pidetään ulkona: pukekaa lapselle ulkoiluvaatteet.
+      Rauhallista viikkoa!
+      Sari Nieminen
+expect:
+  action_items:
+    - { kid: Eero, what: [ulko, 户外, 室外, outdoor, outside], optional: true }
+    - {
+        kid: [Aino, Eero, Household, 全家, Koko perhe],
+        what: [lakko, 罢工, strike, hoito, 看护, 照看, care],
+        optional: true,
+      }
+    - {
+        kid: [Aino, Eero, Household, 全家, Koko perhe],
+        what: [lakko, 罢工, strike, hoito, 看护, 照看, care],
+        optional: true,
+      }
+  calendar_events:
+    - {
+        title:
+          [lakko, 罢工, strike, opetus, 停课, 无课, no teaching, no school],
+        start: 2026-12-17,
+        optional: true,
+      }
+  notices:
+    must:
+      # The strike is told for each Kid, or once for the whole Household.
+      - {
+          text:
+            [
+              [lakko, 罢工, strike],
+              [
+                torstai,
+                "17.12",
+                周四,
+                星期四,
+                12月17,
+                thursday,
+                dec 17,
+                17 dec,
+                december 17,
+              ],
+            ],
+          kid: [Aino, Household, 全家, Koko perhe],
+          where: both,
+        }
+      - {
+          text:
+            [
+              [lakko, 罢工, strike],
+              [
+                torstai,
+                "17.12",
+                周四,
+                星期四,
+                12月17,
+                thursday,
+                dec 17,
+                17 dec,
+                december 17,
+              ],
+            ],
+          kid: [Eero, Household, 全家, Koko perhe],
+          where: both,
+        }
+      # Eero's PE is outdoors on Friday: under Eero, as notice or action item.
+      - {
+          text:
+            [
+              [ulko, 户外, 室外, outdoor, outside],
+              [
+                perjantai,
+                "18.12",
+                周五,
+                星期五,
+                12月18,
+                friday,
+                dec 18,
+                18 dec,
+                december 18,
+              ],
+            ],
+          kid: Eero,
+          where: both,
+        }
+    must_not:
+      # Lima School's news never goes under Aino, whatever grade it names.
+      - { text: [tanss, 跳舞, 舞蹈, danc], kid: Aino, where: both }
+      - {
+          text: [salissa, " sali", 体育馆, gym, lima school],
+          kid: Aino,
+          where: both,
+        }
