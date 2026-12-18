@@ -48,6 +48,10 @@ def quick(monkeypatch):
     monkeypatch.setattr(relay_process, "REFUSED_RETRY", 1.5)
     monkeypatch.setattr(relay_process, "STEADY", 0.5)
 
+# The waits after each failed try with `quick`'s times and no jitter: doubling from FIRST_RETRY,
+# then capped at LONGEST_RETRY.
+BACKOFF = [0.05, 0.1, 0.2, 0.4, 0.4, 0.4, 0.4]
+
 
 class Cable:
     """The Mac's network between it and the gateway's connect port: `connections` counts each the
@@ -246,12 +250,13 @@ def test_while_the_gateway_cant_be_reached_it_tries_again_ever_more_slowly_up_to
     # The waits the process asks for, not the gaps a busy runner measures between tries (#1322).
     monkeypatch.setattr(relay_process, "JITTER", 0.0)
     waits: list[float] = []
-    pause = relay_process.Resident._pause
+    real_pause = relay_process.Resident._pause
 
-    async def recorded(self: relay_process.Resident, seconds: float) -> None:
+    async def recording_pause(self: relay_process.Resident, seconds: float) -> None:
         waits.append(seconds)
-        await pause(self, seconds)
-    monkeypatch.setattr(relay_process.Resident, "_pause", recorded)
+        await real_pause(self, seconds)
+
+    monkeypatch.setattr(relay_process.Resident, "_pause", recording_pause)
 
     async def scenario() -> None:
         relay = await gateway(tmp_path, FakeKeys())
@@ -261,7 +266,7 @@ def test_while_the_gateway_cant_be_reached_it_tries_again_ever_more_slowly_up_to
         mac = Mac(tmp_path, acme, lambda: cable.url)
 
         await until(lambda: len(waits) >= 7)
-        assert waits[:7] == [0.05, 0.1, 0.2, 0.4, 0.4, 0.4, 0.4]  # doubling from FIRST_RETRY, capped
+        assert waits[:len(BACKOFF)] == BACKOFF
 
         cable.is_down = False  # the network is back
         await served(relay, mac, acme)
@@ -274,9 +279,8 @@ def test_while_the_gateway_cant_be_reached_it_tries_again_ever_more_slowly_up_to
 @pytest.mark.parametrize("draw", [0.0, 0.5, 0.999])
 def test_the_jitter_adds_at_most_its_share_to_each_wait(monkeypatch, draw):
     monkeypatch.setattr(relay_process, "random", SimpleNamespace(random=lambda: draw))
-    waits = [relay_process._backoff(failures) for failures in range(1, 9)]
-    plain = [0.05, 0.1, 0.2, 0.4, 0.4, 0.4, 0.4, 0.4]
-    assert waits == pytest.approx([w * (1 + relay_process.JITTER * draw) for w in plain])
+    waits = [relay_process._backoff(failures) for failures in range(1, len(BACKOFF) + 1)]
+    assert waits == pytest.approx([w * (1 + relay_process.JITTER * draw) for w in BACKOFF])
     assert max(waits) < relay_process.LONGEST_RETRY * (1 + relay_process.JITTER)
 
 
