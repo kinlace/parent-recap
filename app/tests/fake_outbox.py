@@ -70,12 +70,22 @@ class FakeCalendarService:
         return _Call(lambda: {"items": self.existing})
 
     def patch(self, calendarId: str, eventId: str, body: dict, sendUpdates: str) -> "_Call":
-        """Changes the fields `body` gives of the event `eventId`, inserted or existing."""
+        """Changes the fields `body` gives of the event `eventId`, inserted or existing, as Google's
+        patch does: into a field that is an object, `body`'s object is merged, and null clears."""
+        def merge(into: dict, change: dict) -> None:
+            for key, value in change.items():
+                if value is None:
+                    into.pop(key, None)
+                elif isinstance(value, dict) and isinstance(into.get(key), dict):
+                    merge(into[key], value)
+                else:
+                    into[key] = value
+
         def run() -> dict:
             ev = next((e for e in [*self.inserted, *self.existing] if e["id"] == eventId), None)
             if ev is None:
                 raise RuntimeError(f"<HttpError 404 \"Not Found\": {eventId}>")
-            ev.update(body)
+            merge(ev, body)
             return ev
         return _Call(run)
 

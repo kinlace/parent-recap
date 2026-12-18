@@ -12,11 +12,10 @@ from __future__ import annotations
 import logging
 import re
 
-from .actions.calendar import ADDED
 from .ai_filter import LINK, LINK_CHARS
 from .brief import ActionItem, Brief, Citations, EarlierBrief
 from .brief_text import TEXT
-from .collectors.base import Message
+from .collectors.base import ADDED_BY_PARENT_RECAP, Message
 
 log = logging.getLogger(__name__)
 
@@ -136,9 +135,10 @@ def _resolve_events(brief: Brief, messages: list[Message]) -> None:
 def _resolve_calendar_changes(brief: Brief, messages: list[Message], upcoming_events: list[dict]) -> None:
     """Keep only the moves and cancellations of an event in tonight's calendar snapshot that Parent
     Recap added (ADR 0064), each event moved or cancelled once, and a move before a cancellation.
-    A kept event that would move another event is added as before; a cancellation is dropped, as
-    is one that cites none of tonight's Messages."""
-    ours = {str(ev["id"]) for ev in upcoming_events if ev.get(ADDED) and ev.get("id")}
+    An event that would move any other event, or one already moved, is added as a new one. A
+    cancellation of any other event, of one already moved or cancelled, or that cites none of
+    tonight's Messages is dropped."""
+    ours = {str(ev["id"]) for ev in upcoming_events if ev.get(ADDED_BY_PARENT_RECAP) and ev.get("id")}
     by_id: dict[str, set[str]] = {}
     for m in messages:
         by_id.setdefault(str(m.external_id), set()).add(m.source)

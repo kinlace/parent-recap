@@ -57,6 +57,42 @@ def test_calendar_events_and_queued_events_can_be_cited():
     assert [e.source for e in b.entries()] == [["calendar", "gmail"], ["myclub"], ["calendar"]]
 
 
+# ── Moving and cancelling an event Parent Recap added (ADR 0064)
+
+SNAPSHOT = [{"id": "fb1", "added_by_parent_recap": True}, {"id": "fb2", "added_by_parent_recap": True},
+            {"id": "k1"}]
+
+
+def test_only_an_event_parent_recap_added_is_moved_and_each_once():
+    b = parse({"calendar_events": [
+        {"title": "trip", "start": "2026-10-01T09:00", "refs": ["g-101"], "replaces": "fb1"},
+        {"title": "again", "start": "2026-10-01T10:00", "refs": ["g-101"], "replaces": "fb1"},
+        {"title": "theirs", "start": "2026-10-02T09:00", "refs": ["g-101"], "replaces": "k1"},
+        {"title": "made up", "start": "2026-10-03T09:00", "refs": ["g-101"], "replaces": "nope"},
+    ]})
+
+    resolve(b, MESSAGES, SNAPSHOT, [], [])
+
+    assert [ev.replaces for ev in b.events] == ["fb1", None, None, None]
+
+
+def test_only_a_cancellation_of_an_event_parent_recap_added_citing_tonights_messages_is_kept():
+    b = parse({"calendar_events": [{"title": "trip", "start": "2026-10-01T09:00", "refs": ["g-101"],
+                                    "replaces": "fb1"}],
+               "cancelled_calendar_events": [
+                   {"id": "fb1", "refs": ["g-101"]},           # moved already
+                   {"id": "fb2", "refs": ["fb2"]},             # cites no message
+                   {"id": "k1", "refs": ["g-101"]},            # not Parent Recap's
+                   {"id": "fb2", "refs": ["wa-2", "fb2"]},
+                   {"id": "fb2", "refs": ["wa-2"]},            # twice
+                   {"refs": ["wa-2"]},                         # no id
+               ]})
+
+    resolve(b, MESSAGES, SNAPSHOT, [], [])
+
+    assert [(c.id, c.ref_sources) for c in b.cancelled] == [("fb2", {"wa-2": ["whatsapp"]})]
+
+
 EARLIER = earlier(
     {"what": "books", "refs": ["g-90"], "ref_sources": {"g-90": ["gmail"]}},
     {"what": "fee", "refs": ["g-404", "wa-7"], "ref_sources": {"wa-7": ["whatsapp"]}},

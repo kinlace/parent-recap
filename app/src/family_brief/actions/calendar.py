@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from .. import google_packages, sources
 from ..brief_text import PRODUCT_NAME
-from ..collectors.base import CalendarEvent
+from ..collectors.base import ADDED_BY_PARENT_RECAP, CalendarEvent
 from ..config import Config
 from ..state import State
 
@@ -21,10 +21,6 @@ log = logging.getLogger(__name__)
 SCOPES = ["https://www.googleapis.com/auth/calendar.events"]
 CREDS_PATH = os.path.expanduser("~/.family/calendar_credentials.json")
 TOKEN_PATH = os.path.expanduser("~/.family/calendar_token.json")
-
-# The key, set to True, of an event in the model's calendar snapshot that Parent Recap added, which
-# the model may move or cancel (ADR 0064).
-ADDED = "added_by_parent_recap"
 
 
 def event_hash(ev: CalendarEvent) -> str:
@@ -126,7 +122,7 @@ def get_upcoming_events(cfg: Config, days: int) -> list[dict]:
         names_a_kid = any(term in (e.get("summary") or "").casefold() for term in kid_terms)
         if added or names_a_kid:
             snapshot.append({"id": e.get("id"), "summary": e.get("summary"), **times,
-                             "location": e.get("location"), **({ADDED: True} if added else {})})
+                             "location": e.get("location"), **({ADDED_BY_PARENT_RECAP: True} if added else {})})
         else:
             snapshot.append({"id": _hash(e.get("id") or ""), "summary": "busy", **times})
     return snapshot
@@ -180,7 +176,11 @@ def sync_attendees(cfg: Config) -> dict[str, int]:
 def _move(cfg: Config, service, ev: CalendarEvent, body: dict) -> dict | None:
     """The event Parent Recap added that `ev` replaces (ADR 0064), changed to be `ev` as `body` has
     it, or None when it can't be, so `ev` is added as a new one. Its attendees and reminders stay."""
-    fields = {k: body[k] for k in ("summary", "description", "start", "end", "extendedProperties")}
+    fields = {k: body[k] for k in ("summary", "description", "extendedProperties")}
+    # A patch merges into the event's start and end, so the kind of time it had (a date, or a time
+    # in a zone) is cleared when the moved one has the other.
+    cleared = {"date": None, "dateTime": None, "timeZone": None}
+    fields.update(start={**cleared, **body["start"]}, end={**cleared, **body["end"]})
     try:
         return service.events().patch(
             calendarId=cfg.google_calendar.calendar_id, eventId=ev.replaces,
@@ -191,6 +191,15 @@ def _move(cfg: Config, service, ev: CalendarEvent, body: dict) -> dict | None:
         log.warning("Couldn't move the event %s to %s, so it is added as a new one: %s", ev.replaces,
                     ev.start_iso(), e)
         return None
+
+
+def _written(state: State, h: str, ev: CalendarEvent, resp: dict, created: list[dict]) -> None:
+    """Note `ev`, written to Google Calendar as `resp`, in the state under its hash `h`, and list it
+    in `created` as the Brief shows it."""
+    state.mark_event_created(h, resp["id"])
+    created.append({"title": ev.title, "start": ev.start_iso(), "kid": ev.kid, "location": ev.location,
+                    "description": ev.description, "source": ev.source, "external_id": ev.external_id,
+                    "google_event_id": resp["id"], "htmlLink": resp.get("htmlLink")})
 
 
 def remove_events(cfg: Config, ids: list[str]) -> list[str]:
@@ -263,11 +272,7 @@ def create_events(cfg: Config, state: State, events: list[CalendarEvent],
                               "family_brief_hash": h}}},
                     sendUpdates=cfg.google_calendar.send_updates,
                 ).execute()
-                state.mark_event_created(h, resp["id"])
-                created.append({"title": ev.title, "start": ev.start_iso(), "kid": ev.kid,
-                                "location": ev.location, "description": ev.description,
-                                "source": ev.source, "external_id": ev.external_id,
-                                "google_event_id": resp["id"], "htmlLink": resp.get("htmlLink")})
+                _written(state, h, ev, resp, created)
                 log.info("Moved event: %s to %s", ev.title, ev.start_iso())
                 continue
         body = {
@@ -294,11 +299,7 @@ def create_events(cfg: Config, state: State, events: list[CalendarEvent],
         body = {k: v for k, v in body.items() if v is not None}
 
         if ev.replaces and (resp := _move(cfg, service, ev, body)) is not None:
-            state.mark_event_created(h, resp["id"])
-            created.append({"title": ev.title, "start": ev.start_iso(), "kid": ev.kid,
-                            "location": ev.location, "description": ev.description,
-                            "source": ev.source, "external_id": ev.external_id,
-                            "google_event_id": resp["id"], "htmlLink": resp.get("htmlLink")})
+            _written(state, h, ev, resp, created)
             log.info("Moved event: %s to %s", ev.title, ev.start_iso())
             continue
         resp = service.events().insert(
@@ -306,10 +307,5 @@ def create_events(cfg: Config, state: State, events: list[CalendarEvent],
             body=body,
             sendUpdates=cfg.google_calendar.send_updates,
         ).execute()
-        state.mark_event_created(h, resp["id"])
-        created.append({"title": ev.title, "start": ev.start_iso(),
-                        "kid": ev.kid, "location": ev.location, "description": ev.description,
-                        "source": ev.source, "external_id": ev.external_id,
-                        "google_event_id": resp["id"],
-                        "htmlLink": resp.get("htmlLink")})
+        _written(state, h, ev, resp, created)
         log.info("Created event: %s @ %s", ev.title, ev.start_iso())

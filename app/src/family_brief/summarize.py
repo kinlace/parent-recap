@@ -12,10 +12,9 @@ from zoneinfo import ZoneInfo
 
 from . import ai_filter, citations, held_back, kid_placeholders, languages, llm, personal_notes, sources
 from .brief import Brief, EarlierBrief, RunNotes, looks_cut_off, parse
-from .actions import calendar as calendar_action
 from .brief_text import TEXT, BriefText
 from .languages import FINNISH_TERMS, is_finnish
-from .collectors.base import OPEN_END, CalendarEvent, Message
+from .collectors.base import ADDED_BY_PARENT_RECAP, OPEN_END, CalendarEvent, Message
 from .config import Config, ReReminders
 from .llm import CALL_BUDGET, LLMReply
 
@@ -152,11 +151,11 @@ Personal notes:
 # of every other night, and of every night in ics mode, stays as it was.
 _CALENDAR_CHANGES = f"""
 Events Parent Recap added:
-- An event in upcoming_calendar_events_next_7d with {calendar_action.ADDED} true was put in the calendar by this program from an earlier message, and the program can change it
+- An event in upcoming_calendar_events_next_7d with {ADDED_BY_PARENT_RECAP} true was put in the calendar by this program from an earlier message, and the program can change it
 - When tonight's messages move such an event to another time, date or place, add its calendar_events entry as it is now, with "replaces": "<that event's id>", so the program moves the event instead of adding a second one. Don't use replaces for any other event, or for a different event on the same day
 - When tonight's messages cancel such an event, add it to a top-level list "cancelled_calendar_events": [{{"id": "<that event's id>", "refs": ["<the external_id of the message that cancels it>"]}}], and the program removes it from the calendar
 - Still tell the change or cancellation under its kid as a notice. For such an event, don't say the calendar still has the old time, place or event: the program fixes it tonight
-- An event without {calendar_action.ADDED} is never in replaces or cancelled_calendar_events: tell a change to it as a disagreement with the calendar, as above
+- An event without {ADDED_BY_PARENT_RECAP} is never in replaces or cancelled_calendar_events: tell a change to it as a disagreement with the calendar, as above
 """
 
 
@@ -482,7 +481,7 @@ def summarize_reply(cfg: Config, messages: list[Message], upcoming_events: list[
     t = languages.text(cfg, language)
     groups = digest_groups(messages)
     personal = any(personal_notes.personal(m) for m in messages)
-    changes = any(ev.get(calendar_action.ADDED) for ev in upcoming_events)
+    changes = any(ev.get(ADDED_BY_PARENT_RECAP) for ev in upcoming_events)
     reply = call_llm_filtered(cfg, intro, payload,
                               lambda masked, kids: system_prompt(language, t, masked, kids, bool(groups),
                                                                  cfg.re_reminders, personal, changes),

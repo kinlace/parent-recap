@@ -97,6 +97,10 @@ class Message:
 # The key, set to True, of an event's dict as the model reads it when the event may go on past its end.
 OPEN_END = "may_continue_after_end"
 
+# The key, set to True, of an event in the model's Google Calendar snapshot that Parent Recap
+# added, which the model may move or cancel (ADR 0064).
+ADDED_BY_PARENT_RECAP = "added_by_parent_recap"
+
 
 @dataclass
 class CalendarEvent:

@@ -172,6 +172,21 @@ def test_a_moved_event_parent_recap_added_is_moved_not_added_twice(harness):
     assert len(harness.calendar.inserted) == 2
 
 
+def test_an_all_day_event_moved_to_a_time_keeps_only_the_time(harness):
+    google_mode(harness)
+    trip = _trip_added()
+    trip.update(start={"date": "2026-10-01"}, end={"date": "2026-10-02"})
+    harness.calendar.existing = [trip]
+    _moved_trip(harness, replaces="fb1")
+
+    assert harness.run() == 0
+
+    assert harness.calendar.existing[0]["start"] == {"dateTime": "2026-10-01T09:00:00+03:00",
+                                                     "timeZone": "Europe/Helsinki"}
+    assert harness.calendar.existing[0]["end"] == {"dateTime": "2026-10-01T14:00:00+03:00",
+                                                   "timeZone": "Europe/Helsinki"}
+
+
 def test_an_event_parent_recap_did_not_add_is_never_moved(harness):
     google_mode(harness)
     own = {"id": "k1", "summary": "MIA trip", "start": {"dateTime": "2026-10-01T08:30:00+03:00"},
