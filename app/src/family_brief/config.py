@@ -26,6 +26,11 @@ def _expand(p: str | None) -> str | None:
     return os.path.expanduser(os.path.expandvars(p))
 
 
+# What sets the Kids apart in a Source's kid_hint that names several: a school message that reached
+# each of them, such as a city-wide notice in a Wilma every school of the city shares (#1315).
+KIDS_APART = ", "
+
+
 class Kid(BaseModel):
     name: str                           # ideally as Wilma spells it
     everyday_name: str | None = None    # what the Brief calls the Kid everywhere, or else the name
@@ -376,8 +381,11 @@ class Config(BaseModel):
         return self._by_language(self.weekend_recipients())
 
     def kid_called(self, name: str | None) -> str | None:
-        """What the Brief calls the Kid known by `name`, any of their names in any case. Anything
-        else, such as the Household or no Kid, is left as it is."""
+        """What the Brief calls the Kid known by `name`, any of their names in any case, or each
+        Kid a hint naming several gives (KIDS_APART). Anything else, such as the Household or no
+        Kid, is left as it is."""
+        if name and KIDS_APART in name:
+            return KIDS_APART.join(self.kid_called(part) or part for part in name.split(KIDS_APART))
         wanted = (name or "").strip().casefold()
         for k in self.kids:
             if wanted in (term.casefold() for term in k.match_terms()):

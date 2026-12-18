@@ -14,7 +14,7 @@ from typing import Any, Callable, Iterator
 from zoneinfo import ZoneInfo
 
 from .. import own_node, school_hours, wilma_egress, wilma_hosted
-from ..config import Config, Kid
+from ..config import KIDS_APART, Config, Kid
 from ..state import State
 from ..system import secrets
 from .base import CalendarEvent, Collected, Message, retry_once_on_timeout, sign_in_failed, unreadable
@@ -346,7 +346,9 @@ def _collect_list(state: State, source_tag: str,
                    wilmas: _Wilmas | None = None) -> list[Message]:
     """Pull a list (messages|news) per student and fetch bodies. Each item's id carries its Wilma's
     tag when that is known. An id seen without one, as before 2.0, when the CLI read only the first
-    Wilma, still counts as seen for that Wilma's items."""
+    Wilma, still counts as seen for that Wilma's items. An item one Wilma lists for several students,
+    such as a city-wide notice where every school of the city shares one Wilma, is read once and
+    its kid_hint names each of them (#1315)."""
     payload = _run_or_log(list_cmd)
     if payload is None:
         return []
@@ -355,6 +357,7 @@ def _collect_list(state: State, source_tag: str,
 
     subject_key, time_key, sender_key = _FIELDS[source_tag]
     results: list[Message] = []
+    tonight: dict[str, Message] = {}  # by its id, each item read in this call
     total = 0
     for student, items in _walk_students(payload):
         student_name = student.get("name")
@@ -368,6 +371,11 @@ def _collect_list(state: State, source_tag: str,
                 continue
             before = f"{source_tag}:{wilma_id}"
             dedup_key = f"{source_tag}:{scope}:{wilma_id}" if scope else before
+            if (read := tonight.get(dedup_key)) is not None:
+                kids = read.kid_hint.split(KIDS_APART) if read.kid_hint else []
+                if student_name and student_name not in kids:
+                    read.kid_hint = KIDS_APART.join([*kids, student_name])
+                continue
             if state.has_seen_message("wilma", dedup_key) or (
                     address == wilmas.first and state.has_seen_message("wilma", before)):
                 continue
@@ -399,7 +407,7 @@ def _collect_list(state: State, source_tag: str,
                         "student_number": student_number, "wilma_url": address}
             if source_tag == "message":
                 metadata["addressee_count"] = addressees  # sent_to_everyone reads it
-            results.append(Message(
+            results.append(tonight.setdefault(dedup_key, Message(
                 source="wilma",
                 external_id=dedup_key,
                 timestamp=ts or datetime.now(timezone.utc),
@@ -409,7 +417,7 @@ def _collect_list(state: State, source_tag: str,
                 chat_name=source_tag,
                 kid_hint=student_name,
                 metadata=metadata,
-            ))
+            )))
             state.mark_message_seen("wilma", dedup_key)
 
     log.info("wilma %s: %d items total, %d new", " ".join(list_cmd), total, len(results))
