@@ -268,6 +268,24 @@ def test_the_page_is_a_phone_sized_form_with_the_invite_s_recipients_and_loads_n
 
 
 @pytest.mark.parametrize("language", ["fi", "en", "zh"])
+def test_a_link_without_recipients_asks_for_an_address_then_another_optional_one(
+        signup, language):
+    """The first address is the family's own: never labelled as another, optional one, which a
+    parent read as a second address on top of theirs and filled with only their partner's (#1335)."""
+    code = signup.invite()
+
+    html = text(request(signup.url, f"/join/{code}?lang={language}"))
+
+    first = html.index('<label for="r0">')
+    assert html.startswith(f'<label for="r0">{said(language, "address")}</label>', first)
+    assert html.startswith(f'<label for="r1">{said(language, "another")}</label>',
+                           html.index('<label for="r1">'))
+    assert re.search(r'<input id="r0"[^>]*required', html)
+    assert not re.search(r'<input id="r1"[^>]*required', html)
+    assert '<label for="r2">' not in html
+
+
+@pytest.mark.parametrize("language", ["fi", "en", "zh"])
 def test_the_page_is_in_the_language_the_family_picks(signup, language):
     code = signup.invite(Recipient("parent@example.com", "fi"))
 
