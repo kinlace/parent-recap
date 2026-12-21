@@ -2,6 +2,28 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
+## 0.29.0 · 2026-12-21
+
+### Added
+
+- With Google Calendar connected, when a message moves an event Parent Recap added to another time, date or place, the event is moved instead of a second one being added, and when a message cancels it, it is removed. Parent Recap only does this for the same Kid within two weeks, keeps any notes a parent wrote in the event, never touches events it didn't add, and the Brief says when an old event may still be in the calendar.
+- On the hosted version, a parent's own AI agent can read the file attached to a Wilma news item and the printouts Wilma offers, such as a report card, read live: a PDF or text file comes back as its text, another file as it is up to 5 MB. Nothing is kept and nothing is marked read. A file of a news item Parent Recap held back as sensitive can't be opened; it is only counted, as the item is.
+
+### Changed
+
+- When a teacher's message gives a day's hours and Wilma's timetable or the calendar still shows the old ones, the Brief gives the teacher's hours instead of saying the two disagree.
+- When a parent's own AI agent asks Parent Recap, every answer gives the time of its data the same way, with the time zone.
+- The hosted sign-up form's first email field is labelled "Email address", with an optional second one under it. Before, the only field read "Another address (optional)", and a parent who put their partner's address there never got the Brief themselves.
+
+### Fixed
+
+- In a city where one Wilma serves every school, a notice from the city (a strike, a day off) shows up for each Kid it was sent to, not only the first.
+- News from one Kid's school no longer ends up under a brother or sister at another school, even when it mentions their grade.
+- When a school letter repeats an event up to four weeks ahead that Parent Recap already put in Google Calendar, the calendar no longer gets a second copy.
+- The weekday the Brief writes next to a date is always that date's own (no more "December 18, Thursday" for a Friday), also for a summer date in a winter Brief.
+- A school holiday from Eepos, such as a music school's Christmas break, is no longer told as ending a day later each evening; a one-day event on the last day Eepos is read is told as that day, and two Wilma exams with the same title on consecutive days stay two exams.
+- Uninstalling also removes the Agent Relay's Let's Encrypt account key, so nothing of the relay stays on the Mac.
+
 ## 0.28.0 · 2026-12-16
 
 ### Added
