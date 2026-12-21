@@ -2,6 +2,12 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
+## 0.30.0 · 2026-12-21
+
+### Added
+
+- The hosted sign-up page now comes in the language a parent picked on the website: Arabic, Somali, Russian, Ukrainian, Estonian, Turkish, Persian, Kurdish (Sorani and Kurmanji), Vietnamese, Albanian, Swedish and Spanish as well as Finnish, English and Chinese. In those 13 languages the page says it was translated by AI and not yet checked by a native speaker, and the Brief comes in the page's language unless the parent picks another. Arabic, Persian and Sorani pages read right to left.
+
 ## 0.29.0 · 2026-12-21
 
 ### Added
