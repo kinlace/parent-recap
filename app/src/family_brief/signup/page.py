@@ -551,7 +551,11 @@ def form(language: str, typed: Typed, towns: list[str], error: str | None = None
     field offers each of `towns`, and under it the town's Wilma `sites` are listed to pick from,
     `picked` the one checked, since a town may have several (#1072)."""
     t = TEXT[language]
+    # The first row is the family's own address, never "another": a form that starts empty
+    # shows it and an optional one under it (#1335).
     rows = [*typed.recipients[:MAX_RECIPIENTS - 1], Recipient("", language)]
+    if len(rows) < 2:
+        rows.insert(0, Recipient("", language))
     recipients = "".join(_recipient(i, r, t, last=i == len(rows) - 1) for i, r in enumerate(rows))
     options = "".join(f"<option value=\"{escape(town)}\">" for town in towns)
     names = [*typed.kids[:MAX_KIDS], *[""] * (MAX_KIDS - len(typed.kids[:MAX_KIDS]))]
@@ -678,7 +682,7 @@ def _links(i: int, kid: str, t: dict[str, str]) -> str:
 def _recipient(i: int, r: Recipient, t: dict[str, str], last: bool) -> str:
     """Recipient `i`'s address and the language it reads the Brief in: the reviewed ones, then
     the best-effort ones (#1094), each group named as such."""
-    label = t["another"] if last else t["address"]
+    label = t["another"] if last and i else t["address"]
     choices = "".join(
         f"<optgroup label=\"{escape(t[group])}\">" + "".join(
             f"<option value=\"{code}\"{' selected' if code == r.language else ''}>"
