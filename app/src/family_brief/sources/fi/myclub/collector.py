@@ -120,7 +120,7 @@ def _events(cfg: Config, kid: str, which: str, cal: Calendar, now: datetime, see
             f"myclub|{kid}|{summary}|{feed.start.isoformat()}".encode("utf-8")
         ).hexdigest()[:16]
 
-        if not ical_feed.first_time(seen, ext_id, feed):
+        if not ical_feed.add_if_new(seen, ext_id, feed):
             continue
         events.append(CalendarEvent(
             source="myclub",
