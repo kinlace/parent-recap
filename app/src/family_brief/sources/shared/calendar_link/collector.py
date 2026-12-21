@@ -63,7 +63,7 @@ def collect(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
             ext_id = feed.uid or hashlib.sha1(
                 f"calendar_link|{link.name}|{summary}|{feed.start.isoformat()}".encode("utf-8")
             ).hexdigest()[:16]
-            if not ical_feed.first_time(seen, ext_id, feed):
+            if not ical_feed.add_if_new(seen, ext_id, feed):
                 continue
             events.append(CalendarEvent(
                 source="calendar_link", external_id=ext_id, title=f"📅 {summary}",

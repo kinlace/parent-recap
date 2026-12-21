@@ -95,6 +95,13 @@ def test_a_cancelled_event_is_not_given():
     assert starts((*WEEKLY, "STATUS:CONFIRMED")) == [utc(12, 17, 15), utc(12, 24, 15)]
 
 
+def test_an_event_listed_again_as_cancelled_is_not_given():
+    cancelled = (*WEEKLY, "SEQUENCE:1", "STATUS:CANCELLED")
+
+    assert starts(WEEKLY, cancelled) == starts(cancelled, WEEKLY) == []
+    assert starts(cancelled, (*WEEKLY, "SEQUENCE:2")) == [utc(12, 17, 15), utc(12, 24, 15)]  # on again
+
+
 def test_a_cancelled_occurrence_is_not_given():
     cancelled = ("UID:training", "RECURRENCE-ID:20261217T150000Z", "DTSTART:20261217T150000Z",
                  "STATUS:CANCELLED")
@@ -151,8 +158,7 @@ def test_an_event_that_does_not_recur_keeps_its_hash():
     [match] = upcoming(MATCH)
 
     # What 0.29.0 gave this event. Another one here would write it to a family's calendar again.
-    assert event_hash(as_calendar_event(match)) == event_hash(CalendarEvent(
-        "calendar_link", "match", "Match", utc(12, 19, 10), kid="Mia"))
+    assert event_hash(as_calendar_event(match)) == "5c49b5b5569fa3eaad13"
     assert match == ical_feed.FeedEvent("match", "Match", utc(12, 19, 10), utc(12, 19, 11), None, "")
 
 
@@ -165,7 +171,8 @@ def test_each_occurrence_has_a_hash_of_its_own():
 @pytest.mark.parametrize("rule", [
     "RRULE:FREQ=SECRETLY", "RRULE:secret", "RRULE:FREQ=WEEKLY;UNTIL=secret", "RRULE:FREQ=WEEKLY;INTERVAL=0",
     "RRULE:FREQ=WEEKLY;BYDAY=XX", "RRULE:FREQ=WEEKLY;SECRET=1", "RRULE:FREQ=SECONDLY",
-    "RRULE:FREQ=HOURLY;BYSETPOS=5", "RRULE:FREQ=SECONDLY;COUNT=999999999", "RDATE:secret"])
+    "RRULE:FREQ=HOURLY;BYSETPOS=5", "RRULE:FREQ=MINUTELY;BYHOUR=17;BYMONTH=2;BYMONTHDAY=30",
+"RRULE:FREQ=SECONDLY;COUNT=999999999", "RDATE:secret"])
 def test_a_recurrence_that_can_t_be_read_is_logged_and_the_other_events_are_given(caplog, rule):
     began = time.monotonic()
 
@@ -189,8 +196,18 @@ def test_one_exdate_that_can_t_be_read_leaves_the_others(caplog):
     assert "EXDATE couldn't be read" in caplog.text and "secret" not in caplog.text
 
 
-@pytest.mark.parametrize("broken", [("UID:x", "DTSTART:secret"), ("UID:x", "DTSTART:20261217T150000Z", "DTEND:secret"),
-                                    ("UID:x", "RECURRENCE-ID:20261217T150000Z", "DTSTART:secret")])
+@pytest.mark.parametrize("end", ["DTEND:secret", "DTEND:", "DURATION:secret", "DURATION:1H"])
+def test_an_event_whose_end_can_t_be_read_is_given_without_one(caplog, end):
+    single = ("UID:single", "DTSTART:20261216T150000Z", end)
+
+    assert [(e.start, e.end) for e in upcoming(single, (*TRAINING[:3], end, "RRULE:FREQ=WEEKLY"))] == [
+        (utc(12, 16, 15), None), (utc(12, 17, 15), None), (utc(12, 24, 15), None)]
+    assert "couldn't be read" in caplog.text and "secret" not in caplog.text
+
+
+@pytest.mark.parametrize("broken", [("UID:x", "DTSTART:secret"),
+                                    ("UID:x", "RECURRENCE-ID:20261217T150000Z", "DTSTART:secret"),
+                                    ("UID:x", "RECURRENCE-ID:secret", "DTSTART:20261217T150000Z")])
 def test_an_event_with_a_broken_time_costs_no_other_event(caplog, broken):
     assert starts(broken, MATCH) == [utc(12, 19, 10)]
     assert "couldn't be read" in caplog.text and "secret" not in caplog.text

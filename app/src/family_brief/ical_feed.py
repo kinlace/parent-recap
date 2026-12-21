@@ -35,6 +35,10 @@ MAX_COUNTED = 100_000
 STEPS = {"SECONDLY": timedelta(seconds=1), "MINUTELY": timedelta(minutes=1),
          "HOURLY": timedelta(hours=1), "DAILY": timedelta(days=1), "WEEKLY": timedelta(weeks=1)}
 
+# The parts of a rule that can leave an hourly or more frequent one without a date for years, or
+# for ever (February 30). No calendar app writes the two together.
+SELDOM = ("BYMONTH", "BYMONTHDAY", "BYYEARDAY", "BYWEEKNO", "BYSETPOS")
+
 
 class FetchError(Exception):
     """A failed download of an iCal link. It names only the host and the HTTP status, since the
@@ -89,8 +93,8 @@ class FeedEvent:
     occurrence: datetime | None = None
 
 
-def first_time(seen: set[tuple], ext_id: str, event: FeedEvent) -> bool:
-    """Whether `event`, whose id is `ext_id`, isn't in `seen` yet, where it then is. An event that
+def add_if_new(seen: set[tuple], ext_id: str, event: FeedEvent) -> bool:
+    """Adds `event`, whose id is `ext_id`, to `seen`, and says whether it was new. An event that
     doesn't recur is known by its id alone, and an occurrence by the start its rule gives it, so
     one that only one of two feeds has moved is still one. Two that share an id and a start are
     one too."""
@@ -122,10 +126,12 @@ def _events(comps: list[Event], first: datetime, last: datetime, name: str) -> I
     whole: list[Event] = []
     changed: dict[datetime, tuple[date, Event]] = {}
     for comp in comps:
+        if "RECURRENCE-ID" not in comp:
+            whole.append(comp)
+            continue
         found = _read(name, "RECURRENCE-ID", lambda: [
             (as_utc(value), value) for line in _lines(comp, "RECURRENCE-ID") for value in _values(line)])
         if not found:
-            whole.append(comp)
             continue
         if any(line.params.get("RANGE") for line in _lines(comp, "RECURRENCE-ID")):
             log.warning("%s: a change to an occurrence and all after it is read as a change to "
@@ -133,15 +139,17 @@ def _events(comps: list[Event], first: datetime, last: datetime, name: str) -> I
         key, original = found[0]
         if key not in changed or _revision(comp) >= _revision(changed[key][1]):
             changed[key] = original, comp
-    if whole and all(_cancelled(comp) for comp in whole):
+    # A feed can still list the event as it was before it was cancelled.
+    cancelled = max((_revision(comp) for comp in whole if _cancelled(comp)), default=0)
+    on = [comp for comp in whole if not _cancelled(comp) and _revision(comp) >= cancelled]
+    if whole and not on:
         return
     replaced = [original for original, _ in changed.values()]
-    for comp in whole:
-        if not _cancelled(comp):
-            yield from _read(name, "dates", lambda: _whole(comp, replaced, first, last, name))
+    for comp in on:
+        yield from _read(name, "dates", lambda: _whole(comp, replaced, first, last, name))
     for key, (_, comp) in changed.items():
         if not _cancelled(comp):
-            yield from _read(name, "dates", lambda: _single(comp, key))
+            yield from _read(name, "dates", lambda: _single(comp, key, name))
 
 
 def _whole(comp: Event, replaced: list[date], first: datetime, last: datetime,
@@ -153,8 +161,8 @@ def _whole(comp: Event, replaced: list[date], first: datetime, last: datetime,
     clock = _Clock.of(comp["DTSTART"].dt)
     begin = clock.wall(comp["DTSTART"].dt)
     if "RRULE" not in comp and "RDATE" not in comp:
-        return [] if clock.is_any(begin, replaced) else _single(comp, None)
-    end = _end(comp)
+        return [] if clock.is_any(begin, replaced) else _single(comp, None, name)
+    end = _end(comp, name)
     length = None if end is None else clock.wall(end) - begin
     # A day more on each side, since these are local times.
     since, until = clock.wall(first) - timedelta(days=1), clock.wall(last) + timedelta(days=1)
@@ -180,8 +188,9 @@ def _by_rule(rule: vRecur, begin: datetime, clock: _Clock, since: datetime,
     freq, interval = str(rule["FREQ"][0]).upper(), int(rule.get("INTERVAL", [1])[0])
     if interval < 1:  # dateutil would never get past the first date
         raise ValueError("no interval")
-    if "BYSETPOS" in rule and freq in ("SECONDLY", "MINUTELY", "HOURLY"):
-        raise ValueError("a position within an hour")  # dateutil could look for one for hours
+    if freq in ("SECONDLY", "MINUTELY", "HOURLY") and any(part in rule for part in SELDOM):
+        # dateutil could step through thousands of years for a date that never comes.
+        raise ValueError("a frequent rule for few days")
     if "UNTIL" in rule:
         stop = rule["UNTIL"][0]
         through_the_day = not clock.all_day and not isinstance(stop, datetime)
@@ -241,11 +250,11 @@ class _Clock:
                    for v in values)
 
 
-def _single(comp: Event, occurrence: datetime | None) -> list[FeedEvent]:
+def _single(comp: Event, occurrence: datetime | None, name: str) -> list[FeedEvent]:
     """The VEVENT `comp` at its own start, if it has one."""
     if "DTSTART" not in comp:
         return []
-    end = _end(comp)
+    end = _end(comp, name)
     return [_event(comp, as_utc(comp["DTSTART"].dt), None if end is None else as_utc(end), occurrence)]
 
 
@@ -260,11 +269,15 @@ def _event(comp: Event, start: datetime, end: datetime | None, occurrence: datet
         occurrence=occurrence)
 
 
-def _end(comp: Event) -> date | None:
-    """When `comp` ends, by its DTEND or its DURATION."""
+def _end(comp: Event, name: str) -> date | None:
+    """When `comp` ends, by its DTEND or its DURATION, or None when neither says so."""
     if "DTEND" in comp:
-        return comp["DTEND"].dt
-    return comp["DTSTART"].dt + comp["DURATION"].dt if "DURATION" in comp else None
+        found = _read(name, "DTEND", lambda: [comp["DTEND"].dt])
+    elif "DURATION" in comp:
+        found = _read(name, "DURATION", lambda: [comp["DTSTART"].dt + comp["DURATION"].dt])
+    else:
+        found = []
+    return found[0] if found else None
 
 
 def _cancelled(comp: Event) -> bool:
