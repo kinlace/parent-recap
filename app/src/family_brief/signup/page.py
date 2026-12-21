@@ -1,5 +1,6 @@
 """The sign-up page (ADR 0031): one phone-sized form, written out by the server in Finnish, English
-or Chinese, with no script and nothing loaded from anywhere, so it works on any phone's browser
+or Chinese, which we checked, or in one of the best-effort languages a Recipient may pick, which AI
+translated and the page says so (#1339), with no script and nothing loaded from anywhere, so it works on any phone's browser
 and a Content-Security-Policy of `default-src 'none'` holds. The Wilma, Eepos and eVaka passwords go
 only into their own password fields, posted with the form, and never come back in a page.
 
@@ -12,10 +13,11 @@ from dataclasses import dataclass, field
 from html import escape
 from urllib.parse import urlsplit
 
-from .invites import BEST_EFFORT, LANGUAGES, Recipient
+from . import languages as best_effort
+from .invites import BEST_EFFORT, LANGUAGES, PAGE_LANGUAGES, Recipient
 
 # Each language as its readers write its name, so a parent finds their own in the list whatever
-# language the page is in: the page's three, then the best-effort ones a Recipient may read (#1094).
+# language the page is in: the reviewed three, then the best-effort ones a Recipient may read (#1094).
 NAMES = {"fi": "Suomi", "en": "English", "zh": "中文", "ar": "العربية", "so": "Soomaali",
          "ru": "Русский", "uk": "Українська", "et": "Eesti", "tr": "Türkçe", "fa": "فارسی",
          "ckb": "کوردی (سۆرانی)", "kmr": "Kurdî (Kurmancî)", "vi": "Tiếng Việt", "sq": "Shqip",
@@ -455,11 +457,20 @@ TEXT = {
         "evaka_unmatched": "eVaka 上的 {names} 和孩子的名字对不上，所以幼儿园的日程会作为全家的日程出现在摘要里。",
     },
 }
+# The best-effort languages' text, translated by AI from the English (#1339), each with `ai_note`,
+# the line its pages show to say so.
+TEXT.update(best_effort.TEXT)
+# The languages written right to left, whose pages are mirrored: addresses and links in them stay
+# left to right (#1339).
+RTL = ("ar", "fa", "ckb")
 STYLE = """
 body{font:16px/1.45 system-ui,-apple-system,sans-serif;margin:0;background:#f6f5f2;color:#1d1d1b}
 main{max-width:34rem;margin:0 auto;padding:1rem 1rem 3rem}
 h1{font-size:1.4rem;margin:.5rem 0 1rem}h2{font-size:1.1rem;margin:1.5rem 0 .5rem}
-nav{display:flex;gap:1rem;justify-content:flex-end}nav a{color:#1d1d1b}nav b{font-weight:600}
+nav{display:flex;justify-content:flex-end}nav details{text-align:end}
+nav summary{margin:0;font-weight:400}nav div{display:flex;flex-wrap:wrap;gap:.35rem 1rem;
+justify-content:flex-end;max-width:20rem;padding:.25rem 0 .5rem}nav a{color:#1d1d1b}
+nav b{font-weight:600}
 label{display:block;margin:.75rem 0 .25rem;font-weight:600}
 summary{margin:1rem 0 .25rem;font-weight:600;cursor:pointer}
 input,select{box-sizing:border-box;width:100%;font:inherit;padding:.6rem;border:1px solid #b9b6ad;
@@ -471,7 +482,7 @@ ol{list-style:none;padding:0}li{margin:.5rem 0}
 button{margin-top:1.5rem;width:100%;font:inherit;font-weight:600;padding:.8rem;border:0;
 border-radius:.4rem;background:#2d5c4f;color:#fff}
 button.find{margin-top:.5rem;background:#fff;color:#2d5c4f;border:1px solid #2d5c4f}
-button.default{position:absolute;left:-100vw;width:1px}
+button.default{position:absolute;inset-inline-start:-100vw;width:1px}
 fieldset.sites{border:0;padding:0;margin:.75rem 0 0}legend{font-weight:600;padding:0}
 .sites label{display:flex;gap:.5rem;align-items:flex-start;font-weight:400;margin:.5rem 0}
 .sites input{width:auto;margin:.2rem 0 0;flex:none}.sites span{overflow-wrap:anywhere}
@@ -481,7 +492,7 @@ fieldset.sites{border:0;padding:0;margin:.75rem 0 0}legend{font-weight:600;paddi
 # each language says it connects them: "Connecting Wilma, Eepos and eVaka" (#790).
 CONNECTS = {"wilma": "Wilma", "myclub": "MyClub", "eepos": "Eepos", "evaka": "eVaka"}
 CONNECTING = {"en": ("Connecting {}", ", ", " and "), "fi": ("{} yhdistetään", ", ", " ja "),
-              "zh": ("连接 {}", "、", " 和 ")}
+              "zh": ("连接 {}", "、", " 和 "), **best_effort.CONNECTING}
 
 
 def _connecting() -> None:
@@ -581,7 +592,7 @@ def form(language: str, typed: Typed, towns: list[str], error: str | None = None
 {_sites(sites or [], picked, t)}
 <label for="username">{escape(t['username'])}</label>
 <input id="username" name="username" autocomplete="username" autocapitalize="none"
- spellcheck="false" value="{escape(typed.username)}">
+ spellcheck="false" dir="ltr" value="{escape(typed.username)}">
 <label for="password">{escape(t['password'])}</label>
 <input id="password" name="password" type="password" autocomplete="current-password">
 <p class="hint">{escape(t['password_hint'])}</p>
@@ -624,11 +635,11 @@ def myclub(language: str, kids: list[str], error: str | None = None,
 <p class="hint">{escape(t['eepos_hint'])}</p>
 <label for="eepos_school">{escape(t['eepos_school'])}</label>
 <input id="eepos_school" name="eepos_school" autocomplete="off" autocapitalize="none"
- spellcheck="false" value="{escape(school)}">
+ spellcheck="false" dir="ltr" value="{escape(school)}">
 <p class="hint">{escape(t['eepos_school_hint'])}</p>
 <label for="eepos_username">{escape(t['eepos_username'])}</label>
 <input id="eepos_username" name="eepos_username" autocomplete="off" autocapitalize="none"
- spellcheck="false" value="{escape(username)}">
+ spellcheck="false" dir="ltr" value="{escape(username)}">
 <label for="eepos_password">{escape(t['eepos_password'])}</label>
 <input id="eepos_password" name="eepos_password" type="password" autocomplete="off">
 <p class="hint">{escape(t['eepos_password_hint'])}</p>
@@ -641,7 +652,7 @@ def myclub(language: str, kids: list[str], error: str | None = None,
 <p class="hint">{escape(t['evaka_city_hint'])}</p>
 <label for="evaka_username">{escape(t['evaka_username'])}</label>
 <input id="evaka_username" name="evaka_username" inputmode="email" autocomplete="off"
- autocapitalize="none" spellcheck="false" value="{escape(email)}">
+ autocapitalize="none" spellcheck="false" dir="ltr" value="{escape(email)}">
 <label for="evaka_password">{escape(t['evaka_password'])}</label>
 <input id="evaka_password" name="evaka_password" type="password" autocomplete="off">
 <p class="hint">{escape(t['evaka_password_hint'])}</p>
@@ -671,7 +682,7 @@ def _links(i: int, kid: str, t: dict[str, str]) -> str:
     def field(name: str, label: str) -> str:
         return f"""<label for="{name}">{escape(label)}</label>
 <input id="{name}" name="{name}" inputmode="url" autocomplete="off" autocapitalize="none"
- spellcheck="false">
+ spellcheck="false" dir="ltr">
 """
     more = "".join(field(f"m{i}_{n}", t["another_club_link"].format(kid=kid))
                    for n in range(1, MAX_CLUBS))
@@ -689,7 +700,7 @@ def _recipient(i: int, r: Recipient, t: dict[str, str], last: bool) -> str:
             f"{NAMES[code]}</option>" for code in codes) + "</optgroup>"
         for group, codes in (("reviewed", LANGUAGES), ("best_effort", BEST_EFFORT)))
     return f"""<label for="r{i}">{escape(label)}</label>
-<div class="row"><input id="r{i}" name="r{i}" type="email" autocomplete="email"
+<div class="row"><input id="r{i}" name="r{i}" type="email" autocomplete="email" dir="ltr"
  value="{escape(r.address)}"{' required' if i == 0 else ''}>
 <select name="r{i}_language" aria-label="{escape(t['language'])}">{choices}</select></div>
 """
@@ -752,12 +763,19 @@ def _steps(t: dict[str, str], ended: int, now: str | None, steps: tuple[str, ...
 
 def _page(language: str, title: str, body: str, languages: bool = True,
           refresh: bool = False) -> str:
-    nav = "".join(f"<b>{NAMES[code]}</b>" if code == language
-                  else f"<a href=\"?lang={code}\" hreflang=\"{code}\">{NAMES[code]}</a>"
-                  for code in LANGUAGES) if languages else ""
+    """A page in `language`: right to left in one written so (RTL), with the line that says AI
+    translated it in a best-effort one, and on the first step the other languages to pick, each
+    named as its readers write it, folded under the page's own so they don't crowd a phone."""
+    nav = (f"<details><summary>🌐 {NAMES[language]}</summary><div>" + "".join(
+        f"<b>{NAMES[code]}</b>" if code == language
+        else f"<a href=\"?lang={code}\" hreflang=\"{code}\" lang=\"{code}\">{NAMES[code]}</a>"
+        for code in PAGE_LANGUAGES) + "</div></details>") if languages else ""
+    note = (f'\n<p class="hint">{escape(TEXT[language]["ai_note"])}</p>'
+            if language in BEST_EFFORT else "")
+    direction = ' dir="rtl"' if language in RTL else ""
     again = f'\n<meta http-equiv="refresh" content="{REFRESH_SECONDS}">' if refresh else ""
     return f"""<!doctype html>
-<html lang="{language}">
+<html lang="{language}"{direction}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -767,7 +785,7 @@ def _page(language: str, title: str, body: str, languages: bool = True,
 </head>
 <body><main>
 <nav>{nav}</nav>
-<h1>{escape(title)}</h1>
+<h1>{escape(title)}</h1>{note}
 {body}
 </main></body>
 </html>

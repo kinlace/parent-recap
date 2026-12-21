@@ -2,7 +2,7 @@
 Hosted Households made from them, in an owner-only folder of the service's user.
 
 An Invite Link is a random code with what the maintainers prefill: the Recipients and their
-languages (RECIPIENT_LANGUAGES), and the page's language (LANGUAGES). It works until it expires, a set number of days after it was
+languages (RECIPIENT_LANGUAGES), and the page's language (PAGE_LANGUAGES). It works until it expires, a set number of days after it was
 minted, or until a Household is created from it, which retires it: its file goes, and with it the
 Recipients' addresses. A link that fails, such as for a wrong Wilma password, stays good.
 
@@ -40,13 +40,16 @@ from ..brief_text import Language
 
 DAYS = 30  # how long a link works unless the maintainers give another number of days
 CODE = re.compile(r"[A-Za-z0-9_-]{32}")  # token_urlsafe(24)'s
-LANGUAGES: tuple[Language, ...] = ("fi", "en", "zh")  # the page's, which are the reviewed ones
+LANGUAGES: tuple[Language, ...] = ("fi", "en", "zh")  # the reviewed ones
 # The best-effort languages a Recipient may also pick (docs/config.md, "Reviewed and best-effort
 # languages"): common ones among families in Finland (#1094). Kurdish is Sorani (ckb) and
 # Kurmanji (kmr), which are written differently.
 BEST_EFFORT: tuple[Language, ...] = ("ar", "so", "ru", "uk", "et", "tr", "fa", "ckb", "kmr",
                                      "vi", "sq", "sv", "es")
 RECIPIENT_LANGUAGES: tuple[Language, ...] = LANGUAGES + BEST_EFFORT
+# The page is in each of them (#1339): the reviewed ones as we checked them, the best-effort ones
+# as AI translated them, which their pages say.
+PAGE_LANGUAGES: tuple[Language, ...] = RECIPIENT_LANGUAGES
 # Around each check and use of a link's seats: the service is one process (#864).
 _SEATS = threading.Lock()
 # How many Households the server hosts, the Demo Household not counted, before sign-up through any
