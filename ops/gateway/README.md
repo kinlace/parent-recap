@@ -439,7 +439,7 @@ The first line rewrites its evening job, at the same time, to run the shared pro
 sudo admin invite --recipient parent@example.com:fi --recipient partner@example.com:en --days 30 --note "Virtanen family"
 ```
 
-`sudo admin invite --help` lists its options and the languages a Recipient may read: `fi`, `en` and `zh`, which are reviewed, and the best-effort ones the page also offers, such as `ar`, `so` or `ru` (docs/config.md, "Reviewed and best-effort languages"). `--language` is the page's, `fi`, `en` or `zh`, until the family picks another, and the link works for `--days`.
+`sudo admin invite --help` lists its options and the languages a Recipient may read: `fi`, `en` and `zh`, which are reviewed, and the best-effort ones the page also offers, such as `ar`, `so` or `ru` (docs/config.md, "Reviewed and best-effort languages"). `--language` is the page's, any of the languages a Recipient may read, until the family picks another, and the link works for `--days`.
 
 `--note` is optional, for the maintainers only: say whose link it is, such as `via Zhao 2026-11-06 #3` for one of a batch handed to whoever introduces families. It goes with the link into the Household's line in `households.json` and beside its user in `admin households` and `admin find`, and is never shown on the family's page. Keep it to what you would put in a log: a name, not an address or a password.
 

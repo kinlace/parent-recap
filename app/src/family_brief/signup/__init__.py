@@ -28,7 +28,7 @@ from pathlib import Path
 import yaml
 
 from .. import setup_wilma
-from .invites import CAP, DAYS, LANGUAGES, RECIPIENT_LANGUAGES, Recipient, Store, setting
+from .invites import CAP, DAYS, PAGE_LANGUAGES, RECIPIENT_LANGUAGES, Recipient, Store, setting
 
 log = logging.getLogger("family_brief.signup")
 PORT = 8082  # beside Bifrost's 8080 and the Brief relay's 8081
@@ -47,7 +47,7 @@ def register(sub) -> None:
     invite.add_argument("--recipient", action="append", default=[], metavar="ADDRESS[:LANGUAGE]",
                         help=f"A Recipient the page shows prefilled; LANGUAGE is one of "
                              f"{', '.join(RECIPIENT_LANGUAGES)} (default: --language)")
-    invite.add_argument("--language", choices=LANGUAGES, default="fi",
+    invite.add_argument("--language", choices=PAGE_LANGUAGES, default="fi",
                         help="The page's language until the family picks another")
     invite.add_argument("--days", type=int, default=DAYS, help="How many days the link works")
     invite.add_argument("--seats", type=int, default=1, help="How many Households the link signs "

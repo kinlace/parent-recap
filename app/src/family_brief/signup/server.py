@@ -84,7 +84,7 @@ from ..config import Config, Kid
 from ..setup_server.first_brief import BRIEF_LOOKBACK_HOURS
 from . import page
 from .host import PROGRAM, HostError, HouseholdHost, user_name
-from .invites import (CAP, LANGUAGES, RECIPIENT_LANGUAGES, HouseholdRecord, Invite, Recipient,
+from .invites import (CAP, PAGE_LANGUAGES, RECIPIENT_LANGUAGES, HouseholdRecord, Invite, Recipient,
                       Store)
 
 # MyClub's, Eepos's and eVaka's code is in their folders (ADR 0051); the sign-up's MyClub, Eepos
@@ -159,7 +159,7 @@ class Service:
         invite = self.store.valid(code, self.now())
         if invite is None:
             return self._closed(code, language)
-        language = language if language in LANGUAGES else invite.language
+        language = language if language in PAGE_LANGUAGES else invite.language
         if self._full():
             return self._at_cap(language)
         return HTTPStatus.OK, self._form(language, page.Typed(recipients=invite.recipients))
@@ -179,7 +179,7 @@ class Service:
         invite = self.store.find(code)
         if invite is None or not invite.shared:
             return HTTPStatus.NOT_FOUND, None
-        return HTTPStatus.GONE, page.closed(language if language in LANGUAGES
+        return HTTPStatus.GONE, page.closed(language if language in PAGE_LANGUAGES
                                             else invite.language)
 
     def _form(self, language: str, typed: page.Typed, error: str | None = None) -> str:
@@ -278,7 +278,7 @@ class Service:
                 self._pending.pop(key, None)
                 return self._closed(code, fields.get("lang"))
             self._pending = {c: p for c, p in self._pending.items() if p.expires > now}
-            language = fields.get("lang") if fields.get("lang") in LANGUAGES else invite.language
+            language = fields.get("lang") if fields.get("lang") in PAGE_LANGUAGES else invite.language
             if self._full():  # said before the family types more; the second post checks again
                 self._pending.pop(key, None)
                 return self._at_cap(language)

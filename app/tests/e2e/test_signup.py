@@ -42,7 +42,8 @@ from family_brief.sources.fi.evaka import collector as evaka
 from family_brief.last_run import path as last_run_path
 from family_brief.signup import page, status
 from family_brief.signup.host import PROGRAM
-from family_brief.signup.invites import BEST_EFFORT, HouseholdRecord, Recipient, Store
+from family_brief.signup.invites import (BEST_EFFORT, PAGE_LANGUAGES, HouseholdRecord, Recipient,
+                                         Store)
 from family_brief.signup.remove import remove
 from family_brief.signup.server import Service, SignupServer
 from family_brief.system import jobs
@@ -285,17 +286,83 @@ def test_a_link_without_recipients_asks_for_an_address_then_another_optional_one
     assert '<label for="r2">' not in html
 
 
-@pytest.mark.parametrize("language", ["fi", "en", "zh"])
+@pytest.mark.parametrize("language", PAGE_LANGUAGES)
 def test_the_page_is_in_the_language_the_family_picks(signup, language):
     code = signup.invite(Recipient("parent@example.com", "fi"))
 
     html = text(request(signup.url, f"/join/{code}?lang={language}"))
 
-    assert f'<html lang="{language}">' in html
+    rtl = ' dir="rtl"' if language in page.RTL else ""
+    assert f'<html lang="{language}"{rtl}>' in html
     assert said(language, "password") in html and said(language, "submit") in html
     assert f'<input type="hidden" name="lang" value="{language}">' in html
-    others = {"fi", "en", "zh"} - {language}
+    # Every other language the site links to the page in is offered, named as its readers
+    # write it (#1339).
+    others = set(PAGE_LANGUAGES) - {language}
     assert all(f'href="?lang={other}"' in html for other in others)
+    assert f"<summary>🌐 {page.NAMES[language]}</summary>" in html
+    # A best-effort page says AI translated it; a reviewed one says nothing of the kind.
+    notes = [said(code, "ai_note") for code in BEST_EFFORT]
+    if language in BEST_EFFORT:
+        assert f'<h1>{said(language, "title")}</h1>\n<p class="hint">{said(language, "ai_note")}</p>' \
+            in html
+    else:
+        assert not any(note in html for note in notes)
+
+
+@pytest.mark.parametrize("lang", ["xx", "../en", "RU", ""])
+def test_a_language_the_page_isn_t_in_falls_back_to_the_link_s(signup, lang):
+    code = signup.invite(Recipient("parent@example.com", "fi"), language="zh")
+
+    html = text(request(signup.url, f"/join/{code}?lang={lang}"))
+
+    assert '<html lang="zh">' in html and said("zh", "title") in html
+
+
+@pytest.mark.parametrize("language", ["ar", "fa", "ckb"])
+def test_a_right_to_left_page_mirrors_but_its_addresses_and_links_stay_left_to_right(
+        signup, language):
+    code = signup.invite()
+
+    html = text(request(signup.url, f"/join/{code}?lang={language}"))
+
+    assert f'<html lang="{language}" dir="rtl">' in html
+    # Each field a family types an address, a username or a link in reads left to right.
+    for field in ("r0", "r1", "username"):
+        assert re.search(rf'<input id="{field}" [^>]*dir="ltr"', html), field
+    # The hidden default button is off the start of the line, which a right-to-left page has
+    # on the right, so it never widens the page.
+    assert "inset-inline-start:-100vw" in html and "left:-100vw" not in html
+    r = sign_in(signup, code, lang=language, r0="parent@example.com", r0_language=language)
+    html = text(r)
+    assert f'<html lang="{language}" dir="rtl">' in html
+    for field in ("m0", "m1", "eepos_school", "eepos_username", "evaka_username"):
+        assert re.search(rf'<input id="{field}" [^>]*dir="ltr"', html), field
+
+
+def test_a_best_effort_page_picks_its_own_language_for_the_brief_and_signs_up_in_it(
+        signup, harness):
+    harness.model_reply = program_text_or_quiet
+    code = signup.invite()
+
+    html = text(request(signup.url, f"/join/{code}?lang=ru"))
+
+    # Both rows come with Russian picked, so a parent who reads the page in it gets the Brief
+    # in it unless they pick another (#1339).
+    rows = re.findall(r'<select name="r\d_language"[^>]*>(.*?)</select>', html, re.S)
+    assert len(rows) == 2 and all('<option value="ru" selected>' in row for row in rows)
+    r = submit(signup, code, lang="ru", r0="parent@example.com", r0_language="ru",
+               r1="partner@example.com", r1_language="fi")
+    html = text(r)
+    assert r.status == 200, html
+    assert '<html lang="ru">' in html and said("ru", "done") in html
+    assert said("ru", "ai_note") in html
+    assert said("ru", "sent", time="21:00") in html
+    assert marks(html, "ru") == "✅✅✅"
+    _, user = signup.user()
+    cfg = Config.load(user.home / ".family" / "config.yaml")
+    assert [(t.address, t.language) for t in cfg.email.to] == [
+        ("parent@example.com", "ru"), ("partner@example.com", "fi")]
 
 
 # ── Signing up
@@ -386,8 +453,8 @@ def test_a_recipient_picks_a_reviewed_or_a_best_effort_language_and_the_page_say
 
     html = text(request(signup.url, f"/join/{code}?lang={language}"))
 
-    # The page stays in its three languages; a Recipient may read many more (#1094).
-    assert not any(f'href="?lang={other}"' in html for other in BEST_EFFORT)
+    # The Recipient's choice keeps the reviewed languages apart from the best-effort ones, though
+    # the page is in all of them (#1094, #1339).
     assert said(language, "languages_hint") in html
     [first, *_] = re.findall(r'<select name="r0_language"[^>]*>(.*?)</select>', html, re.S)
     reviewed, best_effort = re.findall(r'<optgroup label="([^"]+)">(.*?)</optgroup>', first, re.S)
