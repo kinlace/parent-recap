@@ -32,11 +32,11 @@ def download(url: str, name: str = "the calendar link") -> str:
 
 def collect(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
     """The upcoming events of every calendar link, to add to the calendar; the Source has no
-    Messages. An event in two of the links, by its UID, is one. A link that fails is logged by
-    name and the others are still read."""
+    Messages. An event in two of the links, by its UID, is one, and so is each occurrence of a
+    recurring one. A link that fails is logged by name and the others are still read."""
     events: list[CalendarEvent] = []
     now = datetime.now(timezone.utc)
-    seen: set[str] = set()
+    seen: set[tuple] = set()
     kids = {k.name.casefold(): k.name for k in cfg.kids}
     for link in cfg.calendar_links.links:
         try:
@@ -54,7 +54,7 @@ def collect(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
             log.warning("Calendar link %s is for a Kid that isn't in the config, so its events "
                         "have no Kid", link.name)
         n = 0
-        for feed in ical_feed.upcoming(cal, now):
+        for feed in ical_feed.upcoming(cal, now, f"Calendar link {link.name}"):
             summary = feed.summary or "(event)"
             title_lc = summary.lower()
             if any(bl.lower() in title_lc for bl in cfg.calendar_links.blocklist):
@@ -63,9 +63,8 @@ def collect(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
             ext_id = feed.uid or hashlib.sha1(
                 f"calendar_link|{link.name}|{summary}|{feed.start.isoformat()}".encode("utf-8")
             ).hexdigest()[:16]
-            if ext_id in seen:
+            if not ical_feed.first_time(seen, ext_id, feed):
                 continue
-            seen.add(ext_id)
             events.append(CalendarEvent(
                 source="calendar_link", external_id=ext_id, title=f"📅 {summary}",
                 start=feed.start, end=feed.end, location=feed.location,
