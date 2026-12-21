@@ -1,21 +1,39 @@
 """Reading an iCal subscription link, which MyClub and the calendar links Source share: the
-download, which never lets the link out in an error, and the upcoming events of the feed read.
+download, which never lets the link out in an error, and the upcoming events of the feed read,
+each occurrence of a recurring one on its own.
 The link's path and query carry a personal token, so everything here names the host and the HTTP
 status only."""
 from __future__ import annotations
 
-from collections.abc import Iterator
+import logging
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone, tzinfo
+from typing import Any, TypeVar
 from urllib.parse import urlsplit
 
 import requests
-from icalendar import Calendar
+from dateutil.rrule import rrulestr
+from icalendar import Calendar, Event
+from icalendar.prop import vRecur
 
 from .collectors.base import retry_once_on_timeout
 
+log = logging.getLogger(__name__)
+
+T = TypeVar("T")
+
 LOOKAHEAD_DAYS = 14
 LOOKBACK_HOURS = 6  # an event that started this long ago is still shown
+# A rule with more dates than this around the window isn't a family's event (an hourly one has
+# fewer). It counts as one that can't be read, so it can't flood the Brief and the calendar.
+MAX_OCCURRENCES = 500
+# How many dates a rule with a COUNT is counted through at most: over 250 years of days.
+MAX_COUNTED = 100_000
+# How far one step of a rule goes. Months and years aren't here: they differ in length, and an
+# event has had few of them.
+STEPS = {"SECONDLY": timedelta(seconds=1), "MINUTELY": timedelta(minutes=1),
+         "HOURLY": timedelta(hours=1), "DAILY": timedelta(days=1), "WEEKLY": timedelta(weeks=1)}
 
 
 class FetchError(Exception):
@@ -58,30 +76,226 @@ def as_utc(dt) -> datetime:
 
 @dataclass(frozen=True)
 class FeedEvent:
-    """One VEVENT of a feed, its times in UTC. `summary` can be empty."""
+    """One event of a feed, or one occurrence of a recurring one, its times in UTC. `summary` can
+    be empty."""
     uid: str
     summary: str
     start: datetime
     end: datetime | None
     location: str | None
     description: str
+    # The start the rule gives this occurrence, which it keeps when it is moved. None when the
+    # event doesn't recur.
+    occurrence: datetime | None = None
 
 
-def upcoming(cal: Calendar, now: datetime) -> Iterator[FeedEvent]:
-    """The events of `cal` that start from LOOKBACK_HOURS ago to LOOKAHEAD_DAYS ahead of `now`."""
-    horizon = now + timedelta(days=LOOKAHEAD_DAYS)
-    for comp in cal.walk("VEVENT"):
-        dtstart = comp.get("DTSTART")
-        if not dtstart:
+def first_time(seen: set[tuple], ext_id: str, event: FeedEvent) -> bool:
+    """Whether `event`, whose id is `ext_id`, isn't in `seen` yet, where it then is. An event that
+    doesn't recur is known by its id alone, and an occurrence by the start its rule gives it, so
+    one that only one of two feeds has moved is still one. Two that share an id and a start are
+    one too."""
+    keys = {(ext_id, "occurrence", event.occurrence), (ext_id, "start", event.start)}
+    new = not keys & seen
+    if new:
+        seen |= keys
+    return new
+
+
+def upcoming(cal: Calendar, now: datetime, name: str = "A calendar") -> Iterator[FeedEvent]:
+    """The events of `cal` that start from LOOKBACK_HOURS ago to LOOKAHEAD_DAYS ahead of `now`:
+    each occurrence of a recurring one on its own, and none that is cancelled. What can't be read
+    is logged under the feed's `name`, without quoting the feed, and the rest is still given."""
+    first, last = now - timedelta(hours=LOOKBACK_HOURS), now + timedelta(days=LOOKAHEAD_DAYS)
+    # An occurrence that was changed is a VEVENT of its own, with the UID of the recurring one.
+    by_uid: dict[str | int, list[Event]] = {}
+    for n, comp in enumerate(cal.walk("VEVENT")):
+        by_uid.setdefault(str(comp.get("UID", "")) or n, []).append(comp)
+    for comps in by_uid.values():
+        for event in _events(comps, first, last, name):
+            if first <= event.start <= last:
+                yield event
+
+
+def _events(comps: list[Event], first: datetime, last: datetime, name: str) -> Iterator[FeedEvent]:
+    """The events of the VEVENTs `comps`, which share a UID: the whole ones, by their rules, and
+    the changed occurrences (those with a RECURRENCE-ID) in place of the ones they change."""
+    whole: list[Event] = []
+    changed: dict[datetime, tuple[date, Event]] = {}
+    for comp in comps:
+        found = _read(name, "RECURRENCE-ID", lambda: [
+            (as_utc(value), value) for line in _lines(comp, "RECURRENCE-ID") for value in _values(line)])
+        if not found:
+            whole.append(comp)
             continue
-        start = as_utc(dtstart.dt)
-        if start < now - timedelta(hours=LOOKBACK_HOURS) or start > horizon:
-            continue
-        dtend = comp.get("DTEND")
-        yield FeedEvent(
-            uid=str(comp.get("UID", "")),
-            summary=str(comp.get("SUMMARY", "")).strip(),
-            start=start,
-            end=as_utc(dtend.dt) if dtend else None,
-            location=str(comp.get("LOCATION", "")).strip() or None,
-            description=str(comp.get("DESCRIPTION", "")).strip())
+        if any(line.params.get("RANGE") for line in _lines(comp, "RECURRENCE-ID")):
+            log.warning("%s: a change to an occurrence and all after it is read as a change to "
+                        "that one only", name)
+        key, original = found[0]
+        if key not in changed or _revision(comp) >= _revision(changed[key][1]):
+            changed[key] = original, comp
+    if whole and all(_cancelled(comp) for comp in whole):
+        return
+    replaced = [original for original, _ in changed.values()]
+    for comp in whole:
+        if not _cancelled(comp):
+            yield from _read(name, "dates", lambda: _whole(comp, replaced, first, last, name))
+    for key, (_, comp) in changed.items():
+        if not _cancelled(comp):
+            yield from _read(name, "dates", lambda: _single(comp, key))
+
+
+def _whole(comp: Event, replaced: list[date], first: datetime, last: datetime,
+           name: str) -> list[FeedEvent]:
+    """The event `comp`, or its occurrences around `first` to `last` when it recurs, without those
+    whose original start is in `replaced`."""
+    if "DTSTART" not in comp:
+        return []
+    clock = _Clock.of(comp["DTSTART"].dt)
+    begin = clock.wall(comp["DTSTART"].dt)
+    if "RRULE" not in comp and "RDATE" not in comp:
+        return [] if clock.is_any(begin, replaced) else _single(comp, None)
+    end = _end(comp)
+    length = None if end is None else clock.wall(end) - begin
+    # A day more on each side, since these are local times.
+    since, until = clock.wall(first) - timedelta(days=1), clock.wall(last) + timedelta(days=1)
+    lengths = {begin: length}  # each start; the event's own is one, whatever the rule says
+    for rule in _lines(comp, "RRULE"):
+        starts = _read(name, "RRULE", lambda: _by_rule(rule, begin, clock, since, until))
+        lengths.update(dict.fromkeys(starts, length))
+    for line in _lines(comp, "RDATE"):
+        lengths.update(_read(name, "RDATE", lambda: [_by_date(v, clock, length) for v in _values(line)]))
+    removed = list(replaced)
+    for line in _lines(comp, "EXDATE"):
+        removed += _read(name, "EXDATE", lambda: _values(line))
+    return [_event(comp, clock.utc(start), None if lasts is None else clock.utc(start + lasts),
+                   clock.utc(start))
+            for start, lasts in sorted(lengths.items(), key=lambda item: item[0])
+            if since <= start <= until and not clock.is_any(start, removed)]
+
+
+def _by_rule(rule: vRecur, begin: datetime, clock: _Clock, since: datetime,
+             until: datetime) -> list[datetime]:
+    """The local starts from `since` to `until` that `rule` gives an event that began at `begin`.
+    Raises when the rule can't be read or gives more dates than a family's event has."""
+    freq, interval = str(rule["FREQ"][0]).upper(), int(rule.get("INTERVAL", [1])[0])
+    if interval < 1:  # dateutil would never get past the first date
+        raise ValueError("no interval")
+    if "BYSETPOS" in rule and freq in ("SECONDLY", "MINUTELY", "HOURLY"):
+        raise ValueError("a position within an hour")  # dateutil could look for one for hours
+    if "UNTIL" in rule:
+        stop = rule["UNTIL"][0]
+        through_the_day = not clock.all_day and not isinstance(stop, datetime)
+        until = min(until, datetime.combine(stop, time.max) if through_the_day else clock.wall(stop))
+    if begin > until:
+        return []
+    if freq in STEPS and "COUNT" not in rule and begin < since:
+        # Whole steps ahead, so an old or a very frequent rule isn't walked from its first date.
+        step = STEPS[freq] * interval
+        begin += (since - begin) // step * step
+    # Without UNTIL, applied here: dateutil wants it in the same kind of time as the start.
+    text = vRecur({k: v for k, v in rule.items() if k.upper() != "UNTIL"}).to_ical().decode()
+    starts: list[datetime] = []
+    for n, start in enumerate(rrulestr(text, dtstart=begin)):
+        if start > until:
+            break
+        if start >= since:
+            starts.append(start)
+        if n >= MAX_COUNTED or len(starts) > MAX_OCCURRENCES:
+            raise ValueError("too many dates")
+    return starts
+
+
+def _by_date(value: Any, clock: _Clock, length: timedelta | None) -> tuple[datetime, timedelta | None]:
+    """The local start an RDATE's `value` adds, and how long it lasts: a period says so itself."""
+    if not isinstance(value, tuple):
+        return clock.wall(value), length
+    start, stop = clock.wall(value[0]), value[1]
+    return start, stop if isinstance(stop, timedelta) else clock.wall(stop) - start
+
+
+@dataclass(frozen=True)
+class _Clock:
+    """The local time a recurring event starts in, which its rule counts in, so an occurrence
+    keeps its time of day over a daylight saving change. A start with no zone counts as UTC, as in
+    as_utc."""
+    all_day: bool
+    zone: tzinfo
+
+    @classmethod
+    def of(cls, start: date) -> _Clock:
+        zone = start.tzinfo if isinstance(start, datetime) else None
+        return cls(not isinstance(start, datetime), zone or timezone.utc)
+
+    def wall(self, value: date) -> datetime:
+        """`value` as this clock shows it, with no zone. An all-day event has only the day."""
+        if self.all_day or not isinstance(value, datetime):
+            return datetime(value.year, value.month, value.day)
+        return value.astimezone(self.zone).replace(tzinfo=None) if value.tzinfo else value
+
+    def utc(self, wall: datetime) -> datetime:
+        return as_utc(wall.replace(tzinfo=self.zone))
+
+    def is_any(self, start: datetime, values: list[Any]) -> bool:
+        """Whether the occurrence at the local `start` is one of `values`; a date is any that day."""
+        return any(self.wall(v) == start if isinstance(v, datetime) else v == start.date()
+                   for v in values)
+
+
+def _single(comp: Event, occurrence: datetime | None) -> list[FeedEvent]:
+    """The VEVENT `comp` at its own start, if it has one."""
+    if "DTSTART" not in comp:
+        return []
+    end = _end(comp)
+    return [_event(comp, as_utc(comp["DTSTART"].dt), None if end is None else as_utc(end), occurrence)]
+
+
+def _event(comp: Event, start: datetime, end: datetime | None, occurrence: datetime | None) -> FeedEvent:
+    return FeedEvent(
+        uid=str(comp.get("UID", "")),
+        summary=str(comp.get("SUMMARY", "")).strip(),
+        start=start,
+        end=end,
+        location=str(comp.get("LOCATION", "")).strip() or None,
+        description=str(comp.get("DESCRIPTION", "")).strip(),
+        occurrence=occurrence)
+
+
+def _end(comp: Event) -> date | None:
+    """When `comp` ends, by its DTEND or its DURATION."""
+    if "DTEND" in comp:
+        return comp["DTEND"].dt
+    return comp["DTSTART"].dt + comp["DURATION"].dt if "DURATION" in comp else None
+
+
+def _cancelled(comp: Event) -> bool:
+    return str(comp.get("STATUS", "")).strip().upper() == "CANCELLED"
+
+
+def _revision(comp: Event) -> int:
+    """How often the event was changed when `comp` was written, so the highest is the newest."""
+    try:
+        return int(comp.get("SEQUENCE", 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _lines(comp: Event, prop: str) -> list[Any]:
+    """Each line `prop` of `comp`: icalendar gives a list only when there are several."""
+    found = comp.get(prop, [])
+    return found if isinstance(found, list) else [found]
+
+
+def _values(line: Any) -> list[Any]:
+    """The dates, times and periods in one line. Raises when it can't be read."""
+    return [value.dt for value in line.dts]
+
+
+def _read(name: str, what: str, read: Callable[[], list[T]]) -> list[T]:
+    """What `read` gives, or nothing when it fails, which is logged under the feed's `name` with
+    the error's type only, since its message can quote the feed."""
+    try:
+        return read()
+    except Exception as e:
+        log.warning("%s: an event's %s couldn't be read (%s), so some of its dates may be missing "
+                    "or wrong", name, what, type(e).__name__)
+        return []

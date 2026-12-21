@@ -81,7 +81,7 @@ def collect(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
 
     for kid in cfg.kids:
         kid_events = 0
-        seen: set[str] = set()  # an event in two of the Kid's feeds is theirs once (#810)
+        seen: set[tuple] = set()  # an event in two of the Kid's feeds is theirs once (#810)
         for n, url in enumerate(kid.myclub_ical_url, 1):
             # Names the Kid, and which of their links when they have several, never the link.
             which = kid.name + (f" (link {n})" if len(kid.myclub_ical_url) > 1 else "")
@@ -92,10 +92,10 @@ def collect(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
                 continue
             try:
                 cal = Calendar.from_ical(ics_text)
-            except Exception as e:
-                log.error("MyClub iCal parse failed for %s: %s", which, e)
+            except Exception as e:  # its type only: the message can quote the feed
+                log.error("MyClub iCal parse failed for %s: %s", which, type(e).__name__)
                 continue
-            kid_events += _events(cfg, kid.name, cal, now, seen, events)
+            kid_events += _events(cfg, kid.name, which, cal, now, seen, events)
 
         if kid.myclub_ical_url:
             log.info("MyClub: %d upcoming events for %s (next %dd)", kid_events, kid.name,
@@ -104,12 +104,12 @@ def collect(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
     return Collected(events=events)
 
 
-def _events(cfg: Config, kid: str, cal: Calendar, now: datetime, seen: set[str],
+def _events(cfg: Config, kid: str, which: str, cal: Calendar, now: datetime, seen: set[tuple],
             events: list[CalendarEvent]) -> int:
-    """Adds to `events` the upcoming events of one of `kid`'s feeds not in `seen` already, and
-    says how many."""
+    """Adds to `events` the upcoming events of one of `kid`'s feeds, which the log calls `which`,
+    not in `seen` already, and says how many."""
     kid_events = 0
-    for feed in ical_feed.upcoming(cal, now):
+    for feed in ical_feed.upcoming(cal, now, f"MyClub for {which}"):
         summary = feed.summary or "(Myclub event)"
         title_lc = summary.lower()
         if any(bl.lower() in title_lc for bl in cfg.myclub.blocklist):
@@ -120,9 +120,8 @@ def _events(cfg: Config, kid: str, cal: Calendar, now: datetime, seen: set[str],
             f"myclub|{kid}|{summary}|{feed.start.isoformat()}".encode("utf-8")
         ).hexdigest()[:16]
 
-        if ext_id in seen:
+        if not ical_feed.first_time(seen, ext_id, feed):
             continue
-        seen.add(ext_id)
         events.append(CalendarEvent(
             source="myclub",
             external_id=ext_id,
