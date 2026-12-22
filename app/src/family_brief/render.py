@@ -7,7 +7,7 @@ import html as _h
 import re
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
-from typing import TYPE_CHECKING, Literal, Union
+from typing import TYPE_CHECKING, Callable, Literal, Union
 from zoneinfo import ZoneInfo
 
 from . import week_ahead, weekdays, wilma_egress
@@ -123,11 +123,30 @@ def nothing_read_text(coverage: dict[str, dict], t: BriefText, assistant: str) -
     """The short Brief of a night when no Source could be read: each Source's problem and its fix."""
     lines = [t.nothing_read]
     for source, c in coverage.items():
-        name = source_name(source, t)
-        fix = {"login": t.fix_login, "permission": t.fix_permission, "pairing": t.fix_pairing,
-               "unreachable": t.fix_unreachable}.get(problem(c["error"]), t.fix_other)
-        lines.append(t.source_problem.format(source=name, reason=_short_reason(c["error"], t).rstrip(".。 "),
-                                             fix=fix.format(assistant=assistant, source=name)))
+        lines.append(t.source_problem.format(
+            source=source_name(source, t), reason=_short_reason(c["error"], t).rstrip(".。 "),
+            fix=_fix(source, c["error"], t, assistant)))
+    return "\n".join(lines)
+
+
+def _fix(source: str, err: str, t: BriefText, assistant: str) -> str:
+    """What the parents can do about a Source's error."""
+    fix = {"login": t.fix_login, "permission": t.fix_permission, "pairing": t.fix_pairing,
+           "unreachable": t.fix_unreachable}.get(problem(err), t.fix_other)
+    return fix.format(assistant=assistant, source=source_name(source, t))
+
+
+def still_failing_text(failing: dict[str, dict], t: BriefText, assistant: str) -> str:
+    """The short Brief of a quiet night when a Source keeps failing: each of the `failing` ones,
+    since when, as the coverage line says it, and its fix. Each is its coverage with a `since`."""
+    lines = [t.still_failing]
+    for source, c in failing.items():
+        # One Message that couldn't be read leaves the rest of its Source read, though it gave none.
+        partly = c["count"] or c.get("messages") or problem(c["error"]) == "unreadable"
+        what = (t.partly_read_since if partly else t.not_read_since).format(
+            source=source_name(source, t), when=t.at(datetime.fromisoformat(c["since"])),
+            reason=_short_reason(c["error"], t).rstrip(".。 "))
+        lines.append(t.failing_source.format(problem=what, fix=_fix(source, c["error"], t, assistant)))
     return "\n".join(lines)
 
 
@@ -137,11 +156,27 @@ def nothing_read(coverage: dict[str, dict], date_str: str, assistant: str, t: Br
     """What goes out on a night when no Source could be read: a mail to the Recipients of each
     language among the `readers` saying so in it, and the iMessage in the Brief's language `t`.
     Each mail's footer says which version sent it, the hosted one if `hosted`."""
+    return _short_brief(lambda t: nothing_read_text(coverage, t, assistant), date_str, t, readers, write_to,
+                        imessage_to, hosted)
+
+
+def still_failing(failing: dict[str, dict], date_str: str, assistant: str, t: BriefText,
+                  readers: list[tuple[BriefText, list[str]]], write_to: str | None,
+                  imessage_to: list[str], hosted: bool = False) -> list[Outgoing]:
+    """What goes out on a quiet night when a Source keeps failing, sent as `nothing_read` is."""
+    return _short_brief(lambda t: still_failing_text(failing, t, assistant), date_str, t, readers, write_to,
+                        imessage_to, hosted)
+
+
+def _short_brief(says: Callable[[BriefText], str], date_str: str, t: BriefText,
+                 readers: list[tuple[BriefText, list[str]]], write_to: str | None,
+                 imessage_to: list[str], hosted: bool) -> list[Outgoing]:
+    """A Brief of only the header and what it `says` about the Sources, in each language."""
     def whole(t: BriefText) -> str:
-        return f"👨‍👩‍👧‍👦 {PRODUCT_NAME} {_header_date(date_str, t)}\n\n" + nothing_read_text(coverage, t, assistant)
+        return f"👨‍👩‍👧‍👦 {PRODUCT_NAME} {_header_date(date_str, t)}\n\n" + says(t)
     out: list[Outgoing] = []
     for reader_t, to in readers:
-        note = _h.escape(nothing_read_text(coverage, reader_t, assistant)).replace("\n", "<br>")
+        note = _h.escape(says(reader_t)).replace("\n", "<br>")
         end = EndNote(reader_t, hosted, unread_sender(reader_t, write_to))
         out.append(Mail(to=to, subject=f"{PRODUCT_NAME} · {date_str}", text=_with_note(whole(reader_t), end.text()),
                         html=_HTML_PAGE

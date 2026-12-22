@@ -5,14 +5,17 @@ import json
 import os
 import tempfile
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Iterable
+
+# How long after the parents were told that a Source keeps failing they are told again (#1343).
+FAILING_TOLD_EVERY = timedelta(days=7)
 
 
 class State:
     """Persistent state across runs: last-run and caught-up timestamps, seen message IDs,
-    created event hashes."""
+    created event hashes, and the Sources that keep failing."""
 
     def __init__(self, path: Path):
         self.path = path
@@ -66,6 +69,31 @@ class State:
         pinned.update({s: self._caught_up_iso(s) for s in behind})
         self._data["source_caught_up_at"] = pinned
         self._data["caught_up_at"] = datetime.now(timezone.utc).isoformat()
+
+    def note_failing(self, failed: Iterable[str], evening: date, at: datetime) -> None:
+        """Remembers which Sources `failed` on `evening`, in the run that started `at`. One that
+        failed before keeps since when; one not among them is forgotten, so a later failure starts
+        anew (#1343)."""
+        before = self._data.get("failing_sources", {})
+        self._data["failing_sources"] = {
+            s: before.get(s) or {"since": at.isoformat(), "evening": evening.isoformat()} for s in failed}
+
+    def failing_since(self, source: str) -> datetime:
+        """When the first of the runs in a row that couldn't read `source` started."""
+        return datetime.fromisoformat(self._data["failing_sources"][source]["since"])
+
+    def failing_to_tell(self, evening: date) -> list[str]:
+        """The failing Sources to tell the parents about if `evening` is quiet: those that failed
+        on an earlier evening too, and that they weren't told of in the week before."""
+        def due(f: dict[str, str]) -> bool:
+            told = f.get("told")
+            return evening > date.fromisoformat(f["evening"]) and (
+                told is None or evening - date.fromisoformat(told) >= FAILING_TOLD_EVERY)
+        return [s for s, f in self._data.get("failing_sources", {}).items() if due(f)]
+
+    def mark_failing_told(self, sources: Iterable[str], evening: date) -> None:
+        for source in sources:
+            self._data["failing_sources"][source]["told"] = evening.isoformat()
 
     def delivered_at(self, address: str) -> datetime | None:
         """When a Brief last went out to `address`."""

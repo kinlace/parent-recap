@@ -54,6 +54,7 @@ class BriefText:
     not_read: str                       # {source} {reason}
     partly_read: str                    # {source} {reason}
     not_read_since: str                 # {source} {when}, as `date_time` writes it, {reason}
+    partly_read_since: str              # {source} {when}, as `date_time` writes it, {reason}
     # A Linked Device a day or more without a connection (#1139): {source} {when}, as `date_time` writes it
     not_connected_since: str
     may_be_incomplete: str              # {missed}
@@ -74,6 +75,10 @@ class BriefText:
     fix_pairing: str                    # {assistant} {source}
     fix_unreachable: str                # nothing for the family to do
     fix_other: str                     # {assistant}
+
+    # ── The short Brief of a quiet night when a Source keeps failing (#1343), with the fixes above
+    still_failing: str
+    failing_source: str                 # {problem}, as not_read_since or partly_read_since says it, {fix}
 
     # ── Rule-based fallback when the model fails
     fallback_header: str
@@ -214,6 +219,7 @@ EN = BriefText(
     not_read="{source} not read ({reason})",
     partly_read="{source} partly read ({reason})",
     not_read_since="{source} not read since {when} ({reason})",
+    partly_read_since="{source} only partly read since {when} ({reason})",
     not_connected_since="{source} hasn't connected since {when}, so class group messages may be missing "
                         "(update Parent Recap, or ask us through Parent Recap Check)",
     may_be_incomplete="⚠️ {missed}. Tonight's Brief may be incomplete.",
@@ -235,6 +241,10 @@ EN = BriefText(
     fix_unreachable="There's nothing for you to do.",
     fix_other="If the Mac was offline, this fixes itself. If it happens again, tell {assistant} "
               "“check Parent Recap”.",
+    still_failing="⚠️ There is nothing new to tell tonight, but something may be missing: Parent Recap still "
+                  "can't read everything. Once it can again, the next Brief has the messages it missed, up to "
+                  "a week back.",
+    failing_source="• {problem}. {fix}",
     fallback_header="⚠️ Tonight's Digest could not be written, so here are the raw messages "
                     "(all of them are in the archive in ~/ParentRecap):",
     fallback_spent="⚠️ Tonight's Digest could not be written: the Gateway Key has used up today's credit. "
@@ -341,6 +351,7 @@ ZH = BriefText(
     not_read="{source} 没读到（{reason}）",
     partly_read="{source} 部分没读到（{reason}）",
     not_read_since="{source} 自 {when} 起没读到（{reason}）",
+    partly_read_since="{source} 自 {when} 起只读到一部分（{reason}）",
     not_connected_since="{source} 自 {when} 起一直没连上，可能漏了班级群的消息（请更新 Parent Recap，"
                         "或通过 Parent Recap Check 联系我们）",
     may_be_incomplete="⚠️ {missed}，今天的日报可能缺这一块。",
@@ -359,6 +370,9 @@ ZH = BriefText(
     fix_pairing="跟 {assistant} 说「重新关联 {source}」即可修复。",
     fix_unreachable="你这边什么都不用做。",
     fix_other="如果当时 Mac 没联网，会自己恢复。如果再次出现，跟 {assistant} 说「检查 Parent Recap」。",
+    still_failing="⚠️ 今晚没有新内容，但可能有遗漏：仍有信息源没读到。等恢复后，漏掉的消息会出现在下一份日报里，"
+                  "最多补回一周内的。",
+    failing_source="• {problem}。{fix}",
     fallback_header="⚠️ 今日 LLM 总结失败，以下是原始消息清单（详见 ~/ParentRecap 归档）：",
     fallback_spent="⚠️ 今晚没能写摘要：Gateway Key 今天的额度已用完，一天之内会恢复，赶得上明晚的日报。"
                    "以下是原始消息清单（详见 ~/ParentRecap 归档）：",
@@ -449,6 +463,7 @@ FI = BriefText(
     not_read="{source} jäi lukematta ({reason})",
     partly_read="{source} luettiin vain osittain ({reason})",
     not_read_since="{source} on jäänyt lukematta {when} lähtien ({reason})",
+    partly_read_since="{source} on luettu vain osittain {when} lähtien ({reason})",
     not_connected_since="{source} ei ole saanut yhteyttä {when} jälkeen, joten luokan ryhmien viestejä voi "
                         "puuttua (päivitä Parent Recap tai kysy meiltä Parent Recap Checkin kautta)",
     may_be_incomplete="⚠️ {missed}. Tämäniltaisesta koosteesta voi puuttua jotain.",
@@ -501,6 +516,10 @@ FI = BriefText(
     fix_unreachable="Sinun ei tarvitse tehdä mitään.",
     fix_other="Jos Macissa ei ollut verkkoyhteyttä, tämä korjaantuu itsestään. Jos ongelma toistuu, kirjoita "
               "{assistant}-avustajalle ”tarkista Parent Recap”.",
+    still_failing="⚠️ Tänä iltana ei ole uutta kerrottavaa, mutta jotain voi puuttua: Parent Recap ei vieläkään "
+                  "pysty lukemaan kaikkea. Kun lukeminen taas onnistuu, väliin jääneet viestit tulevat "
+                  "seuraavaan koosteeseen enintään viikon ajalta.",
+    failing_source="• {problem}. {fix}",
     message_time="{day}.{month}. klo {hour}.{minute:02}",
     translation_failed="⚠️ Tämäniltaista koostetta ei saatu käännettyä, joten tässä se on alkuperäisellä kielellä.",
     held_back="🔒 Viestit, joita tekoäly ei nähnyt",
