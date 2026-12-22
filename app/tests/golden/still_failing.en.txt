@@ -1,0 +1,12 @@
+👨‍👩‍👧‍👦 Parent Recap Sun 27 Sep
+
+⚠️ There is nothing new to tell tonight, but something may be missing: Parent Recap still can't read everything. Once it can again, the next Brief has the messages it missed, up to a week back.
+• Gmail not read since Sat 26 Sep 21:00 (login failed). Tell Claude “re-authorize Gmail” to fix it.
+• Wilma only partly read since Fri 25 Sep 21:00 (a message couldn't be read). If the Mac was offline, this fixes itself. If it happens again, tell Claude “check Parent Recap”.
+• eVaka only partly read since Thu 24 Sep 21:00 (messages: HTTP 500). If the Mac was offline, this fixes itself. If it happens again, tell Claude “check Parent Recap”.
+• WhatsApp not read since Wed 23 Sep 08:30 (needs a new pairing). Tell Claude “pair WhatsApp again” to fix it.
+
+Parent Recap, running on your own computer
+Change settings: https://github.com/kinlace/parent-recap/blob/stable/README.md#change-settings
+Recommend to other parents: https://wa.me/?text=I%27ve%20been%20using%20a%20free%20little%20tool%20that%20turns%20Wilma%2C%20school%20emails%20and%20the%20parents%27%20group%20chats%20into%20one%20short%20summary%20every%20evening%2C%20in%20the%20language%20you%20choose.%20What%20the%20kids%20need%20to%20bring%2C%20hand%20in%20or%20sign%20up%20for%20is%20clear%20at%20a%20glance%2C%20and%20it%20saves%20me%20a%20lot%20of%20hassle.%20You%20could%20try%20it%20too%3A%20https%3A%2F%2Fparentrecap.com
+This email comes from an address nobody reads. To reply, write to parent@example.com, who set up Parent Recap.

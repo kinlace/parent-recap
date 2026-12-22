@@ -229,15 +229,6 @@ def test_run_of_some_sources_that_all_fail_sends_nothing(harness):
     assert harness.sent == []
 
 
-def test_quiet_source_beside_a_failed_one_sends_nothing(harness):
-    # Only a night where every Source failed says so on its own; the failed one catches up later.
-    harness.sources["gmail"] = RuntimeError("socket error: EOF")
-
-    assert harness.run() == 0
-
-    assert harness.sent == []
-
-
 # ── A Gmail with no sender ticked (#361)
 
 def test_gmail_with_no_sender_beside_another_source_is_not_read(harness):

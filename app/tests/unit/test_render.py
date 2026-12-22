@@ -339,6 +339,25 @@ def test_night_no_source_could_be_read(golden, language):
     check(golden, f"nothing_read.{language}", mail)
 
 
+STILL_FAILING = {  # each kind of line: a login, one Message, a part of a Source, a pairing
+    "gmail": {**NOTHING_READ["gmail"], "since": "2026-09-26T21:00:00+03:00"},
+    "wilma": {"count": 0, "error": "a message couldn't be read: wilma 77 (KeyError)",
+              "since": "2026-09-25T21:00:00+03:00"},
+    "evaka": {"count": 2, "error": "messages: HTTP 500", "since": "2026-09-24T21:00:00+03:00"},
+    "whatsapp": {"count": 0, "error": "needs a new pairing", "since": "2026-09-23T08:30:00+03:00"},
+}
+
+
+@pytest.mark.parametrize("language", ["en", "zh", "fi"])
+def test_quiet_night_a_source_keeps_failing(golden, language):
+    t = TEXT[language]
+
+    [mail] = mails(render.still_failing(STILL_FAILING, DATE, "Claude", t, [(t, [PARENT, PARTNER])], PARENT, []))
+
+    assert (mail.subject, mail.to) == ("Parent Recap · 2026-09-27", [PARENT, PARTNER])
+    check(golden, f"still_failing.{language}", mail)
+
+
 def test_night_no_source_could_be_read_reaches_imessage_in_the_brief_language():
     zh, en = TEXT["zh"], TEXT["en"]
 

@@ -94,18 +94,19 @@ class IO:
 @dataclass(frozen=True)
 class Plan:
     """How tonight's run ends: with no Brief (a quiet night), with the short Brief that says no
-    Source could be read, or with the Brief. Only a run that `sends` mails and iMessages, archives
-    the night and saves the state; a dry run leaves no trace. A preview `shows` the setup page the
-    Brief and sends nothing."""
-    ending: Literal["quiet", "nothing_read", "brief"]
+    Source could be read, or on an otherwise quiet night that one keeps failing, or with the Brief.
+    Only a run that `sends` mails and iMessages, archives the night and saves the state; a dry run
+    leaves no trace. A preview `shows` the setup page the Brief and sends nothing."""
+    ending: Literal["quiet", "nothing_read", "still_failing", "brief"]
     sends: bool
     shows: bool = False
 
 
 def plan(options: Options, *, anything_new: bool, nothing_could_be_read: bool,
-         nothing_to_show: bool | None = None) -> Plan:
+         failing_to_tell: bool = False, nothing_to_show: bool | None = None) -> Plan:
     """What tonight does, from what was read (`anything_new`: Messages, events, or Action Items due
-    soon) and, once the model has written the Brief, whether it has `nothing_to_show`."""
+    soon), whether a quiet night has a Source that keeps failing to tell about (`failing_to_tell`,
+    #1343) and, once the model has written the Brief, whether it has `nothing_to_show`."""
     if options.preview:
         # A preview shows a quiet night's Brief too, so the family sees what one looks like.
         return Plan("brief", sends=False, shows=True)
@@ -113,13 +114,14 @@ def plan(options: Options, *, anything_new: bool, nothing_could_be_read: bool,
         # So does a first Brief, which the family is told has been sent.
         return Plan("brief", sends=not options.dry_run)
     sends = not options.dry_run
+    # Silence would look like a night with no news, so the parents hear what couldn't be read.
+    quiet = Plan("still_failing" if failing_to_tell else "quiet", sends)
     if not anything_new:
-        # Silence would look like a quiet night, so the parents hear that nothing could be read.
-        return Plan("nothing_read" if nothing_could_be_read else "quiet", sends)
+        return Plan("nothing_read", sends) if nothing_could_be_read else quiet
     # A night the model finds nothing worth saying about, such as an ordinary timetable alone, is
     # as quiet as one with nothing new (#385). When nothing could be read, the Brief's notes say so.
     if nothing_to_show and not nothing_could_be_read:
-        return Plan("quiet", sends)
+        return quiet
     return Plan("brief", sends)
 
 
@@ -731,16 +733,54 @@ def _send(cfg: Config, io: IO, channel: str, make: Callable[[], render.Outgoing]
         return None
 
 
-def _send_nothing_read(cfg: Config, io: IO, read: _Read) -> None:
-    """Tell each Recipient, in their own language, that no Source could be read tonight. There is
-    nothing to retry if it doesn't get out: the next night that fails says it again."""
+def _send_short_brief(cfg: Config, io: IO, make: Callable[..., list[render.Outgoing]],
+                      coverage: dict[str, dict], today: str) -> bool:
+    """Send each Recipient, in their own language, the short Brief that `make` (render.nothing_read
+    or render.still_failing) makes of the Sources' `coverage`: whether anyone got it."""
     languages.prepare_each(cfg, cfg.brief_languages())
     readers = [(languages.text(cfg, language), to)
                for language, to in cfg.brief_recipients_by_language().items()] if cfg.email.enabled else []
-    for item in render.nothing_read(read.coverage, read.today, llm.backend(cfg).display_name,
-                                    languages.text(cfg, cfg.brief_language()), readers, email_action.write_to(cfg),
-                                    cfg.imessage.recipients if cfg.sends_imessage() else [], cfg.hosted):
-        _send(cfg, io, "email" if isinstance(item, render.Mail) else "imessage", lambda: item)
+    items = make(coverage, today, llm.backend(cfg).display_name, languages.text(cfg, cfg.brief_language()),
+                 readers, email_action.write_to(cfg), cfg.imessage.recipients if cfg.sends_imessage() else [],
+                 cfg.hosted)
+    sent = [_send(cfg, io, "email" if isinstance(item, render.Mail) else "imessage", lambda item=item: item)
+            for item in items]
+    return any(sent)
+
+
+def _evening_of(cfg: Config, started: datetime, caught_up: bool) -> date:
+    """The evening a run is for: the day it `started`, or for one that catches up a missed evening,
+    perhaps after midnight, that evening's."""
+    return (_latest_evening(cfg, started) if caught_up else started).date()
+
+
+def _failing_to_tell(options: Options, state: State, read: _Read, evening: date) -> dict[str, dict]:
+    """The Sources that keep failing which the parents hear of if tonight is quiet (#1343), each
+    with its coverage and since when, once the state has noted what failed on `evening`. A run of
+    some Sources by hand has none and notes nothing."""
+    if options.sources:
+        return {}
+    state.note_failing([s for s, c in read.coverage.items() if c["error"]], evening, read.started)
+    # A Linked Device that needs pairing gives its own `since`, when its link ended.
+    return {s: {**read.coverage[s], "since": read.coverage[s].get("since") or state.failing_since(s).isoformat()}
+            for s in state.failing_to_tell(evening)}
+
+
+def _tell_failing(cfg: Config, io: IO, state: State, read: _Read, failing: dict[str, dict], evening: date,
+                  sends: bool, report: last_run.Report) -> _Ended:
+    """The end of a quiet night that tells the parents which Sources keep failing. When nobody got
+    it, it isn't noted as told, so the next quiet night tells it."""
+    log.warning("Nothing new to tell, but %s still can't be read; sending a short Brief that says so",
+                ", ".join(failing))
+    if not sends:
+        log.info("DRY-RUN: body:\n%s", render.still_failing_text(
+            failing, languages.text(cfg, cfg.brief_language()), llm.backend(cfg).display_name))
+    elif _send_short_brief(cfg, io, render.still_failing, failing, read.today):
+        state.mark_failing_told(failing, evening)
+        report.brief_ended("sent")
+    else:
+        report.brief_ended("failed")
+    return _quiet_night(state, read.coverage, sends)
 
 
 def _deliver(cfg: Config, io: IO, state: State, written: _Written) -> tuple[bool, bool, bool]:
@@ -766,7 +806,8 @@ def _deliver(cfg: Config, io: IO, state: State, written: _Written) -> tuple[bool
 
 
 def _quiet_night(state: State, coverage: dict[str, dict], sends: bool) -> _Ended:
-    """The end of a night that sends no Brief: it still ran, and read what it read."""
+    """The end of a night that sends no Brief, or only a short one about its Sources: it still ran,
+    and read what it read."""
     state.mark_run_now()
     state.mark_caught_up_now(read=coverage, behind=_behind(coverage))
     if sends:
@@ -846,13 +887,18 @@ def _run(cfg: Config, options: Options, io: IO, caught_up: bool,
 
     read = _read(cfg, options, io, state, started)
     _report_sources(cfg, report, read.coverage)
+    evening = _evening_of(cfg, started, caught_up)
+    failing = _failing_to_tell(options, state, read, evening)
     tonight = plan(options, anything_new=read.anything_new,
-                   nothing_could_be_read=_nothing_could_be_read(cfg, read.coverage))
+                   nothing_could_be_read=_nothing_could_be_read(cfg, read.coverage), failing_to_tell=bool(failing))
+    if tonight.ending == "still_failing":
+        return _tell_failing(cfg, io, state, read, failing, evening, tonight.sends, report)
     if tonight.ending == "nothing_read":
         report.brief_ended("failed", last_run.NOTHING_READ)
         log.warning("No Source could be read; sending a short Brief that says so")
         if tonight.sends:
-            _send_nothing_read(cfg, io, read)
+            # Nothing to retry if it doesn't get out: the next night that fails says it again.
+            _send_short_brief(cfg, io, render.nothing_read, read.coverage, read.today)
         else:
             log.info("DRY-RUN: body:\n%s", render.nothing_read_text(
                 read.coverage, languages.text(cfg, cfg.brief_language()), llm.backend(cfg).display_name))
@@ -867,7 +913,9 @@ def _run(cfg: Config, options: Options, io: IO, caught_up: bool,
     if written.asked_model:
         report.asked_ai(cfg.llm.backend, _ai_result(written.notes.error))
     tonight = plan(options, anything_new=True, nothing_could_be_read=_nothing_could_be_read(cfg, read.coverage),
-                   nothing_to_show=render.nothing_to_show(night))
+                   failing_to_tell=bool(failing), nothing_to_show=render.nothing_to_show(night))
+    if tonight.ending == "still_failing":
+        return _tell_failing(cfg, io, state, read, failing, evening, tonight.sends, report)
     if tonight.ending == "quiet":
         log.info("Nothing to tell the family tonight; no Brief sent.")
         report.brief_ended("nothing-to-tell")
