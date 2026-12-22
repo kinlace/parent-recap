@@ -71,9 +71,9 @@ class State:
         self._data["caught_up_at"] = datetime.now(timezone.utc).isoformat()
 
     def note_failing(self, failed: Iterable[str], evening: date, at: datetime) -> None:
-        """Remembers which Sources `failed` on `evening`, in the run that started `at`. One that
-        failed before keeps since when; one not among them is forgotten, so a later failure starts
-        anew (#1343)."""
+        """Remembers which Sources `failed` in the run that started `at`: a new one with `evening`
+        as its first, one that failed before as it was. One not among them is forgotten, so a later
+        failure starts anew (#1343)."""
         before = self._data.get("failing_sources", {})
         self._data["failing_sources"] = {
             s: before.get(s) or {"since": at.isoformat(), "evening": evening.isoformat()} for s in failed}

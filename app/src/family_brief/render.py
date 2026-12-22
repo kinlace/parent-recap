@@ -125,14 +125,14 @@ def nothing_read_text(coverage: dict[str, dict], t: BriefText, assistant: str) -
     for source, c in coverage.items():
         lines.append(t.source_problem.format(
             source=source_name(source, t), reason=_short_reason(c["error"], t).rstrip(".。 "),
-            fix=_fix(source, c["error"], t, assistant)))
+            fix=_fix(source, c["error"], t, assistant, t.fix_other)))
     return "\n".join(lines)
 
 
-def _fix(source: str, err: str, t: BriefText, assistant: str) -> str:
-    """What the parents can do about a Source's error."""
+def _fix(source: str, err: str, t: BriefText, assistant: str, other: str) -> str:
+    """What the parents can do about a Source's error, `other` for one of no known kind."""
     fix = {"login": t.fix_login, "permission": t.fix_permission, "pairing": t.fix_pairing,
-           "unreachable": t.fix_unreachable}.get(problem(err), t.fix_other)
+           "unreachable": t.fix_unreachable}.get(problem(err), other)
     return fix.format(assistant=assistant, source=source_name(source, t))
 
 
@@ -146,7 +146,7 @@ def still_failing_text(failing: dict[str, dict], t: BriefText, assistant: str) -
         what = (t.partly_read_since if partly else t.not_read_since).format(
             source=source_name(source, t), when=t.at(datetime.fromisoformat(c["since"])),
             reason=_short_reason(c["error"], t).rstrip(".。 "))
-        lines.append(t.failing_source.format(problem=what, fix=_fix(source, c["error"], t, assistant)))
+        lines.append(t.failing_source.format(problem=what, fix=_fix(source, c["error"], t, assistant, t.fix_failing)))
     return "\n".join(lines)
 
 
