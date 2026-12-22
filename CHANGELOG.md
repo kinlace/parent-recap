@@ -2,6 +2,14 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
+## 0.30.1 · 2026-12-22
+
+### Fixed
+
+- When Parent Recap can't read one of your Sources (such as Wilma after a password change) for a second evening in a row and there is nothing else to tell, you now get a short email that names it, since when, and what to do, instead of silence.
+- A weekly training or other repeating event in a calendar link or MyClub now shows up every time it takes place, not only the first time, and a session that was moved or cancelled is shown at its new time or left out.
+- An all-day event from a calendar link or MyClub now shows as all-day on the right days until its last day is over, and an event whose time has no timezone shows at the family's local time instead of hours off.
+
 ## 0.30.0 · 2026-12-21
 
 ### Added
