@@ -30,7 +30,7 @@ def event_hash(ev: CalendarEvent) -> str:
     """What makes two events the same one. Not the title: an undelivered night is summarized
     again, and the model may word it differently. The kid is in it so one message can give an
     event for each of two kids."""
-    start = ev.start.astimezone(timezone.utc).isoformat()
+    start = (ev.known_start or ev.start).astimezone(timezone.utc).isoformat()
     return _hash(f"{ev.source}|{ev.external_id}|{start}|{ev.kid or ''}")
 
 
@@ -46,7 +46,9 @@ def _legacy_event_hash(ev: CalendarEvent) -> str:
     """The hash before 0.4.0, which had the title in it and, for a Source whose record says so
     (MyClub), the start in UTC."""
     source = sources.named(ev.source)
-    start = ev.start.astimezone(timezone.utc) if source and source.utc_hash_before_0_4 else ev.start
+    start = ev.known_start or ev.start
+    if source and source.utc_hash_before_0_4:
+        start = start.astimezone(timezone.utc)
     return _hash(f"{ev.source}|{ev.external_id}|{start.isoformat()}|{ev.title}")
 
 

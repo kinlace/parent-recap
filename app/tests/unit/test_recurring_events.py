@@ -35,7 +35,7 @@ def feed(*events: tuple[str, ...]) -> Calendar:
 
 
 def upcoming(*events: tuple[str, ...], now: datetime = NOW) -> list[ical_feed.FeedEvent]:
-    return list(ical_feed.upcoming(feed(*events), now, "Calendar link Football"))
+    return list(ical_feed.upcoming(feed(*events), now, "Europe/Helsinki", "Calendar link Football"))
 
 
 def starts(*events: tuple[str, ...], now: datetime = NOW) -> list[datetime]:
@@ -140,8 +140,8 @@ def test_an_all_day_event_recurs_by_its_day():
     event = ("UID:pool", "DTSTART;VALUE=DATE:20260904", "DTEND;VALUE=DATE:20260905", "RRULE:FREQ=WEEKLY",
              "EXDATE;VALUE=DATE:20261225")
 
-    # Midnight UTC, as an all-day event that doesn't recur is given.
-    assert [(e.start, e.end) for e in upcoming(event)] == [(utc(12, 18, 0), utc(12, 19, 0))]
+    # Midnight in Helsinki, as an all-day event that doesn't recur is given.
+    assert [(e.start, e.end, e.all_day) for e in upcoming(event)] == [(utc(12, 17, 22), None, True)]
 
 
 def test_events_without_a_uid_are_each_their_own():

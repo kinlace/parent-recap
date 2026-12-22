@@ -71,7 +71,7 @@ def test_the_events_that_start_from_six_hours_ago_to_fourteen_days_ahead_are_upc
                   "END:VEVENT"]
     lines += ["BEGIN:VEVENT", "UID:no-start", "END:VEVENT", "END:VCALENDAR", ""]
 
-    found = list(ical_feed.upcoming(Calendar.from_ical("\r\n".join(lines)), now))
+    found = list(ical_feed.upcoming(Calendar.from_ical("\r\n".join(lines)), now, "Europe/Helsinki"))
 
     assert [e.uid for e in found] == ["b", "c"]
     assert found[0].summary == "Practice" and found[0].end is None and found[0].location is None

@@ -109,7 +109,7 @@ def _events(cfg: Config, kid: str, which: str, cal: Calendar, now: datetime, see
     """Adds to `events` the upcoming events of one of `kid`'s feeds, which the log calls `which`,
     not in `seen` already, and says how many."""
     kid_events = 0
-    for feed in ical_feed.upcoming(cal, now, f"MyClub for {which}"):
+    for feed in ical_feed.upcoming(cal, now, cfg.timezone, f"MyClub for {which}"):
         summary = feed.summary or "(Myclub event)"
         title_lc = summary.lower()
         if any(bl.lower() in title_lc for bl in cfg.myclub.blocklist):
@@ -117,7 +117,7 @@ def _events(cfg: Config, kid: str, which: str, cal: Calendar, now: datetime, see
             continue
 
         ext_id = feed.uid or hashlib.sha1(
-            f"myclub|{kid}|{summary}|{feed.start.isoformat()}".encode("utf-8")
+            f"myclub|{kid}|{summary}|{(feed.known_start or feed.start).isoformat()}".encode("utf-8")
         ).hexdigest()[:16]
 
         if not ical_feed.add_if_new(seen, ext_id, feed):
@@ -131,6 +131,8 @@ def _events(cfg: Config, kid: str, which: str, cal: Calendar, now: datetime, see
             location=feed.location,
             description=feed.description,
             kid=kid,
+            all_day=feed.all_day,
+            known_start=feed.known_start,
         ))
         kid_events += 1
     return kid_events
