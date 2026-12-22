@@ -104,13 +104,16 @@ systemctl restart brief-relay
 # ── The Agent Relay (README "The Agent Relay", ADR 0062, #1260)
 # Installed beside the Brief relay, whose Bifrost client it uses, but off: it is
 # enabled and started only once a maintainer wrote /etc/agent-relay/agent-relay.env
-# (agent-relay.env.example), and the SNI route on 443 is set up by hand.
+# (agent-relay.env.example). agent-relay-net brings it what arrives on its own IP address
+# (ADR 0065). A relay that doesn't start mustn't fail the deploy of everything else: the nightly
+# check says so.
 install -m 0644 "$here/agent_relay.py" /usr/local/lib/brief-relay/agent_relay.py
+install -m 0755 "$here/agent-relay-net" /usr/local/lib/brief-relay/agent-relay-net
 install -m 0644 "$here/agent-relay.service" /etc/systemd/system/agent-relay.service
 systemctl daemon-reload
 if [ -f /etc/agent-relay/agent-relay.env ]; then
   systemctl enable agent-relay
-  systemctl restart agent-relay
+  systemctl restart agent-relay || echo "agent-relay did not start; see: journalctl -u agent-relay" >&2
 fi
 
 # ── The nightly check (README "The nightly check", #745)
