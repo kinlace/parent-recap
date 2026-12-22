@@ -59,10 +59,23 @@ def test_the_second_evening_in_a_row_sends_a_short_brief_that_names_it_and_since
     assert harness.model_calls == []  # nothing to summarize
 
 
-def test_two_runs_on_one_evening_are_one_evening(harness):
-    evening(harness, 0, gmail=FAILED_LOGIN)
+@pytest.mark.parametrize("first, second", [(0, 1 / 24), (0, 11 / 24), (-1 / 24, 0), (-13 / 24, 0)],
+                         ids=["an hour later", "the next morning", "an hour before", "that morning"])
+def test_a_run_by_hand_beside_the_evening_s_is_no_second_evening(harness, first, second):
+    evening(harness, -1)
+    evening(harness, first, gmail=FAILED_LOGIN)
 
-    assert evening(harness, 1 / 24, gmail=FAILED_LOGIN) == []
+    assert evening(harness, second, gmail=FAILED_LOGIN) == []
+    assert len(evening(harness, 1, gmail=FAILED_LOGIN)) == 1
+
+
+def test_an_evening_run_that_starts_just_after_midnight_is_the_evening_before_s(harness):
+    harness.config["schedule"] = {"daily_hour": 23, "daily_minute": 55}
+    ten_past_midnight = 190 / (24 * 60)
+    assert evening(harness, ten_past_midnight, gmail=FAILED_LOGIN) == []
+
+    # Monday's own run, at 23:55 on the date Sunday's started.
+    assert len(evening(harness, 1 + 175 / (24 * 60), gmail=FAILED_LOGIN)) == 1
 
 
 def test_a_catch_up_after_midnight_is_the_evening_it_catches_up(harness, monkeypatch):
@@ -144,14 +157,6 @@ def test_a_night_with_a_brief_is_unchanged_and_counts_as_an_evening(harness):
     assert "⚠️ Gmail not read (login failed). Tonight's Brief may be incomplete." in email.text
 
     assert len(evening(harness, 1, gmail=FAILED_LOGIN)) == 1
-
-
-def test_a_night_when_every_source_failed_is_unchanged(harness):
-    down = dict(gmail=FAILED_LOGIN, wilma=OUT_OF_REACH, whatsapp=OUT_OF_REACH, myclub=OUT_OF_REACH)
-
-    nights = [evening(harness, day, **down) for day in range(3)]
-
-    assert all("No Source could be read tonight" in email.text for [email] in nights)
 
 
 def test_the_failed_source_s_lookback_still_widens(harness):

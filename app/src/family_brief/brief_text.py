@@ -79,6 +79,7 @@ class BriefText:
     # ── The short Brief of a quiet night when a Source keeps failing (#1343), with the fixes above
     still_failing: str
     failing_source: str                 # {problem}, as not_read_since or partly_read_since says it, {fix}
+    fix_failing: str                    # {assistant}, instead of fix_other, which is for a first failure
 
     # ── Rule-based fallback when the model fails
     fallback_header: str
@@ -242,9 +243,10 @@ EN = BriefText(
     fix_other="If the Mac was offline, this fixes itself. If it happens again, tell {assistant} "
               "“check Parent Recap”.",
     still_failing="⚠️ There is nothing new to tell tonight, but something may be missing: Parent Recap still "
-                  "can't read everything. Once it can again, the next Brief has the messages it missed, up to "
-                  "a week back.",
+                  "can't read everything. Once it can, the next Brief will include the messages it missed, up "
+                  "to a week back.",
     failing_source="• {problem}. {fix}",
+    fix_failing="Tell {assistant} “check Parent Recap” to find out why.",
     fallback_header="⚠️ Tonight's Digest could not be written, so here are the raw messages "
                     "(all of them are in the archive in ~/ParentRecap):",
     fallback_spent="⚠️ Tonight's Digest could not be written: the Gateway Key has used up today's credit. "
@@ -371,8 +373,9 @@ ZH = BriefText(
     fix_unreachable="你这边什么都不用做。",
     fix_other="如果当时 Mac 没联网，会自己恢复。如果再次出现，跟 {assistant} 说「检查 Parent Recap」。",
     still_failing="⚠️ 今晚没有新内容，但可能有遗漏：仍有信息源没读到。等恢复后，漏掉的消息会出现在下一份日报里，"
-                  "最多补回一周内的。",
+                  "最多补回最近一周的消息。",
     failing_source="• {problem}。{fix}",
+    fix_failing="跟 {assistant} 说「检查 Parent Recap」，查一下原因。",
     fallback_header="⚠️ 今日 LLM 总结失败，以下是原始消息清单（详见 ~/ParentRecap 归档）：",
     fallback_spent="⚠️ 今晚没能写摘要：Gateway Key 今天的额度已用完，一天之内会恢复，赶得上明晚的日报。"
                    "以下是原始消息清单（详见 ~/ParentRecap 归档）：",
@@ -518,8 +521,9 @@ FI = BriefText(
               "{assistant}-avustajalle ”tarkista Parent Recap”.",
     still_failing="⚠️ Tänä iltana ei ole uutta kerrottavaa, mutta jotain voi puuttua: Parent Recap ei vieläkään "
                   "pysty lukemaan kaikkea. Kun lukeminen taas onnistuu, väliin jääneet viestit tulevat "
-                  "seuraavaan koosteeseen enintään viikon ajalta.",
+                  "seuraavaan koosteeseen, enintään viikon ajalta.",
     failing_source="• {problem}. {fix}",
+    fix_failing="Syy selviää, kun kirjoitat {assistant}-avustajalle ”tarkista Parent Recap”.",
     message_time="{day}.{month}. klo {hour}.{minute:02}",
     translation_failed="⚠️ Tämäniltaista koostetta ei saatu käännettyä, joten tässä se on alkuperäisellä kielellä.",
     held_back="🔒 Viestit, joita tekoäly ei nähnyt",

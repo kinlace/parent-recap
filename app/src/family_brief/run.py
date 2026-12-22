@@ -748,19 +748,24 @@ def _send_short_brief(cfg: Config, io: IO, make: Callable[..., list[render.Outgo
     return any(sent)
 
 
-def _evening_of(cfg: Config, started: datetime, caught_up: bool) -> date:
-    """The evening a run is for: the day it `started`, or for one that catches up a missed evening,
-    perhaps after midnight, that evening's."""
-    return (_latest_evening(cfg, started) if caught_up else started).date()
+def _evening_of(cfg: Config, started: datetime) -> date:
+    """The evening a run that `started` then belongs to: the latest whose time has come, so one by
+    hand the next morning, or a catch-up after midnight, is no evening of its own."""
+    return _latest_evening(cfg, started + EARLY).date()
 
 
-def _failing_to_tell(options: Options, state: State, read: _Read, evening: date) -> dict[str, dict]:
+def _failing_to_tell(cfg: Config, options: Options, state: State, read: _Read, evening: date,
+                     caught_up: bool) -> dict[str, dict]:
     """The Sources that keep failing which the parents hear of if tonight is quiet (#1343), each
     with its coverage and since when, once the state has noted what failed on `evening`. A run of
     some Sources by hand has none and notes nothing."""
     if options.sources:
         return {}
-    state.note_failing([s for s, c in read.coverage.items() if c["error"]], evening, read.started)
+    # A Source that starts failing in a run by hand before the Brief's time has its first evening
+    # still to come; the evening's own run, late or not, is that evening.
+    its_own = caught_up or read.started - _latest_evening(cfg, read.started + EARLY) <= ON_TIME
+    first = evening if its_own else read.started.date()
+    state.note_failing([s for s, c in read.coverage.items() if c["error"]], first, read.started)
     # A Linked Device that needs pairing gives its own `since`, when its link ended.
     return {s: {**read.coverage[s], "since": read.coverage[s].get("since") or state.failing_since(s).isoformat()}
             for s in state.failing_to_tell(evening)}
@@ -887,8 +892,8 @@ def _run(cfg: Config, options: Options, io: IO, caught_up: bool,
 
     read = _read(cfg, options, io, state, started)
     _report_sources(cfg, report, read.coverage)
-    evening = _evening_of(cfg, started, caught_up)
-    failing = _failing_to_tell(options, state, read, evening)
+    evening = _evening_of(cfg, started)
+    failing = _failing_to_tell(cfg, options, state, read, evening, caught_up)
     tonight = plan(options, anything_new=read.anything_new,
                    nothing_could_be_read=_nothing_could_be_read(cfg, read.coverage), failing_to_tell=bool(failing))
     if tonight.ending == "still_failing":

@@ -1,9 +1,9 @@
 👨‍👩‍👧‍👦 Parent Recap su 27.9.
 
-⚠️ Tänä iltana ei ole uutta kerrottavaa, mutta jotain voi puuttua: Parent Recap ei vieläkään pysty lukemaan kaikkea. Kun lukeminen taas onnistuu, väliin jääneet viestit tulevat seuraavaan koosteeseen enintään viikon ajalta.
+⚠️ Tänä iltana ei ole uutta kerrottavaa, mutta jotain voi puuttua: Parent Recap ei vieläkään pysty lukemaan kaikkea. Kun lukeminen taas onnistuu, väliin jääneet viestit tulevat seuraavaan koosteeseen, enintään viikon ajalta.
 • Gmail on jäänyt lukematta la 26.9. klo 21.00 lähtien (kirjautuminen epäonnistui). Voit korjata tämän kirjoittamalla Claude-avustajalle ”valtuuta Gmail uudelleen”.
-• Wilma on luettu vain osittain pe 25.9. klo 21.00 lähtien (yhtä viestiä ei voitu lukea). Jos Macissa ei ollut verkkoyhteyttä, tämä korjaantuu itsestään. Jos ongelma toistuu, kirjoita Claude-avustajalle ”tarkista Parent Recap”.
-• eVaka on luettu vain osittain to 24.9. klo 21.00 lähtien (messages: HTTP 500). Jos Macissa ei ollut verkkoyhteyttä, tämä korjaantuu itsestään. Jos ongelma toistuu, kirjoita Claude-avustajalle ”tarkista Parent Recap”.
+• Wilma on luettu vain osittain pe 25.9. klo 21.00 lähtien (yhtä viestiä ei voitu lukea). Syy selviää, kun kirjoitat Claude-avustajalle ”tarkista Parent Recap”.
+• eVaka on luettu vain osittain to 24.9. klo 21.00 lähtien (messages: HTTP 500). Syy selviää, kun kirjoitat Claude-avustajalle ”tarkista Parent Recap”.
 • WhatsApp on jäänyt lukematta ke 23.9. klo 8.30 lähtien (laite on linkitettävä uudelleen). Voit korjata tämän kirjoittamalla Claude-avustajalle ”linkitä WhatsApp uudelleen”.
 
 Parent Recap, joka toimii omalla tietokoneellasi

@@ -39,6 +39,8 @@ def evening(harness, pc, monkeypatch):  # noqa: F811
     """The PC's Household with its evening task starting the run, whose run last evening went."""
     monkeypatch.setenv(jobs.SCHEDULED, "1")
     last_run(harness, 24)
+    # The PC has no wilma CLI: a Source that keeps failing would send a short Brief of its own (#1343).
+    harness.config["wilma"]["enabled"] = False
     quiet(harness)
     return harness
 
