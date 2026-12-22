@@ -98,6 +98,10 @@ def test_an_all_day_event_s_last_day_comes_from_whatever_end_it_has(collect, end
 
     assert days(event) == (FRIDAY, date(2026, 12, last))
 
+    [occurrence] = collect(("UID:t", "DTSTART;VALUE=DATE:20261218", *end, "RRULE:FREQ=MONTHLY"))
+
+    assert days(occurrence) == days(event)
+
 
 @pytest.mark.parametrize("tz", [HELSINKI, NEW_YORK])
 def test_a_time_with_no_zone_is_one_in_the_household_s_timezone(collect, tz):
