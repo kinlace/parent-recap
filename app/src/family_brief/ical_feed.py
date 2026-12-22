@@ -173,7 +173,7 @@ def _whole(comp: Event, replaced: list[date], first: datetime, last: datetime, h
     begin = clock.wall(comp["DTSTART"].dt)
     if "RRULE" not in comp and "RDATE" not in comp:
         return [] if clock.is_any(begin, replaced) else _single(comp, None, home, name)
-    end = _end(comp, name)
+    end = _end(comp, home, name)
     length = None if end is None else clock.wall(end) - begin
     # A day more on each side, since these are local times.
     since, until = clock.wall(first) - timedelta(days=1), clock.wall(last) + timedelta(days=1)
@@ -270,7 +270,7 @@ def _single(comp: Event, occurrence: datetime | None, home: tzinfo, name: str) -
     """The VEVENT `comp` at its own start, if it has one."""
     if "DTSTART" not in comp:
         return []
-    return [_event(comp, comp["DTSTART"].dt, _end(comp, name), occurrence, home)]
+    return [_event(comp, comp["DTSTART"].dt, _end(comp, home, name), occurrence, home)]
 
 
 def _event(comp: Event, start: date, end: date | None, occurrence: datetime | None,
@@ -280,8 +280,7 @@ def _event(comp: Event, start: date, end: date | None, occurrence: datetime | No
     begins, ends = _as_utc(start, home), None if end is None else _as_utc(end, home)
     if all_day:
         begins = datetime.combine(start, time(0), home)
-        # A feed's end is when the event is over, so its last day is the one just before that.
-        last = start if ends is None else (ends - timedelta(microseconds=1)).astimezone(home).date()
+        last = start if end is None else end - timedelta(days=1)  # `end` is the day after it
         ends = datetime.combine(last, time(0), home) if last > start else None
     return FeedEvent(
         uid=str(comp.get("UID", "")),
@@ -295,15 +294,22 @@ def _event(comp: Event, start: date, end: date | None, occurrence: datetime | No
         known_start=_as_utc(start, timezone.utc) if all_day or start.tzinfo is None else None)
 
 
-def _end(comp: Event, name: str) -> date | None:
-    """When `comp` ends, by its DTEND or its DURATION, or None when neither says so."""
+def _end(comp: Event, home: tzinfo, name: str) -> date | None:
+    """When `comp` ends, by its DTEND or its DURATION, or None when neither says so. An all-day
+    event's is the day after its last, also when the feed gives a time."""
     if "DTEND" in comp:
         found = _read(name, "DTEND", lambda: [comp["DTEND"].dt])
     elif "DURATION" in comp:
         found = _read(name, "DURATION", lambda: [comp["DTSTART"].dt + comp["DURATION"].dt])
     else:
         found = []
-    return found[0] if found else None
+    if not found:
+        return None
+    [end] = found
+    if isinstance(end, datetime) and not isinstance(comp["DTSTART"].dt, datetime):
+        last = (_as_utc(end, home) - timedelta(microseconds=1)).astimezone(home).date()
+        return last + timedelta(days=1)
+    return end
 
 
 def _cancelled(comp: Event) -> bool:
