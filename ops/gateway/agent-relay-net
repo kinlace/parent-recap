@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Brings agents' connections to the Agent Relay (README "The Agent Relay", ADR 0065): what arrives
+# on port 443 of the relay's own IP address goes to the port the relay listens on, while Caddy
+# keeps 443 on every other address. agent-relay.service runs it as root: `up` before the relay
+# starts and `down` after it stops, so the rules are there exactly while the relay is on.
+#
+# AGENT_RELAY_PRIVATE_IP   the VM's secondary private IP, which the relay's public IP is on
+# AGENT_RELAY_SNI_LISTEN   where the relay listens for agents: 0.0.0.0:PORT
+set -euo pipefail
+
+# The rules are in a chain of their own in each table, so removing them never has to match one:
+# iptables can fail to find a connlimit rule it was given back as it printed it.
+CHAIN=AGENT-RELAY
+# Connections one source address may have open at once. An agent's provider reaches many families'
+# computers from a few addresses, so this only stops one source from using the relay up.
+PER_SOURCE=200
+
+clear_rules() {
+  local table from
+  for table in nat filter; do
+    [ "$table" = nat ] && from=PREROUTING || from=INPUT
+    iptables -w -t "$table" -S "$CHAIN" >/dev/null 2>&1 || continue
+    while iptables -w -t "$table" -D "$from" -j "$CHAIN" 2>/dev/null; do :; done
+    iptables -w -t "$table" -F "$CHAIN"
+    iptables -w -t "$table" -X "$CHAIN"
+  done
+}
+
+case "${1:-}" in
+  up)
+    ip=${AGENT_RELAY_PRIVATE_IP:-}
+    [[ $ip =~ ^[0-9]+(\.[0-9]+){3}$ ]] || {
+      echo "set AGENT_RELAY_PRIVATE_IP in /etc/agent-relay/agent-relay.env to the VM's secondary private IP" >&2
+      exit 1
+    }
+    # Redirected connections arrive at the interface's own address, never at localhost.
+    [[ ${AGENT_RELAY_SNI_LISTEN:-} =~ ^0\.0\.0\.0:([0-9]+)$ ]] || {
+      echo "set AGENT_RELAY_SNI_LISTEN in /etc/agent-relay/agent-relay.env to 0.0.0.0:PORT" >&2
+      exit 1
+    }
+    port=${BASH_REMATCH[1]}
+    dev=$(ip -4 route show default | awk '{for (i = 1; i < NF; i++) if ($i == "dev") {print $(i + 1); exit}}')
+    [ -n "$dev" ] || { echo "no default route, so no interface for $ip" >&2; exit 1; }
+    # The primary address, or one of another use, would take the gateway's own traffic to the relay.
+    if ip -4 -o addr show | awk '{print $4}' | grep -v '/32$' | grep -q "^${ip//./\\.}/"; then
+      echo "AGENT_RELAY_PRIVATE_IP is the server's own address: it must be the secondary private IP" >&2
+      exit 1
+    fi
+    clear_rules
+    ip addr replace "$ip/32" dev "$dev"
+    iptables -w -N "$CHAIN"
+    iptables -w -A "$CHAIN" -p tcp --syn --dport "$port" -m connlimit --connlimit-above "$PER_SOURCE" \
+      -j REJECT --reject-with tcp-reset
+    iptables -w -A "$CHAIN" -p tcp --dport "$port" -m conntrack --ctstate DNAT --ctorigdst "$ip" -j ACCEPT
+    # First in INPUT, before the REJECT that Oracle's image ends it with.
+    iptables -w -I INPUT 1 -j "$CHAIN"
+    iptables -w -t nat -N "$CHAIN"
+    iptables -w -t nat -A "$CHAIN" -d "$ip/32" -p tcp --dport 443 -j REDIRECT --to-ports "$port"
+    iptables -w -t nat -I PREROUTING 1 -j "$CHAIN"
+    ;;
+  down)
+    # The address stays: with no rule for it, Caddy answers there as on the others.
+    clear_rules
+    ;;
+  *)
+    echo "usage: agent-relay-net up|down" >&2
+    exit 2
+    ;;
+esac

@@ -145,7 +145,7 @@ Every task needs root. ops/gateway/README.md says more of each."""
 
 SERVICE = "parent-recap-signup"
 # The gateway's own services the nightly check expects running, each only when it is enabled.
-CHECKED = ("caddy", "bifrost", "brief-relay", SERVICE)
+CHECKED = ("caddy", "bifrost", "brief-relay", SERVICE, "agent-relay")
 # A line of `signup status` that begins a Household's: its mark, then its label.
 HOUSEHOLD_LINE = re.compile(r"(✅|⚠️|❌|❓) ph-[0-9a-f]{8}\b")
 LABEL = re.compile(r"ph-[0-9a-f]{8}")

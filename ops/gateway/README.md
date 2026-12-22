@@ -4,7 +4,7 @@ The server that the Gateway Keys the maintainers hand out go through (ADR 0014),
 
 - `host-setup.sh` sets up the VM (Ubuntu/Debian): system updates, SSH with keys only, a firewall that lets in only HTTPS from the internet (logins come over Tailscale SSH, see "Logging in"), Caddy, and a login for the AI assistant that can read logs but has no sudo.
 - `gateway-setup.sh` installs and upgrades Bifrost (ADR 0016), the Brief relay and, given a release of the program, the program every Hosted Household runs (ADR 0035) and the hosted version's sign-up service (ADR 0031) behind Caddy. It works on any systemd Linux with Caddy and `python3` installed.
-- `config.json`, `bifrost.service`, `brief_relay.py`, `brief-relay.service`, `brief-stop.html`, `Caddyfile`, `bifrost.env.example`, `admin` (the maintainers' one command, see "Runbook") and `parent-recap-check.service` and `.timer` with `maintainers.env.example` (see "The nightly check"), `parent-recap-autodeploy.service` and `.timer` (see "Upgrade, check, switch back") are what it installs, and for the Hosted Households `parent-recap` (the shared program's command), `parent-recap-signup.service`, `signup.env.example`, `signup.sudoers` and `household-user`. The env examples hold only variable names.
+- `config.json`, `bifrost.service`, `brief_relay.py`, `brief-relay.service`, `brief-stop.html`, `Caddyfile`, `bifrost.env.example`, `admin` (the maintainers' one command, see "Runbook") and `parent-recap-check.service` and `.timer` with `maintainers.env.example` (see "The nightly check"), `parent-recap-autodeploy.service` and `.timer` (see "Upgrade, check, switch back"), and `agent_relay.py`, `agent-relay-net` and `agent-relay.service` with `agent-relay.env.example` (see "The Agent Relay") are what it installs, and for the Hosted Households `parent-recap` (the shared program's command), `parent-recap-signup.service`, `signup.env.example`, `signup.sudoers` and `household-user`. The env examples hold only variable names.
 - `secrets_service.py`, `secrets-requirements.txt`, `parent-recap-secrets.socket`, `parent-recap-secrets.service` and `vault.env.example` are the decrypt service for the Hosted Households' secrets (see "The hosted secrets service"), which `gateway-setup.sh` installs.
 - `oci-quota.json` is the Oracle Cloud quota policy that lets the account create only Always Free resources.
 - `set-smtp-credentials.sh` puts the sending domain's SMTP credentials into their own env file, whose names are in `brief-relay.env.example` (see "The sending domain").
@@ -167,7 +167,7 @@ oci bv volume-backup-policy-assignment create --asset-id <boot volume OCID> --po
 
 1. In the console, Boot Volume Backups → the backup → Restore boot volume, in the same availability domain, with no backup policy.
 2. Create an instance from that boot volume, as in step 4 but without the cloud-init script: the copy holds the old VM's Tailscale identity, so it comes up on the tailnet as the old VM did (not yet tried: #666).
-3. Point the gateway's A record at the new VM's public IP (step 5): it isn't the old one.
+3. Point the gateway's A record at the new VM's public IP (step 5): it isn't the old one. If the Agent Relay is on, add a secondary private IP to the new VM's VNIC and move the relay's reserved public IP to it, so its DNS record stays; if the private IP isn't the old one, change `AGENT_RELAY_PRIVATE_IP` and restart `agent-relay`.
 4. Assign `gateway-weekly` to the new boot volume, and delete the old VM if it is still there.
 
 Never boot a copy while the old VM still runs: it would run the Households' evening runs too, and take over the gateway's Tailscale identity. A restore loses what changed since the backup: Households that signed up since are invited again, Gateway Keys made since are made again, and Briefs archived since are gone.
@@ -608,11 +608,13 @@ sudo admin relay revoke k3f9x2abcd12.relay.parentrecap.com --all   # disconnect 
 
 **Turning it on** needs three things a maintainer sets up by hand, once:
 
-1. **DNS.** A wildcard record `*.relay.parentrecap.com` (A, and AAAA if the gateway has IPv6) pointing at the gateway's public IP, in the DNS script of `kinlace/parent-recap-site`.
-2. **Port 443 by SNI.** Caddy holds port 443 for `<gateway>`, and Let's Encrypt's TLS-ALPN-01 challenge for a computer's certificate arrives on 443 too, so the connections for relay names must be taken off 443 by their server name before Caddy terminates TLS, and passed on as they are. With Caddy built with the [layer4 app](https://github.com/mholt/caddy-l4) (`xcaddy build --with github.com/mholt/caddy-l4`), a `layer4` listener wrapper on `:443` routes `tls sni *.relay.parentrecap.com` to `127.0.0.1:8085` with `proxy` and everything else on to Caddy's `tls` as today. Try it on a copy of the server first: a mistake there stops all the gateway's traffic.
-3. **The settings.** Copy `agent-relay.env.example` to `/etc/agent-relay/agent-relay.env` (root's, mode 0600; `AGENT_RELAY_SNI_LISTEN` names where step 2 sends the connections) and run `gateway-setup.sh` again (or `sudo admin deploy`), which enables and starts `agent-relay` once the file is there. Check with `systemctl status agent-relay` and `journalctl -u agent-relay`.
+1. **Its own public IP** (ADR 0065). Caddy holds port 443 on every address of the server, and relay names need it too, for agents and for Let's Encrypt's TLS-ALPN-01 challenge. So relay names get an address of their own, and Caddy's traffic isn't touched. In Oracle's console, on the VM's VNIC: add a secondary private IP, and put a new **reserved** public IP on it (an ephemeral one can't go there). The subnet's security list already lets in 443. Oracle says a reserved public IP carries no charge.
+2. **DNS.** A record `*.relay.parentrecap.com` pointing at that public IP, at Porkbun. No AAAA: the gateway has no public IPv6 address.
+3. **The settings.** Copy `agent-relay.env.example` to `/etc/agent-relay/agent-relay.env` (root's, mode 0600), set `AGENT_RELAY_PRIVATE_IP` to the secondary **private** IP, and run `gateway-setup.sh` again (or `sudo admin deploy`), which enables and starts `agent-relay` once the file is there. Check with `systemctl status agent-relay` and `journalctl -u agent-relay`.
 
-To turn it off: `sudo systemctl disable --now agent-relay` and remove the settings file; the computers' connections close and their names stop answering.
+While the relay runs, `agent-relay-net` keeps the address on the server's interface and three firewall rules: what arrives on port 443 of that address goes to the relay's port 8085, that port takes only such connections (and the tailnet's), and one source address may have at most 200 open at once. The unit adds the rules when the relay starts, so also after a reboot, and removes them when it stops. A relay that doesn't start doesn't fail a deploy: the nightly check mails it.
+
+To turn it off: `sudo systemctl disable --now agent-relay` and remove the settings file; the computers' connections close and their names stop reaching them (Caddy answers on that address then, with no certificate for them).
 
 ## The hosted secrets service
 
@@ -647,7 +649,7 @@ sudo -u ph-XXXXXXXX curl -m 3 -g 'http://[fd00:c1::a9fe:a9fe]/opc/v2/instance/' 
 Every night at 23:00 Finnish time, after the last evening slot (21:55) and the hour `admin households` gives a run before calling it overdue, `parent-recap-check.timer` runs `admin check --mail` as root (#745). It checks:
 
 - **Every Hosted Household**, by running `admin households`' status: each one marked ❌ (its last run failed), ⚠️ (overdue, or a cause named, such as `cause: wilma: Finnish egress unreachable`) or ❓ (its status couldn't be read). A status that couldn't be run at all is said too. Skipped when the sign-up service isn't installed.
-- **The gateway's services**: `caddy`, `bifrost`, `brief-relay` and `parent-recap-signup`, each one that is enabled and not running.
+- **The gateway's services**: `caddy`, `bifrost`, `brief-relay`, `parent-recap-signup` and `agent-relay`, each one that is enabled and not running.
 - **The decrypt service** (see "The hosted secrets service"), when its socket unit is enabled: it prints `✅ the decrypt service answers` or `❌ … doesn't answer`, and one that doesn't answer goes in the mail. A `ping` on its socket tests it, so it also catches a missing `vault.env`; it doesn't ask Vault, so a key or policy Vault refuses shows only in `journalctl -u parent-recap-secrets` and the Households' runs.
 - **A pending reboot**: the file `/run/reboot-required`, which [Ubuntu's Server documentation](https://ubuntu.com/server/docs/how-to/software/upgrade-your-release/) says exists when a reboot is needed after updates.
 - **The Finnish egress for Wilma**, when one is set (see "The Finnish egress for Wilma"): it prints `✅ the Finnish egress for Wilma answers` or `❌ … doesn't answer`, and one that doesn't answer, or isn't an `http://HOST:PORT`, goes in the mail, without its address.

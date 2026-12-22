@@ -1076,6 +1076,14 @@ def test_a_pending_reboot_is_in_the_mail(server):
     assert "reboot" in mail(server)
 
 
+def test_the_agent_relay_is_checked_only_once_it_is_turned_on(server):
+    server.down = {"agent-relay"}
+    assert server.admin("check", "--mail") == 0 and server.smtp.sent == []
+    server.enabled = server.enabled | {"agent-relay"}
+    assert server.admin("check", "--mail") == 0
+    assert "Not running: agent-relay" in mail(server)
+
+
 def test_every_problem_goes_in_one_mail_counted_in_the_relay_s_quota(server):
     server.status = status_of(FAILED, OVERDUE, UNKNOWN)
     server.down = {"brief-relay"}

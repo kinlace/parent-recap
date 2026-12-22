@@ -18,10 +18,17 @@ EnvironmentFile=/etc/agent-relay/agent-relay.env
 EnvironmentFile=-/etc/parent-recap-agents/mail.env
 UnsetEnvironment=ANTHROPIC_API_KEY
 # Beside brief_relay.py, whose Bifrost client it uses.
+# The rules that bring agents' connections here (ADR 0065), there only while the relay is on. As
+# root (+), unlike the relay.
+ExecStartPre=+/usr/local/lib/brief-relay/agent-relay-net up
+ExecStopPost=+/usr/local/lib/brief-relay/agent-relay-net down
 ExecStart=/usr/bin/python3 /usr/local/lib/brief-relay/agent_relay.py
 Restart=on-failure
 RestartPreventExitStatus=78
 RestartSec=5
+# Agents reach the relay straight from the internet, and each connection is an open file; systemd's
+# default is 1024.
+LimitNOFILE=16384
 # Each Gateway Key's relay hostname (relay-hosts.json) and when its computer connected and went
 # (relay-connections.json, for `admin relay`); nothing of what passes is ever written.
 StateDirectory=agent-relay
