@@ -125,6 +125,10 @@ class CalendarEvent:
     # The Google id of the event Parent Recap added earlier that this one moves, which a calendar
     # write changes rather than adding this one beside it (ADR 0064). Only the model gives one.
     replaces: str | None = None
+    # The start a calendar knows it by when that isn't `start`. Up to 0.30.0 a day, or a time with
+    # no zone, of an iCal feed was read as UTC and written so; it stays known by that start, so it
+    # isn't written again (#1345).
+    known_start: datetime | None = None
 
     def in_zone(self, tz: str) -> CalendarEvent:
         """The same event with its times in `tz`, as the Brief shows them and the model reads them."""

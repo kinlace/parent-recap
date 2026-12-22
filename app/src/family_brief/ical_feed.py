@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone, tzinfo
 from typing import Any, TypeVar
 from urllib.parse import urlsplit
+from zoneinfo import ZoneInfo
 
 import requests
 from dateutil.rrule import rrulestr
@@ -69,19 +70,19 @@ def download(url: str, what: str = "the calendar link") -> str:
     return r.text
 
 
-def as_utc(dt) -> datetime:
-    if isinstance(dt, datetime):
-        if dt.tzinfo is None:
-            return dt.replace(tzinfo=timezone.utc)
-        return dt.astimezone(timezone.utc)
-    # date (not datetime) — treat as midnight UTC
-    return datetime.combine(dt, datetime.min.time()).replace(tzinfo=timezone.utc)
+def _as_utc(value: date, home: tzinfo) -> datetime:
+    """The moment in UTC of a feed's `value`: a day is its midnight in `home`, and a time with no
+    zone is one there."""
+    if not isinstance(value, datetime):
+        value = datetime.combine(value, time(0))
+    return (value if value.tzinfo else value.replace(tzinfo=home)).astimezone(timezone.utc)
 
 
 @dataclass(frozen=True)
 class FeedEvent:
-    """One event of a feed, or one occurrence of a recurring one, its times in UTC. `summary` can
-    be empty."""
+    """One event of a feed, or one occurrence of a recurring one. Its times are in UTC, except an
+    all-day one's: as in a CalendarEvent, `start` is the Household's local midnight of its first
+    day and `end` that of its last, or None when it has one day. `summary` can be empty."""
     uid: str
     summary: str
     start: datetime
@@ -91,6 +92,9 @@ class FeedEvent:
     # The start the rule gives this occurrence, which it keeps when it is moved. None when the
     # event doesn't recur.
     occurrence: datetime | None = None
+    all_day: bool = False
+    # The start a calendar knows it by when that isn't `start`, as in a CalendarEvent.
+    known_start: datetime | None = None
 
 
 def add_if_new(seen: set[tuple], ext_id: str, event: FeedEvent) -> bool:
@@ -105,22 +109,28 @@ def add_if_new(seen: set[tuple], ext_id: str, event: FeedEvent) -> bool:
     return new
 
 
-def upcoming(cal: Calendar, now: datetime, name: str = "A calendar") -> Iterator[FeedEvent]:
-    """The events of `cal` that start from LOOKBACK_HOURS ago to LOOKAHEAD_DAYS ahead of `now`:
-    each occurrence of a recurring one on its own, and none that is cancelled. What can't be read
-    is logged under the feed's `name`, without quoting the feed, and the rest is still given."""
+def upcoming(cal: Calendar, now: datetime, tz: str, name: str = "A calendar") -> Iterator[FeedEvent]:
+    """The events of `cal` that start from LOOKBACK_HOURS ago to LOOKAHEAD_DAYS ahead of `now`, and
+    the all-day ones that began earlier and whose last day isn't over: each occurrence of a
+    recurring one on its own, and none that is cancelled. A day, or a time with no zone, is one in
+    `tz`, the Household's timezone. What can't be read is logged under the feed's `name`, without
+    quoting the feed, and the rest is still given."""
+    home = ZoneInfo(tz)
+    today = datetime.combine(now.astimezone(home), time(0), home)
     first, last = now - timedelta(hours=LOOKBACK_HOURS), now + timedelta(days=LOOKAHEAD_DAYS)
     # An occurrence that was changed is a VEVENT of its own, with the UID of the recurring one.
     by_uid: dict[str | int, list[Event]] = {}
     for n, comp in enumerate(cal.walk("VEVENT")):
         by_uid.setdefault(str(comp.get("UID", "")) or n, []).append(comp)
     for comps in by_uid.values():
-        for event in _events(comps, first, last, name):
-            if first <= event.start <= last:
+        for event in _events(comps, first, last, home, name):
+            running = event.all_day and (event.end or event.start) >= today
+            if (running or first <= event.start) and event.start <= last:
                 yield event
 
 
-def _events(comps: list[Event], first: datetime, last: datetime, name: str) -> Iterator[FeedEvent]:
+def _events(comps: list[Event], first: datetime, last: datetime, home: tzinfo,
+            name: str) -> Iterator[FeedEvent]:
     """The events of the VEVENTs `comps`, which share a UID: the whole ones, by their rules, and
     the changed occurrences (those with a RECURRENCE-ID) in place of the ones they change."""
     whole: list[Event] = []
@@ -130,7 +140,8 @@ def _events(comps: list[Event], first: datetime, last: datetime, name: str) -> I
             whole.append(comp)
             continue
         found = _read(name, "RECURRENCE-ID", lambda: [
-            (as_utc(value), value) for line in _lines(comp, "RECURRENCE-ID") for value in _values(line)])
+            (_as_utc(value, home), value) for line in _lines(comp, "RECURRENCE-ID")
+            for value in _values(line)])
         if not found:
             continue
         if any(line.params.get("RANGE") for line in _lines(comp, "RECURRENCE-ID")):
@@ -146,26 +157,28 @@ def _events(comps: list[Event], first: datetime, last: datetime, name: str) -> I
         return
     replaced = [original for original, _ in changed.values()]
     for comp in on:
-        yield from _read(name, "dates", lambda: _whole(comp, replaced, first, last, name))
+        yield from _read(name, "dates", lambda: _whole(comp, replaced, first, last, home, name))
     for key, (_, comp) in changed.items():
         if not _cancelled(comp):
-            yield from _read(name, "dates", lambda: _single(comp, key, name))
+            yield from _read(name, "dates", lambda: _single(comp, key, home, name))
 
 
-def _whole(comp: Event, replaced: list[date], first: datetime, last: datetime,
+def _whole(comp: Event, replaced: list[date], first: datetime, last: datetime, home: tzinfo,
            name: str) -> list[FeedEvent]:
     """The event `comp`, or its occurrences around `first` to `last` when it recurs, without those
     whose original start is in `replaced`."""
     if "DTSTART" not in comp:
         return []
-    clock = _Clock.of(comp["DTSTART"].dt)
+    clock = _Clock.of(comp["DTSTART"].dt, home)
     begin = clock.wall(comp["DTSTART"].dt)
     if "RRULE" not in comp and "RDATE" not in comp:
-        return [] if clock.is_any(begin, replaced) else _single(comp, None, name)
+        return [] if clock.is_any(begin, replaced) else _single(comp, None, home, name)
     end = _end(comp, name)
     length = None if end is None else clock.wall(end) - begin
     # A day more on each side, since these are local times.
     since, until = clock.wall(first) - timedelta(days=1), clock.wall(last) + timedelta(days=1)
+    if clock.all_day and length:  # one that began before the window can still be running
+        since -= max(length, timedelta(0))
     lengths = {begin: length}  # each start; the event's own is one, whatever the rule says
     for rule in _lines(comp, "RRULE"):
         starts = _read(name, "RRULE", lambda: _by_rule(rule, begin, clock, since, until))
@@ -175,8 +188,8 @@ def _whole(comp: Event, replaced: list[date], first: datetime, last: datetime,
     removed = list(replaced)
     for line in _lines(comp, "EXDATE"):
         removed += _read(name, "EXDATE", lambda: _values(line))
-    return [_event(comp, clock.utc(start), None if lasts is None else clock.utc(start + lasts),
-                   clock.utc(start))
+    return [_event(comp, clock.value(start), None if lasts is None else clock.value(start + lasts),
+                   _as_utc(clock.value(start), home), home)
             for start, lasts in sorted(lengths.items(), key=lambda item: item[0])
             if since <= start <= until and not clock.is_any(start, removed)]
 
@@ -225,24 +238,27 @@ def _by_date(value: Any, clock: _Clock, length: timedelta | None) -> tuple[datet
 @dataclass(frozen=True)
 class _Clock:
     """The local time a recurring event starts in, which its rule counts in, so an occurrence
-    keeps its time of day over a daylight saving change. A start with no zone counts as UTC, as in
-    as_utc."""
+    keeps its time of day over a daylight saving change. `zone` is None when the feed gives none,
+    and the time is then one in `home`."""
     all_day: bool
-    zone: tzinfo
+    zone: tzinfo | None
+    home: tzinfo
 
     @classmethod
-    def of(cls, start: date) -> _Clock:
+    def of(cls, start: date, home: tzinfo) -> _Clock:
         zone = start.tzinfo if isinstance(start, datetime) else None
-        return cls(not isinstance(start, datetime), zone or timezone.utc)
+        return cls(not isinstance(start, datetime), zone, home)
 
     def wall(self, value: date) -> datetime:
         """`value` as this clock shows it, with no zone. An all-day event has only the day."""
         if self.all_day or not isinstance(value, datetime):
             return datetime(value.year, value.month, value.day)
-        return value.astimezone(self.zone).replace(tzinfo=None) if value.tzinfo else value
+        return value.astimezone(self.zone or self.home).replace(tzinfo=None) if value.tzinfo else value
 
-    def utc(self, wall: datetime) -> datetime:
-        return as_utc(wall.replace(tzinfo=self.zone))
+    def value(self, wall: datetime) -> date:
+        """The local `wall` as the feed gives the event's own start: a day, or a time in its zone,
+        if it has one."""
+        return wall.date() if self.all_day else wall.replace(tzinfo=self.zone)
 
     def is_any(self, start: datetime, values: list[Any]) -> bool:
         """Whether the occurrence at the local `start` is one of `values`; a date is any that day."""
@@ -250,23 +266,33 @@ class _Clock:
                    for v in values)
 
 
-def _single(comp: Event, occurrence: datetime | None, name: str) -> list[FeedEvent]:
+def _single(comp: Event, occurrence: datetime | None, home: tzinfo, name: str) -> list[FeedEvent]:
     """The VEVENT `comp` at its own start, if it has one."""
     if "DTSTART" not in comp:
         return []
-    end = _end(comp, name)
-    return [_event(comp, as_utc(comp["DTSTART"].dt), None if end is None else as_utc(end), occurrence)]
+    return [_event(comp, comp["DTSTART"].dt, _end(comp, name), occurrence, home)]
 
 
-def _event(comp: Event, start: datetime, end: datetime | None, occurrence: datetime | None) -> FeedEvent:
+def _event(comp: Event, start: date, end: date | None, occurrence: datetime | None,
+           home: tzinfo) -> FeedEvent:
+    """The event `comp` from `start` to `end`, each a day or a time as the feed gives it."""
+    all_day = not isinstance(start, datetime)
+    begins, ends = _as_utc(start, home), None if end is None else _as_utc(end, home)
+    if all_day:
+        begins = datetime.combine(start, time(0), home)
+        # A feed's end is when the event is over, so its last day is the one just before that.
+        last = start if ends is None else (ends - timedelta(microseconds=1)).astimezone(home).date()
+        ends = datetime.combine(last, time(0), home) if last > start else None
     return FeedEvent(
         uid=str(comp.get("UID", "")),
         summary=str(comp.get("SUMMARY", "")).strip(),
-        start=start,
-        end=end,
+        start=begins,
+        end=ends,
         location=str(comp.get("LOCATION", "")).strip() or None,
         description=str(comp.get("DESCRIPTION", "")).strip(),
-        occurrence=occurrence)
+        occurrence=occurrence,
+        all_day=all_day,
+        known_start=_as_utc(start, timezone.utc) if all_day or start.tzinfo is None else None)
 
 
 def _end(comp: Event, name: str) -> date | None:

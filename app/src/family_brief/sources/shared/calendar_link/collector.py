@@ -54,21 +54,22 @@ def collect(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
             log.warning("Calendar link %s is for a Kid that isn't in the config, so its events "
                         "have no Kid", link.name)
         n = 0
-        for feed in ical_feed.upcoming(cal, now, f"Calendar link {link.name}"):
+        for feed in ical_feed.upcoming(cal, now, cfg.timezone, f"Calendar link {link.name}"):
             summary = feed.summary or "(event)"
             title_lc = summary.lower()
             if any(bl.lower() in title_lc for bl in cfg.calendar_links.blocklist):
                 log.info("Calendar link %s: skip blocklisted event: %s", link.name, summary)
                 continue
             ext_id = feed.uid or hashlib.sha1(
-                f"calendar_link|{link.name}|{summary}|{feed.start.isoformat()}".encode("utf-8")
-            ).hexdigest()[:16]
+                f"calendar_link|{link.name}|{summary}|{(feed.known_start or feed.start).isoformat()}"
+                .encode("utf-8")).hexdigest()[:16]
             if not ical_feed.add_if_new(seen, ext_id, feed):
                 continue
             events.append(CalendarEvent(
                 source="calendar_link", external_id=ext_id, title=f"📅 {summary}",
                 start=feed.start, end=feed.end, location=feed.location,
-                description=feed.description, kid=kid))
+                description=feed.description, kid=kid, all_day=feed.all_day,
+                known_start=feed.known_start))
             n += 1
         log.info("Calendar link %s: %d upcoming events (next %dd)", link.name, n,
                  ical_feed.LOOKAHEAD_DAYS)
