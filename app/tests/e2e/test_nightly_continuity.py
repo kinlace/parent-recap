@@ -299,6 +299,33 @@ def test_old_shape_archives_feed_continuity(harness):
     assert len(harness.sent) == 1
 
 
+def test_a_to_do_without_a_date_is_told_once_with_its_link_which_the_model_never_sees(harness):
+    # #1361: the model repeats the to-do the next evening, though nothing new asks for it.
+    def night(h, *items: dict) -> str:
+        h.model_reply = {"per_kid": [{"kid": "Mia", "notices": [], "action_items": list(items)}],
+                         "calendar_events": [], "message_digest": ""}
+        assert h.run() == 0
+        return h.sent[-1].text
+
+    harness.config["summary_language"] = "en"
+    clothes = {"what": "Bring spare clothes", "by": None, "who": "Either", "refs": ["1101"]}
+    slip = {"what": "Sign the slip", "by": "2026-09-29", "who": "Either", "refs": ["1101"]}
+    harness.sources = {"gmail": [msg("gmail", "1101", "2026-09-27T08:15:00+03:00",
+                                     "Please send spare clothes. Sign the slip by Tuesday.",
+                                     sender="teacher.3b@kilo.example.fi", subject="3B")]}
+    link = "https://mail.google.com/mail/u/0/#search/rfc822msgid:1101@mail.gmail.com"
+
+    first = night(harness, clothes, slip)
+    with time_machine.travel(NOW + timedelta(days=1), tick=False):
+        second = night(harness, {**clothes, "what": "(Reminder) Bring spare clothes"},
+                       {**slip, "what": "(Reminder) Sign the slip"})
+
+    assert f"• Bring spare clothes (Mia) · no date given · Either · Gmail · {link}\n" in first
+    assert "spare clothes" not in second
+    assert f"• Tue: Mia, Sign the slip · {link}\n" in second  # the re-reminder keeps its link
+    assert "mail.google.com" not in "".join(call.prompt for call in harness.model_calls)
+
+
 def test_with_daily_re_reminders_an_action_item_told_a_week_ago_and_not_yet_due_brings_a_brief(harness):
     # #1054: re_reminders: daily re-reminds an open Action Item each evening, however long ago it was
     # told; due after the coming week, it isn't in Sunday's Week Ahead, nor re-reminded with `once`.

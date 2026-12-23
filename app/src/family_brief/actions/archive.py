@@ -76,8 +76,8 @@ def _render_markdown(t: BriefText, date_str: str, brief: Brief,
         if kid.action_items:
             lines.append(t.archive_action_items)
             for a in kid.action_items:
-                when_who = ", ".join(x for x in (t.due.format(date=a.by) if a.by else "", a.who or "") if x)
-                lines.append(f"- [ ] {a.what}  " + (f"_({when_who})_" if when_who else ""))
+                when_who = ", ".join(x for x in (t.due.format(date=a.by) if a.by else t.no_date, a.who or "") if x)
+                lines.append(f"- [ ] {a.what}  _({when_who})_")
             lines.append("")
 
     for g in brief.groups:

@@ -124,7 +124,7 @@ class BriefText:
     # ── Held-back Messages, which the program lists itself, without the AI (ADR 0013)
     held_back: str                      # the heading
     held_back_note: str                 # {assistant}
-    held_back_open: str                 # the link to read one at its Source
+    held_back_open: str                 # the link to read one, or an Action Item's, at its Source
     held_back_read_in: str              # {source}, for one without a link, such as WhatsApp's
     no_subject: str
 
@@ -135,6 +135,7 @@ class BriefText:
     # ── Sections and footer
     action_items: str
     due: str                            # {date}, after an Action Item
+    no_date: str                        # in its place, when the message gave no date (#1361)
     # How the Brief writes a date (the header, a due date) and a date with a time (an event's start)
     months: tuple[str, ...]             # short month names, January first, for {month_name}
     date: str                           # {weekday} {day} and {month_name}, or {month} for its number
@@ -303,6 +304,7 @@ EN = BriefText(
     personal_held_back="🔒 It looked sensitive, so it was not sent to {assistant}. Read it where it came from.",
     action_items="✅ Action Items",
     due="by {date}",
+    no_date="no date given",
     months=("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"),
     date="{weekday} {day} {month_name}",
     date_time="{weekday} {day} {month_name} {hour:02}:{minute:02}",
@@ -426,6 +428,7 @@ ZH = BriefText(
     personal_held_back="🔒 这条消息看起来涉及敏感内容，所以没有交给 {assistant}。请到原处查看。",
     action_items="✅ 待办",
     due="by {date}",
+    no_date="消息没写日期",
     months=("1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"),
     date="{month_name}{day}日 {weekday}",
     date_time="{month_name}{day}日 {weekday} {hour:02}:{minute:02}",
@@ -563,6 +566,7 @@ FI = BriefText(
                        "Lue se alkuperäisessä lähteessä.",
     action_items="✅ Hoidettavat",
     due="viimeistään {date}",
+    no_date="päivämäärää ei annettu",
     months=("tammi", "helmi", "maalis", "huhti", "touko", "kesä", "heinä", "elo", "syys", "loka", "marras",
             "joulu"),
     date="{weekday} {day}.{month}.",

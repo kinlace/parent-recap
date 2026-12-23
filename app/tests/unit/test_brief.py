@@ -14,8 +14,8 @@ from conftest import NOW, TZ, html_for_golden, ics_files_for_golden, ics_for_gol
 
 from family_brief import render
 from family_brief.actions import archive
-from family_brief.brief import (Brief, Citations, EarlierBrief, GroupDigest, KidSection, Notice, RunNotes, from_archive,
-                                parse, to_archive)
+from family_brief.brief import (ActionItem, Brief, Citations, EarlierBrief, GroupDigest, KidSection, Notice, RunNotes,
+                                from_archive, parse, to_archive)
 from family_brief.brief_text import TEXT
 from family_brief.collectors.base import Message
 from family_brief.summarize import extract_calendar_events
@@ -109,6 +109,17 @@ def test_an_earlier_brief_for_the_prompt_lacks_what_the_program_derived_and_the_
             {"kid": "Mia", "notices": [], "action_items": []}]},
         {"date": "2026-09-25", "per_kid": []},
     ]
+
+
+def test_an_action_items_links_are_kept_in_the_archive_but_never_shown_to_the_model():
+    item = ActionItem("sign", refs=["g-1"], ref_links={"g-1": "https://mail.example/1"})
+    summary = to_archive(Brief(kids=[KidSection("Mia", [], [item])]), RunNotes())
+
+    assert from_archive(summary)[0].kids[0].action_items[0].link == "https://mail.example/1"
+    [kid] = EarlierBrief.from_json({"date": "2026-09-26", **summary}).for_prompt()["per_kid"]
+    assert kid["action_items"] == [{"what": "sign", "refs": ["g-1"]}]
+    summary["per_kid"][0]["action_items"][0]["ref_links"] = {"g-1": "javascript:alert(1)"}
+    assert from_archive(summary)[0].kids[0].action_items[0].link is None
 
 
 def test_a_kid_section_without_a_kid_is_written_without_one():

@@ -202,13 +202,15 @@ def _action_items(brief: Brief) -> list[tuple[str, ActionItem]]:
 
 
 def _split_action_items(brief: Brief, date_str: str,
-                        t: BriefText) -> tuple[list[tuple[str, ActionItem]], list[str]]:
+                        t: BriefText) -> tuple[list[tuple[str, ActionItem]], list[tuple[str, str | None]]]:
     """Tonight's new Action Items, which the Action Items list, apart from the re-reminders, which
     the Don't Forget block at the end of the Brief lists one short line each: the weekday it is due
-    (its date, when that is a week or more away), its Kid and what to do, without the prefix (#1053).
+    (its date, when that is a week or more away), its Kid and what to do, without the prefix (#1053),
+    with the link to its Message, if any.
     A re-reminder is known by the prefix the model starts it with, in `t`'s language or a reviewed
     one (a failed translation's version keeps the original's), longest first. One whose due date
-    can't be read gets tomorrow's weekday, the day a re-reminder is due by default."""
+    can't be read gets tomorrow's weekday, the day a re-reminder is due by default, and one without
+    a due date says so."""
     prefixes = sorted({t.re_reminder, *(x.re_reminder for x in TEXT.values())}, key=len, reverse=True)
     tomorrow = date.fromisoformat(date_str) + timedelta(days=1)
     new, reminders = [], []
@@ -226,17 +228,27 @@ def _split_action_items(brief: Brief, date_str: str,
         # its date, so a Monday a week away doesn't read as tomorrow.
         days_after_tomorrow = (due - tomorrow).days
         day = t.weekdays[due.weekday()] if days_after_tomorrow <= 5 else t.on(due)
-        reminders.append(t.dont_forget_item.format(day=day, kid=kid or t.household,
-                                                   what=a.what.removeprefix(prefix).strip()))
+        reminders.append((t.dont_forget_item.format(day=day if a.by else t.no_date, kid=kid or t.household,
+                                                    what=a.what.removeprefix(prefix).strip()), a.link))
     return new, reminders
 
 
 def _action_meta(kid: str, a: ActionItem, t: BriefText) -> str:
-    """What the Brief says after an Action Item: its Kid, due date, assignee and Sources."""
+    """What the Brief says after an Action Item: its Kid, due date or that the message gave none,
+    assignee and Sources."""
     by = _due(a.by or "", t)
     source = " · ".join(source_name(s, t) for s in a.source or [])
-    return " · ".join(x for x in [f"({kid})" if kid else "", t.due.format(date=by) if by else "",
+    return " · ".join(x for x in [f"({kid})" if kid else "", t.due.format(date=by) if by else t.no_date,
                                   a.who or "", source] if x)
+
+
+def _link_text(link: str | None) -> str:
+    """The end of an Action Item's line in the plain-text Brief: the link to its Message, if any."""
+    return f" · {link}" if link else ""
+
+
+def _link_html(link: str | None, t: BriefText) -> str:
+    return f' · <a href="{_h.escape(link)}">{_h.escape(t.held_back_open)}</a>' if link else ""
 
 
 @dataclass(frozen=True)
@@ -451,7 +463,7 @@ def _week_lines(week: list[week_ahead.WeekItem], t: BriefText) -> list[str]:
     lines = [t.week_ahead_line]
     for day, shown, more in week_ahead.by_day(week):
         lines.append(t.on(day))
-        lines += [f"• {_week_item(i, t)}" for i in shown]
+        lines += [f"• {_week_item(i, t)}{_link_text(i.link)}" for i in shown]
         if more:
             lines.append(f"• {t.week_more.format(n=more)}")
     return lines
@@ -463,7 +475,7 @@ def _week_html(week: list[week_ahead.WeekItem], t: BriefText) -> str:
     parts = [f"<h3>{_h.escape(t.week_ahead)}</h3>"]
     for day, shown, more in week_ahead.by_day(week):
         parts.append(f"<h4>{_h.escape(t.on(day))}</h4><ul>")
-        parts += [f"<li>{_h.escape(_week_item(i, t))}</li>" for i in shown]
+        parts += [f"<li>{_h.escape(_week_item(i, t))}{_link_html(i.link, t)}</li>" for i in shown]
         if more:
             parts.append(f"<li style='color:#666'>{_h.escape(t.week_more.format(n=more))}</li>")
         parts.append("</ul>")
@@ -513,7 +525,7 @@ def _daily_brief_html(brief: Brief, calendar_created: list[dict],
         for kid, a in all_actions:
             what = _h.escape(a.what)
             meta = _h.escape(_action_meta(kid, a, t))
-            parts.append(f"<li>{what}<small style='color:#666'> {meta}</small></li>")
+            parts.append(f"<li>{what}<small style='color:#666'> {meta}{_link_html(a.link, t)}</small></li>")
         parts.append("</ul>")
     if calendar_created:
         # After a mid-run Google failure the list mixes written events with attached ones.
@@ -534,7 +546,8 @@ def _daily_brief_html(brief: Brief, calendar_created: list[dict],
     parts.append(_week_html(brief.week, t))
     if reminders:
         parts.append(f"<h3>{_h.escape(t.dont_forget)}</h3><ul>"
-                     + "".join(f"<li>{_h.escape(line)}</li>" for line in reminders) + "</ul>")
+                     + "".join(f"<li>{_h.escape(line)}{_link_html(link, t)}</li>" for line, link in reminders)
+                     + "</ul>")
     if note:
         parts.append(f"<p style='color:#a33'>{'<br>'.join(_h.escape(line) for line in note.splitlines())}</p>")
     if coverage:
@@ -586,7 +599,7 @@ def _format_imessage_body(brief: Brief, calendar_created: list[dict], date_str: 
     actions, reminders = _split_action_items(brief, date_str, t)
     if actions:
         parts += ["", t.action_items]
-        parts += [f"• {a.what} {_action_meta(kid, a, t)}".rstrip() for kid, a in actions]
+        parts += [f"• {a.what} {_action_meta(kid, a, t)}{_link_text(a.link)}" for kid, a in actions]
     if calendar_created:
         parts += ["", t.new_events_line]
         for ev in _in_date_order(calendar_created, tz)[:10]:
@@ -597,7 +610,7 @@ def _format_imessage_body(brief: Brief, calendar_created: list[dict], date_str: 
     if week := _week_lines(brief.week, t):
         parts += ["", *week]
     if reminders:
-        parts += ["", t.dont_forget_line, *(f"• {line}" for line in reminders)]
+        parts += ["", t.dont_forget_line, *(f"• {line}{_link_text(link)}" for line, link in reminders)]
     return "\n".join(parts)
 
 

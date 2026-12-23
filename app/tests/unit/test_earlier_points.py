@@ -22,7 +22,7 @@ def _config(tmp_path) -> Config:
     return Config.model_validate({**default_config(), "archive": {"dir": str(tmp_path)}})
 
 
-def _night(cfg: Config, days_ago: int, *, notice: str = "", todos: tuple[tuple[str, str], ...] = (),
+def _night(cfg: Config, days_ago: int, *, notice: str = "", todos: tuple[tuple[str, str | None], ...] = (),
            delivered: bool = True) -> None:
     day = (date.fromisoformat(TODAY) - timedelta(days=days_ago)).isoformat()
     kid = KidSection("Mia", [Notice(notice)] if notice else [],
@@ -69,6 +69,19 @@ def test_only_a_to_do_due_tomorrow_makes_a_quiet_night_worth_a_brief(tmp_path):
 
     _night(cfg, 2, todos=(("Sign the slip", "2026-10-12"),))
     assert archive.has_re_reminder(archive.recent_points(cfg, TODAY), TODAY)
+
+
+@pytest.mark.parametrize("re_reminders", ["once", "daily"])
+def test_a_to_do_without_a_date_is_never_reminded_again(tmp_path, re_reminders):
+    cfg = _config(tmp_path)
+    cfg.re_reminders = re_reminders
+    _night(cfg, 9, todos=(("Bring spare clothes", None),))
+    _night(cfg, 1, todos=(("Bring old newspapers", None),))
+
+    points = archive.recent_points(cfg, TODAY)
+
+    assert [a.what for day in points for k in day.kids for a in k.action_items] == ["Bring old newspapers"]
+    assert not archive.has_re_reminder(points, TODAY, re_reminders)
 
 
 # ── With re_reminders: daily (#1054), every evening until the evening before it is due

@@ -17,6 +17,7 @@ A folder holds `household.yaml` (the Config fields the prompt uses: `timezone`, 
     earlier_briefs: [{date, per_kid: [...]}]  # as the archive keeps them (brief.EarlierBrief.from_json)
     expect:
       action_items: [{what: [keywords], kid: Aino, by: 2026-10-06, optional: false}]
+                                       # `by: none` for one whose message gives no date (#1361)
       calendar_events: [{title: [keywords], start: 2026-10-08T09:00}]   # local wall clock
       notices:
         must: [{text: [keywords], kid: Aino, where: notices|action_items|both|digest|personal|anywhere}]
@@ -68,7 +69,7 @@ class _Strict(BaseModel):
 class ExpectedAction(_Strict):
     what: Spec
     kid: KidSpec = None
-    by: date | None = None
+    by: date | Literal["none"] | None = None  # "none": the message gives no date, so nor may the Brief
     optional: bool = False
 
 
