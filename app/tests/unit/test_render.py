@@ -358,6 +358,61 @@ def test_quiet_night_a_source_keeps_failing(golden, language):
     check(golden, f"still_failing.{language}", mail)
 
 
+HOSTED_FIXES = {  # in each language: a login on a first night and one that lasts, then any other error on each
+    "en": ("• Wilma: login failed. Check that you can sign in to Wilma yourself, then write to "
+           "hello@parentrecap.com and we'll help you connect it again. Never put your password in an email.",
+           "• MyClub: MyClub fetch failed for Mia: example.myclub.fi: OSError. This may fix itself. If it "
+           "happens again, write to hello@parentrecap.com.",
+           "• eVaka only partly read since Thu 24 Sep 21:00 (macOS permission denied). Write to "
+           "hello@parentrecap.com and we'll find out why."),
+    "zh": ("• Wilma：登录失败。请先确认你自己能登录 Wilma，然后写信给 hello@parentrecap.com，我们帮你重新连上。"
+           "不要在邮件里写密码。",
+           "• MyClub：MyClub fetch failed for Mia: example.myclub.fi: OSError。可能会自己恢复。如果再次出现，"
+           "请写信给 hello@parentrecap.com。",
+           "• eVaka 自 9月24日 周四 21:00 起只读到一部分（macOS 权限被拒绝）。请写信给 hello@parentrecap.com，"
+           "我们来查原因。"),
+    "fi": ("• Wilma: kirjautuminen epäonnistui. Tarkista, että Wilma-kirjautuminen onnistuu sinulta itseltäsi, "
+           "ja kirjoita sitten osoitteeseen hello@parentrecap.com, niin autamme yhdistämään sen uudelleen. "
+           "Älä koskaan kirjoita salasanaa sähköpostiin.",
+           "• MyClub: MyClub fetch failed for Mia: example.myclub.fi: OSError. Tämä voi korjaantua itsestään. "
+           "Jos ongelma toistuu, kirjoita osoitteeseen hello@parentrecap.com.",
+           "• eVaka on luettu vain osittain to 24.9. klo 21.00 lähtien (macOS ei antanut käyttöoikeutta). "
+           "Kirjoita osoitteeseen hello@parentrecap.com, niin selvitämme syyn."),
+}
+
+
+@pytest.mark.parametrize("language", ["en", "zh", "fi"])
+def test_a_hosted_household_s_short_briefs_send_it_to_the_maintainers_not_an_assistant(language):
+    t = TEXT[language]
+    login, other, lasting = HOSTED_FIXES[language]
+    unread = {"wilma": {"count": 0, "error": "wilma login failed"}, "myclub": NOTHING_READ["myclub"]}
+    failing = {"wilma": {**unread["wilma"], "since": "2026-09-23T21:00:00+03:00"},
+               "evaka": {"count": 2, "error": "Permission denied", "since": "2026-09-24T21:00:00+03:00"}}
+    readers = [(t, [PARENT])]
+
+    [first] = mails(render.nothing_read(unread, DATE, "Claude", t, readers, PARENT, [], hosted=True))
+    [again] = mails(render.still_failing(failing, DATE, "Claude", t, readers, PARENT, [], hosted=True))
+
+    assert f"\n{login}\n{other}\n" in first.text
+    assert f"\n{lasting}\n" in again.text and t.hosted_fix_login.format(
+        source="Wilma", address="hello@parentrecap.com") in again.text
+    for mail in (first, again):
+        for body in (mail.text, mail.html):
+            assert "Claude" not in body and PARENT not in body
+
+
+@pytest.mark.parametrize("language", ["en", "zh", "fi"])
+def test_a_hosted_household_s_calendar_warning_sends_it_to_the_maintainers(language):
+    reply, sources = the_normal_night(language)
+    t = TEXT[language]
+    night = brief_of(written(reply, sources), t, calendar_problem=("expired", ""), hosted=True)
+
+    [mail] = mails(render.brief(night, [render.Version(t, [PARENT], night.brief)], []))
+
+    assert t.calendar_expired + t.hosted_fix_failing.format(address="hello@parentrecap.com") in mail.text
+    assert t.reauth.format(assistant="Claude").strip() not in mail.text
+
+
 def test_night_no_source_could_be_read_reaches_imessage_in_the_brief_language():
     zh, en = TEXT["zh"], TEXT["en"]
 
@@ -428,7 +483,9 @@ def test_every_kind_of_brief_ends_saying_which_version_sent_it(language, hosted,
     for kind, (text, page) in every_kind(t, hosted).items():
         end = text.rsplit("\n\n", 1)[1]
         assert end.startswith(line + "\n"), kind
-        assert end.endswith("\n" + t.unread_sender.format(address=PARENT)), kind
+        whom = (t.hosted_unread_sender.format(address="hello@parentrecap.com") if hosted
+                else t.unread_sender.format(address=PARENT))
+        assert end.endswith("\n" + whom), kind
         assert f"<p style='color:#888;font-size:12px'>{html.escape(line)}</p>" in page, kind
         assert other not in text and html.escape(other) not in page, kind
 

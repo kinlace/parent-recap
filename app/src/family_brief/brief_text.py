@@ -24,6 +24,9 @@ Language = Annotated[str, BeforeValidator(lambda v: v.strip().lower() if isinsta
 # language.
 PRODUCT_NAME = "Parent Recap"
 
+# Where a family writes to the people who run Parent Recap.
+MAINTAINERS = "hello@parentrecap.com"
+
 
 @dataclass(frozen=True)
 class Plural:
@@ -80,6 +83,12 @@ class BriefText:
     still_failing: str
     failing_source: str                 # {problem}, as not_read_since or partly_read_since says it, {fix}
     fix_failing: str                    # {assistant}, instead of fix_other, which is for a first failure
+
+    # ── A Hosted Household's own fixes in both (#1359): it has no assistant to tell, so it writes to
+    # the maintainers' {address}
+    hosted_fix_login: str               # {source} {address}
+    hosted_fix_other: str               # {address}, on a first failure
+    hosted_fix_failing: str             # {address}, for one that lasts
 
     # ── Rule-based fallback when the model fails
     fallback_header: str
@@ -155,6 +164,7 @@ class BriefText:
     recommend: str                      # every Brief's footer link that opens WhatsApp with... (#845)
     recommend_message: str              # ...this message, {link} the website; nothing from the Brief
     unread_sender: str                  # {address}, when the gateway's address nobody reads sent it
+    hosted_unread_sender: str           # {address}, the maintainers', instead of it to a Hosted Household
     junk_at_first: str                  # the first Brief from that address, to Hotmail or Outlook.com
     untitled: str
 
@@ -247,6 +257,10 @@ EN = BriefText(
                   "to a week back.",
     failing_source="• {problem}. {fix}",
     fix_failing="Tell {assistant} “check Parent Recap” to find out why.",
+    hosted_fix_login="Check that you can sign in to {source} yourself, then write to {address} and we'll help "
+                     "you connect it again. Never put your password in an email.",
+    hosted_fix_other="This may fix itself. If it happens again, write to {address}.",
+    hosted_fix_failing="Write to {address} and we'll find out why.",
     fallback_header="⚠️ Tonight's Digest could not be written, so here are the raw messages "
                     "(all of them are in the archive in ~/ParentRecap):",
     fallback_spent="⚠️ Tonight's Digest could not be written: the Gateway Key has used up today's credit. "
@@ -315,6 +329,8 @@ EN = BriefText(
                       "saves me a lot of hassle. You could try it too: {link}",
     unread_sender="This email comes from an address nobody reads. To reply, write to {address}, "
                   "who set up Parent Recap.",
+    hosted_unread_sender="This email comes from an address nobody reads. If you have a question or something in "
+                         "it is wrong, write to {address}.",
     junk_at_first='Found this in Junk? Mark it "Not junk" once, and the rest arrive in the inbox: '
                   "Parent Recap's address is new, so Hotmail and Outlook.com may junk its first Brief.",
     untitled="(untitled)",
@@ -376,6 +392,9 @@ ZH = BriefText(
                   "最多补回最近一周的消息。",
     failing_source="• {problem}。{fix}",
     fix_failing="跟 {assistant} 说「检查 Parent Recap」，查一下原因。",
+    hosted_fix_login="请先确认你自己能登录 {source}，然后写信给 {address}，我们帮你重新连上。不要在邮件里写密码。",
+    hosted_fix_other="可能会自己恢复。如果再次出现，请写信给 {address}。",
+    hosted_fix_failing="请写信给 {address}，我们来查原因。",
     fallback_header="⚠️ 今日 LLM 总结失败，以下是原始消息清单（详见 ~/ParentRecap 归档）：",
     fallback_spent="⚠️ 今晚没能写摘要：Gateway Key 今天的额度已用完，一天之内会恢复，赶得上明晚的日报。"
                    "以下是原始消息清单（详见 ~/ParentRecap 归档）：",
@@ -430,6 +449,7 @@ ZH = BriefText(
     recommend_message="我最近在用一个免费小工具，每晚把 Wilma、学校邮件和家长群的消息整理成一封中文日报，"
                       "孩子要带什么、交什么、有什么活动一眼就清楚，省了不少事。你也可以试试：{link}",
     unread_sender="这封邮件的发件地址无人查看。如需回复，请写信给设置 Parent Recap 的人：{address}。",
+    hosted_unread_sender="这封邮件的发件地址无人查看。如有疑问，或发现内容有错，请写信给 {address}。",
     junk_at_first="在垃圾邮件里找到这封？把它标记一次“不是垃圾邮件”，之后的就会进收件箱："
                   "Parent Recap 的地址是新的，Hotmail 和 Outlook.com 可能把第一份日报当成垃圾邮件。",
     untitled="(无标题)",
@@ -524,6 +544,11 @@ FI = BriefText(
                   "seuraavaan koosteeseen, enintään viikon ajalta.",
     failing_source="• {problem}. {fix}",
     fix_failing="Syy selviää, kun kirjoitat {assistant}-avustajalle ”tarkista Parent Recap”.",
+    hosted_fix_login="Tarkista, että {source}-kirjautuminen onnistuu sinulta itseltäsi, ja kirjoita sitten "
+                     "osoitteeseen {address}, niin autamme yhdistämään sen uudelleen. Älä koskaan kirjoita "
+                     "salasanaa sähköpostiin.",
+    hosted_fix_other="Tämä voi korjaantua itsestään. Jos ongelma toistuu, kirjoita osoitteeseen {address}.",
+    hosted_fix_failing="Kirjoita osoitteeseen {address}, niin selvitämme syyn.",
     message_time="{day}.{month}. klo {hour}.{minute:02}",
     translation_failed="⚠️ Tämäniltaista koostetta ei saatu käännettyä, joten tässä se on alkuperäisellä kielellä.",
     held_back="🔒 Viestit, joita tekoäly ei nähnyt",
@@ -566,6 +591,8 @@ FI = BriefText(
                       "Kokeile sinäkin: {link}",
     unread_sender="Tämä viesti tulee osoitteesta, jota kukaan ei lue. Jos haluat vastata, kirjoita "
                   "osoitteeseen {address}: hän otti Parent Recapin käyttöön.",
+    hosted_unread_sender="Tämä viesti tulee osoitteesta, jota kukaan ei lue. Jos sinulla on kysyttävää tai "
+                         "viestissä on virhe, kirjoita osoitteeseen {address}.",
     junk_at_first="Löytyikö tämä roskapostista? Merkitse se kerran ”Ei roskapostia”, niin loput tulevat "
                   "saapuneisiin: Parent Recapin osoite on uusi, joten Hotmail ja Outlook.com voivat pitää "
                   "sen ensimmäistä koostetta roskapostina.",

@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from html import escape
 from urllib.parse import urlsplit
 
+from ..brief_text import MAINTAINERS  # where a closed link's page sends a family (#864)
 from . import languages as best_effort
 from .invites import BEST_EFFORT, LANGUAGES, PAGE_LANGUAGES, Recipient
 
@@ -518,7 +519,6 @@ MAX_KIDS = 6  # the names a family without Wilma may give
 MAX_CLUBS = 4  # the MyClub links one Kid may give, one per club (#810)
 MAX_NAME = 60  # what the family asks to be called (#814)
 REFRESH_SECONDS = 3
-MAINTAINERS = "hello@parentrecap.com"  # where a closed link's page sends a family (#864)
 
 
 def steps(wilma: bool, myclub: bool, eepos: bool, evaka: bool = False) -> tuple[str, ...]:

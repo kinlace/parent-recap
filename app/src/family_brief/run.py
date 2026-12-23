@@ -779,7 +779,7 @@ def _tell_failing(cfg: Config, io: IO, state: State, read: _Read, failing: dict[
                 ", ".join(failing))
     if not sends:
         log.info("DRY-RUN: body:\n%s", render.still_failing_text(
-            failing, languages.text(cfg, cfg.brief_language()), llm.backend(cfg).display_name))
+            failing, languages.text(cfg, cfg.brief_language()), llm.backend(cfg).display_name, cfg.hosted))
     elif _send_short_brief(cfg, io, render.still_failing, failing, read.today):
         state.mark_failing_told(failing, evening)
         report.brief_ended("sent")
@@ -906,7 +906,7 @@ def _run(cfg: Config, options: Options, io: IO, caught_up: bool,
             _send_short_brief(cfg, io, render.nothing_read, read.coverage, read.today)
         else:
             log.info("DRY-RUN: body:\n%s", render.nothing_read_text(
-                read.coverage, languages.text(cfg, cfg.brief_language()), llm.backend(cfg).display_name))
+                read.coverage, languages.text(cfg, cfg.brief_language()), llm.backend(cfg).display_name, cfg.hosted))
     if tonight.ending != "brief":
         if tonight.ending == "quiet":
             log.info("Nothing new; exiting.")
