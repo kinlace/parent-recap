@@ -105,6 +105,10 @@ class State:
         for address in addresses:
             delivered[address.lower()] = datetime.now(timezone.utc).isoformat()
 
+    def ever_delivered(self) -> bool:
+        """Whether a Brief ever went out to anyone."""
+        return bool(self._data.get("brief_delivered_at"))
+
     def forget_new_seen_messages(self, source: str | None = None) -> None:
         """Undo the seen marks made since loading, for one Source or all of them, so the next run
         collects those Messages again."""

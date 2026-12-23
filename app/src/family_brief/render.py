@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Callable, Literal, Union
 from zoneinfo import ZoneInfo
 
-from . import week_ahead, weekdays, wilma_egress
+from . import recent_weeks, week_ahead, weekdays, wilma_egress
 from . import sources as source_registry
 from .actions import ics as ics_action
 from .brief import ActionItem, Brief, PersonalNote
@@ -320,7 +320,9 @@ def _with_checked_weekdays(brief: Brief, created: list[dict], date_str: str,
     brief = replace(brief, digest=fix(brief.digest), kids=kids,
                     groups=[replace(g, text=fix(g.text)) for g in brief.groups],
                     personal=[replace(n, text=fix(n.text)) for n in brief.personal],
-                    week=[replace(i, text=fix(i.text), detail=fix(i.detail)) for i in brief.week])
+                    week=[replace(i, text=fix(i.text), detail=fix(i.detail)) for i in brief.week],
+                    recent_weeks=brief.recent_weeks and replace(
+                        brief.recent_weeks, entries=[replace(e, text=fix(e.text)) for e in brief.recent_weeks.entries]))
     listed = [{k: fix(v) if k in ("title", "description", "location") and isinstance(v, str) else v
                for k, v in ev.items()} for ev in created]
     return brief, listed
@@ -470,6 +472,50 @@ def _week_html(week: list[week_ahead.WeekItem], t: BriefText) -> str:
     return "".join(parts)
 
 
+def _recent_entry(e: recent_weeks.Entry, t: BriefText) -> str:
+    """One entry of the recent weeks: its Kid, its text, its day or, for a sign-up, its deadline or
+    that it isn't known, and when it was sent."""
+    when = t.on(e.day) if e.day else ""
+    if e.signup:
+        when = t.due.format(date=when) if when else t.recent_weeks_no_deadline
+    return " · ".join(x for x in (e.kid, e.text, when, t.recent_weeks_sent.format(date=t.on(e.sent))) if x)
+
+
+def _recent_one_kid(o: recent_weeks.OneKid, t: BriefText) -> str:
+    return " · ".join(x for x in (o.kid, t.recent_weeks_one_kid, t.recent_weeks_sent.format(date=t.on(o.sent))) if x)
+
+
+def _recent_items(recent: recent_weeks.RecentWeeks, t: BriefText) -> list[tuple[str, str | None]]:
+    """The recent weeks' lines in order, each with its link: the entries, then the messages that may
+    be about one Kid, each kind with how many more there are."""
+    out: list[tuple[str, str | None]] = []
+    for lines, shown in (([(_recent_entry(e, t), e.link) for e in recent.entries], recent_weeks.SHOWN),
+                         ([(_recent_one_kid(o, t), o.link) for o in recent.one_kid], recent_weeks.SHOWN_ONE_KID)):
+        out += lines[:shown]
+        if len(lines) > shown:
+            out.append((t.week_more.format(n=len(lines) - shown), None))
+    return out
+
+
+def _recent_lines(recent: recent_weeks.RecentWeeks | None, t: BriefText) -> list[str]:
+    """The plain-text recent weeks, or nothing when the Brief has none (ADR 0066)."""
+    if recent is None:
+        return []
+    return [t.recent_weeks, t.recent_weeks_note,
+            *(f"• {line}" + (f" · {link}" if link else "") for line, link in _recent_items(recent, t))]
+
+
+def _recent_html(recent: recent_weeks.RecentWeeks | None, t: BriefText) -> str:
+    if recent is None:
+        return ""
+    parts = [f"<h3>{_h.escape(t.recent_weeks)}</h3><p style='color:#666'>{_h.escape(t.recent_weeks_note)}</p><ul>"]
+    for line, link in _recent_items(recent, t):
+        where = f' · <a href="{_h.escape(link)}">{_h.escape(t.held_back_open)}</a>' if link else ""
+        parts.append(f"<li>{_h.escape(line)}{where}</li>")
+    parts.append("</ul>")
+    return "".join(parts)
+
+
 # A link in the notes at the top of the Brief, made one in its HTML.
 _LINK = re.compile(r"https://[^\s<]+")
 
@@ -532,6 +578,7 @@ def _daily_brief_html(brief: Brief, calendar_created: list[dict],
                          + (f"<br><small style='color:#666'>{about}</small>" if about else "") + "</li>")
         parts.append("</ul>")
     parts.append(_week_html(brief.week, t))
+    parts.append(_recent_html(brief.recent_weeks, t))
     if reminders:
         parts.append(f"<h3>{_h.escape(t.dont_forget)}</h3><ul>"
                      + "".join(f"<li>{_h.escape(line)}</li>" for line in reminders) + "</ul>")
@@ -596,6 +643,8 @@ def _format_imessage_body(brief: Brief, calendar_created: list[dict], date_str: 
                 parts.append(f"   {about}")
     if week := _week_lines(brief.week, t):
         parts += ["", *week]
+    if recent := _recent_lines(brief.recent_weeks, t):
+        parts += ["", *recent]
     if reminders:
         parts += ["", t.dont_forget_line, *(f"• {line}" for line in reminders)]
     return "\n".join(parts)
@@ -889,7 +938,7 @@ def preview(night: Night) -> dict[str, str | None]:
 def nothing_to_show(night: Night) -> bool:
     """Whether tonight's Brief would have only its header and the notes under it: no Digest, or
     Notices standing in for one, no group digest, changed school hours, Action Items, events, Week
-    Ahead, Personal Notes or Held-back Messages, and no warning."""
+    Ahead, recent weeks, Personal Notes or Held-back Messages, and no warning."""
     return not (_shown_digest(night.brief, night.t) or night.brief.groups or _action_items(night.brief) or night.created
                 or night.brief.week or night.brief.school_hours or night.brief.personal
-                or night.held_back or _top_note(night.incomplete, night.t, night.assistant))
+                or night.brief.recent_weeks or night.held_back or _top_note(night.incomplete, night.t, night.assistant))

@@ -156,6 +156,14 @@ class BriefText:
     # as `on` writes it, {hours} and {usual}, each two `school_time`s with a dash
     school_hours: str
     school_time: str                    # {hour} {minute}
+    # The recent weeks, only in a Household's first Brief (ADR 0066): the heading, the note under
+    # it, in place of a sign-up's deadline that isn't known, when an item was sent ({date}), and a
+    # message that may be about one Kid, whose title isn't shown
+    recent_weeks: str
+    recent_weeks_note: str
+    recent_weeks_no_deadline: str
+    recent_weeks_sent: str
+    recent_weeks_one_kid: str
     written_by: str                     # {assistant}
     runs_hosted: str                    # every Brief's footer, from a Hosted Household (#669)
     runs_on_own_computer: str           # every Brief's footer, from the family's own computer
@@ -317,6 +325,13 @@ EN = BriefText(
     dont_forget_item="{day}: {kid}, {what}",
     school_hours="🕒 {kid}, {date}: {hours} (normally {usual})",
     school_time="{hour}:{minute:02}",
+    recent_weeks="🗂️ From recent weeks",
+    recent_weeks_note="Only in this first Brief: what still matters from the four weeks before. Older messages were "
+                      "not opened, because opening one marks it as read in Wilma, so only their title and date "
+                      "are here. Open the original for the rest.",
+    recent_weeks_no_deadline="deadline not known, check the original",
+    recent_weeks_sent="sent {date}",
+    recent_weeks_one_kid="a message that may be about one child only",
     written_by="Written by {assistant}",
     runs_hosted="Parent Recap hosted version, running on the parentrecap.com server",
     runs_on_own_computer="Parent Recap, running on your own computer",
@@ -440,6 +455,12 @@ ZH = BriefText(
     dont_forget_item="{day}：{kid}，{what}",
     school_hours="🕒 {kid} {date}：{hours}（平时 {usual}）",
     school_time="{hour}:{minute:02}",
+    recent_weeks="🗂️ 近几周回顾",
+    recent_weeks_note="只在第一份日报里出现：之前四周里现在仍有用的内容。较早的消息没有打开过，因为一打开就会在 Wilma "
+                      "里变成已读，所以这里只有标题和日期。其余内容请看原文。",
+    recent_weeks_no_deadline="截止日期不明，请看原文",
+    recent_weeks_sent="{date} 发出",
+    recent_weeks_one_kid="一条可能只关于一个孩子的消息",
     written_by="由 {assistant} 生成",
     runs_hosted="Parent Recap 托管版，在 parentrecap.com 的服务器上运行",
     runs_on_own_computer="Parent Recap，在你家的电脑上运行",
@@ -578,6 +599,13 @@ FI = BriefText(
     dont_forget_item="{day}: {kid}, {what}",
     school_hours="🕒 {kid} {date}: {hours} (yleensä {usual})",
     school_time="{hour}.{minute:02}",
+    recent_weeks="🗂️ Viime viikoilta",
+    recent_weeks_note="Vain tässä ensimmäisessä koosteessa: mikä edeltäneiltä neljältä viikolta on vielä "
+                      "ajankohtaista. Vanhempia viestejä ei avattu, koska avattu viesti merkitään Wilmassa "
+                      "luetuksi, joten niistä on tässä vain otsikko ja päivämäärä. Katso loput alkuperäisestä.",
+    recent_weeks_no_deadline="määräaika ei tiedossa, tarkista alkuperäisestä",
+    recent_weeks_sent="lähetetty {date}",
+    recent_weeks_one_kid="viesti, joka voi koskea vain yhtä lasta",
     written_by="Kirjoittanut: {assistant}",
     runs_hosted="Parent Recapin ylläpidetty versio, joka toimii parentrecap.com-palvelimella",
     runs_on_own_computer="Parent Recap, joka toimii omalla tietokoneellasi",

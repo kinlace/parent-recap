@@ -14,8 +14,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Literal
 from zoneinfo import ZoneInfo
 
-from . import (ai_filter, gateway, held_back, languages, last_run, llm, personal_notes, private_files, render,
-               run_report, school_hours, slept, week_ahead, wilma_egress)
+from . import (ai_filter, gateway, held_back, languages, last_run, llm, personal_notes, private_files, recent_weeks,
+               render, run_report, school_hours, slept, week_ahead, wilma_egress)
 from . import sources as source_registry
 from .actions import archive, calendar as calendar_action, email as email_action, imessage
 from .brief import Brief, EarlierBrief, RunNotes
@@ -560,6 +560,10 @@ def _write(cfg: Config, options: Options, io: IO, state: State, read: _Read, sen
             placeholders.add_people(week_ahead.people(read.week_nights), keep_names=household_names(cfg))
     calendar = _write_calendar(cfg, io, state, model_events + read.direct_events, sends, google_ready,
                                [c.id for c in brief.cancelled])
+    if notes.error is None and _is_first_brief(options, state, read):
+        if options.preview and not asks_model:
+            _preview_step("writing")
+        brief.recent_weeks = recent_weeks.gather(cfg, read.started, read.messages, placeholders)
     date_str = read.today
     night = render.Night(
         date=date_str, tz=cfg.timezone, t=t, assistant=llm.backend(cfg).display_name, brief=brief,
@@ -568,13 +572,21 @@ def _write(cfg: Config, options: Options, io: IO, state: State, read: _Read, sen
         calendar_left=_left(upcoming, [*brief.left, *calendar.left]),
         # The rule-based fallback is a raw message list the model never wrote, and a night with only
         # Source events listed before or Held-back Messages asks no model: nothing to judge and no model to credit.
-        model_wrote=asks_model and notes.error is None,
+        model_wrote=(asks_model and notes.error is None) or brief.recent_weeks is not None,
         stamp=datetime.now(timezone.utc), incomplete=notes.incomplete,
         # The demo's Recipient set nothing up, so its Brief names nobody to write to.
         write_to=None if options.demo else email_action.write_to(cfg),
         hosted=cfg.hosted, slept=asleep, caught_up=caught_up, update=_what_the_update_did(cfg, options),
         demo=options.demo, unconfirmed=_unconfirmed(cfg, options))
     return _Written(night, notes, for_ai, held, model_events, placeholders, asks_model)
+
+
+def _is_first_brief(options: Options, state: State, read: _Read) -> bool:
+    """Whether tonight's Brief is the Household's first, made by the hosted sign-up or the setup
+    page, and Wilma was read for it, so it gets the recent weeks (#1362). Once a Brief has reached
+    anyone, no other does."""
+    return ((options.first or options.preview) and not options.demo and "wilma" in read.coverage
+            and not state.ever_delivered())
 
 
 def _unconfirmed(cfg: Config, options: Options) -> tuple[str, ...]:
@@ -680,6 +692,8 @@ def _log_preview(cfg: Config, coverage: dict[str, dict], held: list[Message], wr
             f"Digest {len(brief.digest)} chars, "
             f"{sum(len(k.notices) for k in brief.kids)} Notices, "
             f"{sum(len(k.action_items) for k in brief.kids)} Action Items, {len(created)} new events")
+    if brief.recent_weeks is not None:
+        line += f", {len(brief.recent_weeks.entries)} entries from recent weeks"
     if written.notes.error is not None:
         line += "; the model failed, so it lists the messages"
     log.info(line)

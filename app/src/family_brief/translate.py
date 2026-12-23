@@ -43,6 +43,8 @@ You receive one JSON object: the Brief's Digest (message_digest), each kid's not
 _WEEK = "It also has week_ahead: the coming week's action items and calendar events, each with its text and perhaps a description.\n"
 # Only on a night whose Brief has Personal Notes the model wrote (#1226).
 _PERSONAL = "It also has personal_notes: a summary of each message a teacher wrote to the parents about one kid.\n"
+# Only for a Household's first Brief with the recent weeks (ADR 0066).
+_RECENT = "It also has recent_weeks: what still matters from the school's news and messages of the weeks before.\n"
 
 _TRANSLATE = Template("Translate every text value (message_digest, text, what, title, description) into $target")
 _KEEP = [
@@ -82,12 +84,15 @@ def instructions(intro: Template, translate: Template, keep_finnish: Template, k
 
 
 def system_prompt(src: BriefText, dst: BriefText, target: Language, tomorrow: date, masked: bool = False,
-                  kids_masked: bool = False, week: bool = False, personal: bool = False) -> str:
+                  kids_masked: bool = False, week: bool = False, personal: bool = False,
+                  recent: bool = False) -> str:
     """The translation instructions, saying how to treat placeholders when the Brief is `masked`,
     and the Kids' when `kids_masked`, and what the Week Ahead is when the Brief has one (`week`),
-    and what the Personal Notes are when it has some (`personal`)."""
+    what the Personal Notes are when it has some (`personal`), and what the recent weeks are when
+    it has them (`recent`)."""
     keep = [*_KEEP, _PLACEHOLDERS, *([_KID_PLACEHOLDERS] if kids_masked else [])] if masked else _KEEP
-    intro = Template(_INTRO.template + (_WEEK if week else "") + (_PERSONAL if personal else ""))
+    intro = Template(_INTRO.template + (_WEEK if week else "") + (_PERSONAL if personal else "")
+                     + (_RECENT if recent else ""))
     return instructions(intro, _TRANSLATE, _KEEP_FINNISH, keep, src, dst, target, tomorrow)
 
 
@@ -98,7 +103,7 @@ def _unprefixed(what: str, t: BriefText) -> str:
 
 def _has_text(brief: Brief) -> bool:
     return bool(brief.digest or brief.events or brief.groups or any(brief.entries()) or _week_text(brief)
-                or brief.model_notes())
+                or brief.model_notes() or brief.recent_weeks)
 
 
 def _week_text(brief: Brief) -> list[WeekItem]:
@@ -130,6 +135,22 @@ def _merge_week(out: Brief, data: Any) -> None:
             item.text = citations.keep_links(text, item.text)
         if item.detail and isinstance(detail, str) and detail.strip():
             item.detail = citations.keep_links(detail, item.detail)
+
+
+def _merge_recent(out: Brief, data: Any) -> None:
+    """The recent weeks' texts from the reply's `recent_weeks`, in the original's order. As with the
+    Week Ahead, a reply without them leaves them as written."""
+    if out.recent_weeks is None:
+        return
+    entries = out.recent_weeks.entries
+    got = data.get("recent_weeks") if isinstance(data, dict) else None
+    if not isinstance(got, list) or len(got) != len(entries):
+        log.warning("The translation has no matching recent_weeks; they stay as written")
+        return
+    for entry, g in zip(entries, got):
+        text = g.get("text") if isinstance(g, dict) else None
+        if isinstance(text, str) and text.strip():
+            entry.text = citations.keep_links(text, entry.text)
 
 
 def _skeleton(brief: Brief, label: Callable[[str | None], str | None] = lambda kid: kid) -> tuple:
@@ -212,14 +233,17 @@ def translate(cfg: Config, brief: Brief, original: Language, target: Language,
     week = _week_payload(brief)
     if week:
         payload["week_ahead"] = week
+    if brief.recent_weeks:
+        payload["recent_weeks"] = [{"text": e.text} for e in brief.recent_weeks.entries]
     data = call_llm_filtered(cfg, "", payload,
                              lambda masked, kids: system_prompt(src, dst, target, tomorrow, masked, kids, bool(week),
-                                                                bool(brief.model_notes())),
+                                                                bool(brief.model_notes()), bool(brief.recent_weeks)),
                              dst.placeholder_words(), placeholders).data
     reply = parse(data)
     _check(brief, reply, src, dst)
     out = _merge(brief, reply, src, dst)
     _merge_week(out, data)
+    _merge_recent(out, data)
     return out
 
 

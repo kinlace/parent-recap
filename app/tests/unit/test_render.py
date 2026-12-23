@@ -18,7 +18,7 @@ from conftest import NOW, TZ, html_for_golden, ics_files_for_golden, ics_for_gol
 from fake_system import LINUX
 from nights import ENGLISH_REPLY, normal_night
 
-from family_brief import brief_text, render, update, week_ahead
+from family_brief import brief_text, recent_weeks, render, update, week_ahead
 from family_brief.brief import Brief, PersonalNote, parse
 from family_brief.brief_text import TEXT, BriefText, recommend_link, video_help
 from family_brief.actions import ics as ics_action
@@ -150,6 +150,33 @@ def test_personal_notes_night(golden, language):
     assert f"• Leo · Wilma · Koskinen Pia\n  {t.personal_held_back.format(assistant='Claude')}" in mail.text
     assert f'<a href="{WILMA_LINK.format(6630)}">' in mail.html
     check(golden, f"personal_notes.{language}", mail)
+
+
+RECENT = {"en": ("Apply to the music class for next year", "Parents' evening at 18 in the canteen"),
+          "zh": ("申请明年的音乐班", "18点在食堂开家长会"),
+          "fi": ("Haku ensi vuoden musiikkiluokalle", "Vanhempainilta klo 18 ruokalassa")}
+
+
+@pytest.mark.parametrize("language", ["en", "zh", "fi"])
+def test_first_brief_with_recent_weeks(golden, language):
+    t = TEXT[language]
+    apply, evening = RECENT[language]
+    link = WILMA_LINK.format
+    recent = recent_weeks.RecentWeeks(
+        [recent_weeks.Entry(apply, "Mia", date(2026, 9, 14), link(4301), signup=True),
+         recent_weeks.Entry(apply + " <2>", None, date(2026, 9, 15), None, date(2026, 10, 9), signup=True),
+         *(recent_weeks.Entry(evening, "Leo", date(2026, 9, 10), link(4310 + n), date(2026, 10, 6))
+           for n in range(recent_weeks.SHOWN))],
+        [recent_weeks.OneKid("Leo", date(2026, 9, 18), link(4320))])
+    night = brief_of(Brief(recent_weeks=recent), t, created=[], ics_events=[])
+
+    [mail] = mails(render.brief(night, [render.Version(t, [PARENT], night.brief)], []))
+
+    assert not render.nothing_to_show(night)
+    assert t.recent_weeks_note in mail.text
+    assert mail.text.index(t.recent_weeks_no_deadline) < mail.text.index(evening)
+    assert t.week_more.format(n=2) in mail.text
+    check(golden, f"recent_weeks.{language}", mail)
 
 
 def test_a_personal_note_alone_is_something_to_send():
