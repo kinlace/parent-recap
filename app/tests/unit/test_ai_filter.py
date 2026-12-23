@@ -349,3 +349,58 @@ def test_a_labelled_teacher_is_masked_with_the_rest_of_the_nights_people():
     placeholders = people(*ai_filter.labelled_people(body))
 
     assert masked_text(placeholders, body) == "Subject: Music\nTeacher: ⟦N1⟧"
+
+
+# ── A child's name before a family word (#1365, option C)
+
+@pytest.mark.parametrize("text, expected", [
+    ("Eetun äiti tuo pullaa perjantaina", ["Eetun äiti"]),
+    ("Kiitos Eetun äidille ja Ainon isälle!", ["Eetun äiti", "Ainon äiti"]),
+    ("ja Eetu Virtasen äiti soitti", ["Eetu Virtasen äiti"]),
+    ("Eetu's mum is bringing buns", ["Eetu's mum"]),
+    ("Thanks to Aino's dad and Eetu's parents", ["Aino's mum", "Eetu's mum"]),
+    ("Eetus mamma tar med bullar", ["Eetu's mum"]),
+    ("Ainos pappa kör", ["Aino's mum"]),
+    ("小明妈妈说明天带水果", ["小明妈妈"]),
+    ("谢谢小红的爸爸！", []),           # after another Chinese word: where the name starts is unknown
+    ("小红的爸爸带了水果", ["小红爸爸"]),
+    # A capitalised word at a sentence's start isn't taken as a first name before the child's
+    ("Tänään Eetun äiti soitti", ["Eetun äiti"]),
+    # Pronouns, words for any child, places and days are no child's name
+    ("Tänään äiti tulee hakemaan", []),
+    ("Kun isä tulee, soittakaa", []),
+    ("Lapsen äiti tai isä allekirjoittaa", []),
+    ("Hänen äitinsä soitti", []),
+    ("Suomen äidit ja isät", []),
+    ("Opettajan äiti", []),
+    ("Everyone's parents should sign", []),
+    ("Mother's Day is on Sunday", []),
+    ("Children's parents meet at six", []),
+    ("Hans mamma kommer", []),
+    ("Barnets vårdnadshavare", []),
+    ("请各位家长注意", []),
+    ("孩子妈妈请注意", []),
+    ("一年级家长会", []),
+    ("我妈妈说", []),
+    # A child named without a family word is not found
+    ("Eetu forgot his hat", []),
+])
+def test_a_childs_name_is_found_before_a_family_word(text, expected):
+    assert ai_filter.named_children(text) == expected
+
+
+def test_a_child_named_before_a_family_word_is_masked_everywhere_in_the_night_and_put_back():
+    night = ["Eetus mamma tar med bullar.", "Kiitos Eetun äidille! Eetu ja Harry pelaavat.", "Eetulle myös kiitos"]
+    placeholders = people(*(n for text in night for n in ai_filter.named_children(text)), keep=("Harry",))
+
+    masked = [masked_text(placeholders, text) for text in night]
+
+    assert masked == ["⟦N1⟧s mamma tar med bullar.", "Kiitos ⟦N1⟧:n äidille! ⟦N1⟧ ja Harry pelaavat.",
+                      "⟦N1⟧:lle myös kiitos"]
+    assert [placeholders.restore_text(text, {}) for text in masked] == night
+
+
+def test_the_households_own_kid_before_a_family_word_stays():
+    placeholders = people(*ai_filter.named_children("Harryn äiti here"), keep=("Harry",))
+
+    assert masked_text(placeholders, "Harryn äiti here, Harry is ill") == "Harryn äiti here, Harry is ill"

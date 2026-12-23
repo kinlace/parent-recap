@@ -104,3 +104,25 @@ def test_a_folder_on_the_familys_computer_in_an_archived_brief_is_not_shown(head
 
 def test_a_tilde_that_is_no_folder_stays():
     assert AgentFilter(KIDS, []).text("about ~20 € each") == "about ~20 € each"
+
+
+# ── A child's name before a family word (#1365, option C)
+
+def test_a_child_named_before_a_family_word_is_a_classmate_wherever_the_batch_names_them():
+    posts = [{"source": "whatsapp", "sender": "Anna Vanhempi", "chat_name": "5B parents",
+              "body": "Eetun äiti tuo pullaa, 小明妈妈 tuo mehua"},
+             {"source": "whatsapp", "sender": "Kaisa", "chat_name": "5B parents",
+              "body": "Eetu ja 小明 voivat tulla klo 17, Harry myös"}]
+    agent = AgentFilter(KIDS, posts)
+
+    texts = [agent.text(p["body"]) for p in posts]
+
+    assert texts == ["classmate A:n äiti tuo pullaa, classmate B妈妈 tuo mehua",
+                     "classmate A ja classmate B voivat tulla klo 17, Harry myös"]
+
+
+def test_a_child_named_without_a_family_word_still_gets_through():
+    post = {"source": "whatsapp", "sender": "Anna Vanhempi", "chat_name": "5B parents",
+            "body": "Eetu forgot his hat at Harry's"}
+
+    assert AgentFilter(KIDS, [post]).text(post["body"]) == "Eetu forgot his hat at Harry's"

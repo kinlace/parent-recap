@@ -249,7 +249,8 @@ def third_parties(cfg: Config, messages: list[dict[str, Any]]) -> list[str]:
     that hold them: an email's display name with its address (an info@ address is no person's),
     the people who post in the WhatsApp groups, and the sender of a Wilma or any other message;
     and the people a message's text names after a label, such as the teacher of a Wilma exam
-    ("Teacher: ...") or the holder of the account a class asks parents to pay to ("Saaja: ...").
+    ("Teacher: ...") or the holder of the account a class asks parents to pay to ("Saaja: ..."),
+    or before a family word, as a child is named in "Eetun äiti" or "小明妈妈".
     The Household's Recipients are left out: an email from one of their addresses, and their own
     WhatsApp posts (ADR 0013). Calendar attendees aren't in the events the program reads."""
     own = {a.casefold() for a in (*(r.address for r in (*cfg.email.to, *cfg.email.weekend_to)),
@@ -263,7 +264,7 @@ def third_parties(cfg: Config, messages: list[dict[str, Any]]) -> list[str]:
                 names.append(f"{name} <{address}>")
         elif not (m.get("source") == "whatsapp" and (m.get("metadata") or {}).get("from_me")):
             names.append(sender)
-        names += ai_filter.labelled_people(m.get("body"))
+        names += [*ai_filter.labelled_people(m.get("body")), *ai_filter.named_children(m.get("body"))]
     return [n for n in names if n]
 
 
