@@ -2,7 +2,8 @@
 and the parent's browser drive it: discovery from /mcp's 401, ChatGPT's Client ID Metadata
 Document, PKCE, the address and the code the fake mailer got, consent, the token and its refresh,
 and then tool calls that read the Household of the address that got the code, and never another.
-Claude Code's document, whose loopback redirect URIs are taken on any port (#1198), too.
+Claude Code's document, whose loopback redirect URIs are taken on any port (#1198), too. And what
+the sign-in logs of a token request it refused (#1357).
 
 The service runs in-process with the household host's fake, as test_agent_service.py runs it: the
 sign-in learns whose Brief an address gets by running each Household's own Agent Connector. The
@@ -621,18 +622,22 @@ def test_a_refused_token_request_never_logs_a_code_a_token_a_verifier_or_an_addr
     caplog.set_level(logging.DEBUG)
     code = _code(g, agent)
     # A client that puts a secret where its id or its resource belongs.
-    for secret in (code, agent.verifier, PARENT, "parent%40example.com"):
+    dotted = "a1b2c3d4e5f6." * 4  # a verifier may have dots, as a host does
+    refused = 0
+    for secret in (code, agent.verifier, "A1b2" * 11, dotted, PARENT, "parent%40example.com"):
         for given in (secret, f"https://other.example/{secret}", f"https://other.example/c?x={secret}",
-                      f"https://{secret}@other.example/c", f"{CHATGPT}\n{secret}"):
+                      f"https://{secret}@other.example/c", f"https://{secret}/c", f"{CHATGPT}\n{secret}"):
             for name in ("client_id", "resource"):
-                g.post_form("/oauth/token", {"grant_type": "authorization_code", "code": "x", name: given})
+                r = g.post_form("/oauth/token", {"grant_type": "authorization_code", "code": "x", name: given})
+                assert r.status == 400
+                refused += 1
     tokens = agent.exchange(code).json()
     agent.refresh(tokens["refresh_token"])
-    agent.refresh(tokens["refresh_token"])
+    agent.refresh(tokens["refresh_token"])  # used before: refused
 
-    assert caplog.text.count("A token request was refused") == 41
-    for secret in (code, agent.verifier, *g.mail.codes(PARENT), tokens["access_token"], tokens["refresh_token"],
-                   PARENT, "parent%40example.com"):
+    assert caplog.text.count("A token request was refused") == refused + 1
+    for secret in (code, agent.verifier, "A1b2" * 11, dotted, *g.mail.codes(PARENT), tokens["access_token"],
+                   tokens["refresh_token"], PARENT, "parent%40example.com"):
         assert secret not in caplog.text
 
 

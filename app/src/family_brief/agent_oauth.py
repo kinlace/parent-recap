@@ -123,8 +123,9 @@ VERIFIER = re.compile(r"[A-Za-z0-9._~-]{43,128}")
 CHALLENGE = re.compile(r"[A-Za-z0-9_-]{43}")
 # What a log line shows of a client id or a resource a token request gives: an id we made, or a
 # plain URL. Never one with credentials, a query or an escape, which may hold an address, or with
-# a path segment of 43 characters, the length of our codes and tokens and a verifier's shortest.
-LOGGABLE = re.compile(r"c-[0-9a-f]{16}|https?://[a-z0-9.-]{1,200}(:[0-9]{1,5})?(/[a-z0-9._~-]{0,42}){0,10}",
+# a host or a path segment of 43 characters, the length of our codes and tokens and a verifier's
+# shortest.
+LOGGABLE = re.compile(r"c-[0-9a-f]{16}|https?://[a-z0-9.-]{1,42}(:[0-9]{1,5})?(/[a-z0-9._~-]{0,42}){0,10}",
                       re.IGNORECASE)
 # Why agent_grants.Refused says a code or refresh token wasn't redeemed, in the log's words.
 NOT_REDEEMED = {"unknown": "isn't known, or its grant is gone", "expired": "has expired",
@@ -878,7 +879,7 @@ class SignIn:
                      level: int = logging.INFO) -> None:
         """The one line a refused token request logs. Of what the client sent it has only what
         `_loggable` lets through: never a code, a token, a verifier or an address."""
-        grant_id = whose.id if isinstance(whose, Grant) else whose.grant if whose else ""
+        grant_id = whose.id if isinstance(whose, Grant) else whose.grant_id if whose else ""
         issued, asked = whose.client_id if whose else "", form.get("client_id", "")
         log.log(level, "A token request was refused: %s (grant %s, issued to client %s, asked by client %s)", why,
                 grant_id or "unknown", _loggable(issued) if issued else "unknown",

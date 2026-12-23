@@ -39,7 +39,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 try:
     import fcntl
@@ -87,8 +87,8 @@ class Refused:
     """Why a single-use token wasn't redeemed: it was "used" before, has "expired", or is
     "unknown", as every token of a grant that is gone is. With the grant it was of and the client
     it was issued to, unless it is unknown."""
-    why: str
-    grant: str = ""
+    why: Literal["used", "expired", "unknown"]
+    grant_id: str = ""
     client_id: str = ""
 
 
