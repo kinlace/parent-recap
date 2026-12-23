@@ -364,6 +364,10 @@ class Placeholders:
                 self._names.append(name)
         self._people_pattern = self._people()
 
+    def names_anyone(self, text: str) -> bool:
+        """Whether `text` has the name of a person given, in any of its Finnish case forms."""
+        return self._people_pattern is not None and self._people_pattern.search(text) is not None
+
     def _people(self) -> re.Pattern[str] | None:
         """One pattern for every form of every person given, the longest first, whose match groups
         line up with self._forms."""
