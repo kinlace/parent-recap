@@ -529,3 +529,14 @@ def test_the_forest_trip_and_photo_day_beside_a_personal_note_are_not_extra_even
                                     {"title": photo, "start": "2026-11-03"}])
         s = score_case(expect, wrong_day, TZ)
         assert s["events"]["predicted"] == 2, s
+
+
+def test_an_action_item_whose_message_gives_no_date_is_due_on_none():
+    # `by: none` in a case (#1361): a date the model made up is a wrong due date.
+    expect = {"action_items": [{"what": ["spare clothes"], "by": "none"}]}
+
+    def due_ok(by: str | None) -> int:
+        brief, _ = from_archive({"per_kid": [{"kid": "Mia", "action_items": [{"what": "Bring spare clothes", "by": by}]}]})
+        return score.score_case(expect, brief, "Europe/Helsinki")["actions"]["due_ok"]
+
+    assert (due_ok(None), due_ok("2026-10-07")) == (1, 0)

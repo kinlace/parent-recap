@@ -102,6 +102,7 @@ You translate the fixed text of a program that emails a Household a daily Brief 
   "personal_held_back": "🔒 It looked sensitive, so it was not sent to {assistant}. Read it where it came from.",
   "action_items": "✅ Action Items",
   "due": "by {date}",
+  "no_date": "no date given",
   "months": [
     "Jan",
     "Feb",

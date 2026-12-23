@@ -23,7 +23,7 @@ Something a parent should know, with no action required.
 _Avoid_: alert, info, 通知
 
 **Action Item** (zh 待办, fi hoidettava asia):
-Something a parent must do, with an absolute due date and an optional assignee. An event or schedule change is not an Action Item by itself, since getting the Kid there is implied; only something beyond showing up is (bring, pay, sign, reply, or arrange something unusual).
+Something a parent must do, with an absolute due date when the message gives one and an optional assignee. The Brief links it to its message where the Source has a link. An event or schedule change is not an Action Item by itself, since getting the Kid there is implied; only something beyond showing up is (bring, pay, sign, reply, or arrange something unusual).
 _Avoid_: task, todo, 家长要做的事
 
 **Don't Forget** (zh 还记得, fi muista):

@@ -41,7 +41,7 @@ class WeekItem:
     A Source's own event (`from_source`) keeps its words in every language, as the Brief's list of
     new events does; the rest is the model's text, which a translation translates. `refs` are the
     (Source, id) of what it comes from, a Message or a Source's event, for the Agent Connector to
-    cite; the Brief doesn't show them."""
+    cite; the Brief doesn't show them. `link` is where to read an Action Item's Message (#1361)."""
     day: date
     kid: str | None
     text: str
@@ -50,6 +50,7 @@ class WeekItem:
     due: bool = False
     from_source: bool = False
     refs: tuple[tuple[str, str], ...] = ()
+    link: str | None = None
 
 
 @dataclass
@@ -146,7 +147,8 @@ def items(days: list[date], source_events: Iterable[CalendarEvent], tonight: Bri
                 except ValueError:
                     continue
                 out.append(WeekItem(day, kid_of(section.kid), _unprefixed(a.what, prefixes), due=True,
-                                    refs=tuple((s, r) for r, got in (a.ref_sources or {}).items() for s in got)))
+                                    refs=tuple((s, r) for r, got in (a.ref_sources or {}).items() for s in got),
+                                    link=a.link))
         return out
 
     candidates = [

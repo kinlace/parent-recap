@@ -13,6 +13,7 @@ import logging
 import re
 from datetime import date
 
+from . import held_back
 from .ai_filter import LINK, LINK_CHARS
 from .brief import ActionItem, Brief, Citations, EarlierBrief
 from .brief_text import TEXT
@@ -83,6 +84,9 @@ def resolve(brief: Brief, messages: list[Message], upcoming_events: list[dict],
 
     _resolve_events(brief, messages)
     _resolve_calendar_changes(brief, messages, upcoming_events)
+    _resolve_undated(brief, {str(m.external_id) for m in messages} | {str(ev.get("id")) for ev in upcoming_events}
+                     | {str(ev.get("external_id")) for ev in already_captured}, earlier_briefs)
+    _link(brief, messages, earlier_briefs)
 
     counts = Citations()
     for entry in brief.entries():
@@ -101,6 +105,49 @@ def resolve(brief: Brief, messages: list[Message], upcoming_events: list[dict],
         else:
             counts.unverified += 1
     return counts
+
+
+def _resolve_undated(brief: Brief, tonight: set[str], earlier_briefs: list[EarlierBrief]) -> None:
+    """An Action Item without a date that cites nothing of `tonight`'s only repeats an earlier
+    Brief's (#1361). Told once is enough for one whose message gave no date, so it is dropped. One
+    that had a date gets it back, but only from the same Kid's item with the same words and a ref
+    in common: one letter often asks for several things, and another's date would be made up."""
+    earlier = [(kid.kid, a) for day in earlier_briefs for kid in day.kids for a in kid.action_items]
+
+    def repeats(item: ActionItem, kid: str | None) -> bool:
+        refs = set(item.refs or [])
+        if item.by or refs & tonight:
+            return False
+        worded = [(k, e) for k, e in earlier if _unprefixed(e.what) == _unprefixed(item.what)]
+        dates = {e.by for k, e in worded if k == kid and refs & set(e.refs or [])}
+        if len(dates) == 1:
+            item.by = dates.pop()
+        same = worded or [(k, e) for k, e in earlier if refs & set(e.refs or [])]
+        return item.by is None and bool(same) and all(e.by is None for _, e in same)
+
+    for kid in brief.kids:
+        kept = [a for a in kid.action_items if not repeats(a, kid.kid)]
+        if len(kept) < len(kid.action_items):
+            log.info("Dropped %d Action Items without a date that an earlier Brief told",
+                     len(kid.action_items) - len(kept))
+        kid.action_items = kept
+
+
+def _unprefixed(what: str) -> str:
+    return next((what[len(p):] for p in sorted(RE_REMINDER, key=len, reverse=True) if what.startswith(p)), what).strip()
+
+
+def _link(brief: Brief, messages: list[Message], earlier_briefs: list[EarlierBrief]) -> None:
+    """Give each Action Item the links to the Messages it cites, as their Sources gave them, never
+    the model's (#1361): tonight's, and for a re-reminder those its earlier item had."""
+    links = {r: link for day in earlier_briefs for kid in day.kids for a in kid.action_items
+             for r, link in (a.ref_links or {}).items()}
+    items = [a for kid in brief.kids for a in kid.action_items]
+    cited = {r for a in items for r in a.refs or []}
+    links |= {str(m.external_id): link for m in messages
+              if str(m.external_id) in cited and (link := held_back.link(m))}
+    for a in items:
+        a.ref_links = {r: links[r] for r in a.refs or [] if r in links}
 
 
 def _resolve_events(brief: Brief, messages: list[Message]) -> None:

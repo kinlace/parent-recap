@@ -118,7 +118,7 @@ def score_case(expect: dict[str, Any], brief: Brief | None, tz: str,
         "expected": required(exp_actions),
         "predicted": len(pairs) + extra,
         "matched": len(pairs),
-        "due_ok": sum(1 for e, (_, a) in pairs if "by" not in e or (a.by or "")[:10] == str(e["by"])),
+        "due_ok": sum(1 for e, (_, a) in pairs if "by" not in e or (a.by or "none")[:10] == str(e["by"])),
         "kid_ok": sum(1 for e, (kid, _) in pairs if _kid_ok(e.get("kid"), kid)),
     }
 

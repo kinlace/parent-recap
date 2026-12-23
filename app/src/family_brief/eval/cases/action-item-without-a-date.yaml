@@ -1,0 +1,60 @@
+covers: [action-item-date]
+note: >
+  Tuesday night. The teacher asks for a spare set of clothes and gives no date for it, in a letter
+  that does give a trip's date, and asks for a slip back by Friday (#1361). The clothes get no due date, the
+  slip Friday's. Monday's to-do without a date isn't told again.
+now: 2026-10-06T21:00:00+03:00
+messages:
+  - id: w-varavaatteet-1006
+    source: wilma
+    at: 2026-10-06T14:20:00+03:00
+    sender: Salonen Kirsi
+    subject: 1A kuulumisia
+    kid_hint: Eero
+    body: |
+      Hei 1A:n huoltajat,
+      Metsäretki on torstaina 15.10. Palauttakaa retken lupalappu perjantaihin mennessä.
+      Monelta oppilaalta puuttuvat varavaatteet. Lähettäkää kouluun varavaatteet nimellä
+      varustetussa pussissa.
+      Terveisin Kirsi
+earlier_briefs:
+  - date: "2026-10-05"
+    per_kid:
+      - kid: Aino
+        notices: []
+        action_items:
+          - what: 把旧报纸带到学校（美术课用）
+            who: 任一
+            refs: [w-lehdet-1005]
+            ref_sources: { w-lehdet-1005: [wilma] }
+            source: [wilma]
+            verified: true
+expect:
+  action_items:
+    - {
+        kid: Eero,
+        what:
+          [
+            varavaat,
+            vaihtovaat,
+            备用衣,
+            替换衣,
+            换洗衣,
+            spare,
+            change of clothes,
+          ],
+        by: none,
+      }
+    - {
+        kid: Eero,
+        what: [lupalap, lupalomak, 同意书, 许可, 回执, slip, permission],
+        by: 2026-10-09,
+      }
+  calendar_events:
+    - { title: [retk, 郊游, 远足, 森林, trip, forest], start: "2026-10-15" }
+  notices:
+    must_not:
+      - {
+          text: [sanomaleh, vanhoja lehti, 报纸, newspaper],
+          where: action_items,
+        }

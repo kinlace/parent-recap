@@ -48,8 +48,16 @@ class Notice(_Entry):
 @dataclass
 class ActionItem(_Entry):
     what: str
-    by: str | None = None
+    by: str | None = None  # None when the message gave no date (#1361)
     who: str | None = None
+    # The link to read each cited Message that has one at its Source (citations.resolve).
+    ref_links: dict[str, str] | None = None
+
+    @property
+    def link(self) -> str | None:
+        """Where a parent reads the Message it comes from: the first ref with a link."""
+        links = self.ref_links or {}
+        return next((links[r] for r in self.refs or [] if r in links), None)
 
 
 Entry = Union[Notice, ActionItem]
@@ -310,6 +318,13 @@ def _ref_sources(entry: dict[str, Any], archived: bool) -> dict[str, list[str]] 
     return {str(r): list(s or []) for r, s in value.items()} if isinstance(value, dict) else None
 
 
+def _ref_links(entry: Any) -> dict[str, str] | None:
+    """An archived Action Item's links, which only the program writes: https:// ones."""
+    value = entry.get("ref_links") if isinstance(entry, dict) else None
+    return {str(r): link for r, link in value.items() if isinstance(link, str) and link.startswith("https://")} \
+        if isinstance(value, dict) else None
+
+
 def _kids(value: Any, archived: bool) -> list[KidSection]:
     """per_kid as Kid sections, also when the model wrote it as an object keyed by Kid."""
     if isinstance(value, dict) and not {"kid", "notices", "action_items"} & value.keys():
@@ -337,6 +352,8 @@ def _items(value: Any, text_key: str, keys: tuple[str, ...], archived: bool) -> 
             fields.update(source=list(source) if isinstance(source, list) else None,
                           verified=item["verified"] if isinstance(item.get("verified"), bool) else None,
                           legacy=item.get("legacy") is True)
+            if text_key == "what":
+                fields["ref_links"] = _ref_links(item)
         out.append(fields)
     return out
 
@@ -426,7 +443,8 @@ def _entry_json(texts: dict[str, Any], entry: Entry, derived: bool) -> dict[str,
     out = {**texts, "refs": entry.refs}
     if derived:
         out.update(ref_sources=entry.ref_sources, source=entry.source, verified=entry.verified,
-                   legacy=entry.legacy or None)
+                   legacy=entry.legacy or None,
+                   ref_links=(entry.ref_links or None) if isinstance(entry, ActionItem) else None)
     return {k: v for k, v in out.items() if v is not None}
 
 

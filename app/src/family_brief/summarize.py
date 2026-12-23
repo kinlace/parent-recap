@@ -50,7 +50,7 @@ Output schema:
         {"text": "...", "refs": ["<external_id>"]}
       ],
       "action_items": [                 // things a parent has to do beyond showing up
-        {"what": "...", "by": "2026-04-20", "who": "$mom|$dad|$either", "refs": ["<external_id>"]}
+        {"what": "...", "by": "2026-04-20" | null, "who": "$mom|$dad|$either", "refs": ["<external_id>"]}
       ]
     }
   ],
@@ -78,7 +78,7 @@ Notes:
 - If an event is already in the existing Google Calendar events (similar title, close in time), do **not** add it again. upcoming_calendar_events holds the calendar's events of the next few days, and further ahead those this program added from earlier messages
 - If a message is vague or repeated, leave the calendar event out rather than report a wrong one
 - Say where a thing is as the message says, apart from the Source the message came through: a Wilma message about papers in the kotipostikansio (the paper home folder in the kid's school bag) doesn't put them in Wilma
-- The "by" of an action item must be an absolute date (YYYY-MM-DD), never "tomorrow" or "this week"
+- The "by" of an action item is an absolute date (YYYY-MM-DD), never "tomorrow" or "this week". Take it only from the message: a date it gives, or one worked out from its words and the day it was sent ("by Friday", "for Thursday's trip"). When the message gives no date for the thing to do, write null and never make one up, such as tomorrow or the end of the week: the Brief itself says that no date was given
 - When a message gives a school day's or an event's own times that differ from a usual day (a celebration, a show, an outing, a later start or an earlier end), give those times in a notice for that kid, even when the day is not tomorrow. An action item about the same day (bring, pack) doesn't replace that notice
 - Write each thing a message forbids as its own plain negative ("no outdoor shoes; socks alone are not enough either"), never as one "can't A or B" joined by "or", which also reads as "or B is allowed"
 - If an existing calendar event (upcoming_calendar_events, already_queued_for_calendar) disagrees with a message on time or place, say so in that kid's notices: what the calendar says and what the message says. Not when a teacher's message gives a different date or time: then the teacher's is the answer, never with the calendar's as a second option (as under School messages)
@@ -115,11 +115,12 @@ _RE_REMINDER_RULES: dict[ReReminders, str] = {
     "once": "An earlier action item due tomorrow, which today's messages don't show as done or cancelled, "
             "goes into today's action_items again: start its what with \"$reminder\", and keep that item's "
             "refs as they were (write [] if it had none). Don't list again those due on any other day: one "
-            "due later is reminded on the evening before it, and one due today or earlier is past",
+            "due later is reminded on the evening before it, and one due today or earlier is past. Never list again "
+            "one with no by",
     "daily": "An earlier action item due tomorrow or later, which today's messages don't show as done or "
              "cancelled, goes into today's action_items again, once, however many earlier Briefs have it: "
              "start its what with \"$reminder\", and keep that item's refs as they were (write [] if it had "
-             "none). Don't list again those due today or earlier: they are past",
+             "none). Don't list again those due today or earlier: they are past. Never list again one with no by",
 }
 
 

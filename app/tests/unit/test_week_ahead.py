@@ -132,6 +132,15 @@ def test_different_things_are_all_listed(other):
     assert len(got) == 2
 
 
+def test_an_action_item_keeps_its_link_and_one_without_a_date_is_on_no_day():
+    tonight = brief([("Mia", "Sign the slip", "2026-09-29"), ("Mia", "Bring spare clothes", None)])
+    for a in tonight.kids[0].action_items:
+        a.refs, a.ref_links = ["w-1"], {"w-1": "https://espoo.inschool.fi/messages/1"}
+
+    assert [(i.text, i.link) for i in week(tonight=tonight)] == \
+        [("Sign the slip", "https://espoo.inschool.fi/messages/1")]
+
+
 def test_two_different_deadlines_on_one_day_are_both_listed():
     tonight = brief([("Mia", "Pay the trip", "2026-09-29"), ("Mia", "Sign the slip", "2026-09-29")])
     assert len(week(tonight=tonight)) == 2

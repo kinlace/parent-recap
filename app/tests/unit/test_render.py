@@ -34,11 +34,14 @@ COVERAGE = {"gmail": {"count": 2, "error": None}, "myclub": {"count": 1, "error"
 
 def written(reply: dict, sources: dict[str, str]) -> Brief:
     """`reply` as the run hands it on: each Action Item and event with the Sources its refs cite,
+    each Action Item with the links to its emails,
     and, since the golden nights are a Sunday's, the Week Ahead made from it (ADR 0053)."""
     brief = parse(copy.deepcopy(reply))
     for kid in brief.kids:
         for a in kid.action_items:
             a.source = sorted({sources[r] for r in a.refs or []})
+            a.ref_links = {r: f"https://mail.google.com/mail/u/0/#search/rfc822msgid:{r}@mail.gmail.com"
+                           for r in a.refs or [] if sources[r] == "gmail"}
     for ev in brief.events:
         assert ev.refs
         ev.external_id, ev.source = ev.refs[0], sources[ev.refs[0]]
@@ -658,13 +661,13 @@ def test_each_event_is_an_ics_file_of_its_own_so_gmail_lists_them_all(count, las
 
 def _with_reminders(t: BriefText) -> Brief:
     """A Kid with tonight's new Action Item and a re-reminder due tomorrow, Monday the 28th, and a
-    Household re-reminder with no due date, which is tomorrow's too."""
+    Household re-reminder with a due date that can't be read, which is tomorrow's too."""
     return parse({"per_kid": [
         {"kid": "Mia", "action_items": [
             {"what": "Sign the retki permission slip", "by": "2026-09-29", "who": "Either"},
             {"what": f"{t.re_reminder}Floorball tournament: bring sportswear and indoor shoes",
              "by": "2026-09-28", "who": "Mom"}]},
-        {"kid": t.household, "action_items": [{"what": f"{t.re_reminder}Pay the class fee"}]},
+        {"kid": t.household, "action_items": [{"what": f"{t.re_reminder}Pay the class fee", "by": "soon"}]},
     ], "message_digest": "**Mia**\n- A retki on Thursday"})
 
 
@@ -720,6 +723,39 @@ def test_a_re_reminder_due_after_the_coming_week_says_its_date_not_only_its_week
 
     assert "• Mon 5 Oct: Mia, Order the class photos" in mail.text
     assert "• Sat: Mia, Return the library books" in mail.text
+
+
+@pytest.mark.parametrize("language, dated, undated, reminder, opens", [
+    ("en", "(Mia) · by Tue 29 Sep · Either · Wilma", "(Mia) · no date given · Wilma",
+     "no date given: Mia, Return the books", "open it"),
+    ("zh", "(Mia) · by 9月29日 周二 · Either · Wilma", "(Mia) · 消息没写日期 · Wilma",
+     "消息没写日期：Mia，Return the books", "打开原文"),
+    ("fi", "(Mia) · viimeistään ti 29.9. · Either · Wilma", "(Mia) · päivämäärää ei annettu · Wilma",
+     "päivämäärää ei annettu: Mia, Return the books", "avaa viesti"),
+])
+def test_an_action_item_links_to_its_message_and_says_when_no_date_was_given(language, dated, undated, reminder,
+                                                                             opens):
+    t = TEXT[language]
+    brief = parse({"per_kid": [{"kid": "Mia", "action_items": [
+        {"what": "Sign the slip", "by": "2026-09-29", "who": "Either", "refs": ["w"]},
+        {"what": "Bring spare clothes", "refs": ["other"]},
+        {"what": f"{t.re_reminder}Return the books", "refs": ["w"]}]}]})
+    link = "https://espoo.inschool.fi/!7731905/messages/812?a=1&b=2"
+    for a in brief.kids[0].action_items:
+        a.source, a.ref_links = ["wilma"], {"w": link}
+    brief.week = [week_ahead.WeekItem(date(2026, 9, 29), "Mia", "Sign the slip", due=True, link=link)]
+    night = brief_of(brief, t, created=[], ics_events=[])
+
+    [mail] = mails(render.brief(night, [render.Version(t, [PARENT], night.brief)], []))
+
+    for line in (f"• Sign the slip {dated} · {link}\n", f"• Bring spare clothes {undated}\n",
+                 f"• {reminder} · {link}\n", f"• ✅ Sign the slip (Mia) · {link}\n"):
+        assert line in mail.text
+    anchor = f' · <a href="{html.escape(link)}">{opens}</a>'
+    for item in (f"<li>Sign the slip<small style='color:#666'> {dated}{anchor}</small></li>",
+                 f"<li>Bring spare clothes<small style='color:#666'> {undated}</small></li>",
+                 f"<li>{reminder}{anchor}</li>", f"<li>✅ Sign the slip (Mia){anchor}</li>"):
+        assert item in mail.html
 
 
 def test_an_evening_with_no_re_reminders_has_no_block():

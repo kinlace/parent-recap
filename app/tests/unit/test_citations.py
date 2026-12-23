@@ -13,9 +13,9 @@ from family_brief.collectors.base import Message
 
 
 def msg(source: str, ext_id: str, minute: int = 0, body: str = "", subject: str | None = None,
-        url: str | None = None) -> Message:
+        url: str | None = None, metadata: dict | None = None) -> Message:
     return Message(source=source, external_id=ext_id, timestamp=datetime(2026, 9, 27, 18, minute, tzinfo=timezone.utc),
-                   subject=subject, body=body, url=url)
+                   subject=subject, body=body, url=url, metadata=metadata or {})
 
 
 MESSAGES = [msg("wilma", "w-55"), msg("whatsapp", "wa-2"), msg("gmail", "g-101")]
@@ -26,8 +26,8 @@ def brief(notices: list | None = None, action_items: list | None = None, events:
                   "calendar_events": events or []})
 
 
-def earlier(*action_items: object) -> list[EarlierBrief]:
-    return [EarlierBrief.from_json({"date": "2026-09-26", "per_kid": [{"kid": "Leo", "action_items": list(action_items)}]})]
+def earlier(*action_items: object, kid: str = "Leo") -> list[EarlierBrief]:
+    return [EarlierBrief.from_json({"date": "2026-09-26", "per_kid": [{"kid": kid, "action_items": list(action_items)}]})]
 
 
 # ── Notices and Action Items
@@ -143,8 +143,8 @@ def test_a_night_cancels_at_most_three_events_and_leaves_the_rest():
 
 
 EARLIER = earlier(
-    {"what": "books", "refs": ["g-90"], "ref_sources": {"g-90": ["gmail"]}},
-    {"what": "fee", "refs": ["g-404", "wa-7"], "ref_sources": {"wa-7": ["whatsapp"]}},
+    {"what": "books", "by": "2026-09-28", "refs": ["g-90"], "ref_sources": {"g-90": ["gmail"]}},
+    {"what": "fee", "by": "2026-09-28", "refs": ["g-404", "wa-7"], "ref_sources": {"wa-7": ["whatsapp"]}},
     {"what": "odd", "refs": [], "ref_sources": ["not", "a", "dict"]},
 )
 
@@ -163,7 +163,7 @@ def test_a_re_reminder_borrows_only_the_refs_that_resolved_back_then():
 
 @pytest.mark.parametrize("old_item", [{"what": "books"}, "books"], ids=["without refs", "a bare string"])
 def test_an_unverified_re_reminder_is_legacy_while_old_shape_briefs_are_fed_in(old_item):
-    b = brief(action_items=[{"what": "（再提醒）books", "refs": []}, {"what": "new bag", "refs": []},
+    b = brief(action_items=[{"what": "（再提醒）books", "by": "2026-09-28", "refs": []}, {"what": "new bag", "refs": []},
                             {"what": "Muistutus ei", "refs": []}])
 
     counts = resolve(b, [], [], [], earlier(old_item))
@@ -173,11 +173,82 @@ def test_an_unverified_re_reminder_is_legacy_while_old_shape_briefs_are_fed_in(o
 
 
 def test_a_re_reminder_of_an_uncited_new_shape_item_is_not_legacy():
-    b = brief(action_items=[{"what": "（再提醒）fee", "refs": []}])
+    b = brief(action_items=[{"what": "（再提醒）fee", "by": "2026-09-28", "refs": []}])
 
     counts = resolve(b, [], [], [], earlier({"what": "fee", "refs": []}))
 
     assert counts == Citations(entries=1, unverified=1, legacy=0)
+
+
+# ── The link to an Action Item's Message, and one without a date (#1361)
+
+GMAIL_LINK = "https://mail.google.com/mail/u/0/#search/rfc822msgid:retki@kilo.example.fi"
+WILMA_LINK = "https://espoo.inschool.fi/!7731905/messages/812"
+LINKED = [
+    msg("gmail", "g-1", url=GMAIL_LINK), msg("whatsapp", "wa-1"), msg("gmail", "g-2", url="javascript:alert(1)"),
+    msg("wilma", "w-1", metadata={"wilma_kind": "message", "raw_id": 812, "student_number": "7731905",
+                                  "wilma_url": "https://espoo.inschool.fi"})]
+
+
+def action_items(b: Brief) -> list:
+    return [a for kid in b.kids for a in kid.action_items]
+
+
+def test_an_action_item_links_to_the_first_message_it_cites_whose_source_has_a_link():
+    b = brief(action_items=[
+        {"what": "sign", "refs": ["wa-1", "w-1", "g-1"]}, {"what": "pay", "refs": ["g-1"]},
+        {"what": "bring", "refs": ["wa-1"]}, {"what": "odd", "refs": ["g-2", "nope"]}, {"what": "uncited"},
+        # A link the model writes itself is never read.
+        {"what": "steered", "refs": ["wa-1"], "link": "https://evil.example", "ref_links": {"wa-1": "https://evil.example"}},
+    ])
+
+    resolve(b, LINKED, [], [], [])
+
+    assert [a.link for a in action_items(b)] == [WILMA_LINK, GMAIL_LINK, None, None, None, None]
+
+
+def test_a_re_reminder_keeps_the_link_its_earlier_item_had():
+    b = brief(action_items=[{"what": "（再提醒）books", "by": "2026-09-28", "refs": ["wa-9", "g-90"]},
+                            {"what": "fee", "by": "2026-09-28", "refs": ["wa-9"]}])
+
+    resolve(b, [], [], [], earlier({"what": "books", "by": "2026-09-28", "refs": ["wa-9", "g-90"],
+                                    "ref_links": {"g-90": GMAIL_LINK}}))
+
+    assert [a.link for a in action_items(b)] == [GMAIL_LINK, None]
+
+
+def test_an_action_item_without_a_date_is_told_once():
+    before = earlier({"what": "bring spare clothes", "refs": ["w-9"]},
+                     {"what": "return the slip", "by": "2026-09-28", "refs": ["w-8"]}, kid="Mia")
+    b = brief(action_items=[
+        {"what": "(Reminder) bring spare clothes", "refs": ["w-9"]},   # as it was
+        {"what": "pack spare clothes", "refs": ["w-9"]},               # in other words
+        {"what": "bring spare clothes", "refs": ["w-9", "w-1"]},       # a message tonight asks again
+        {"what": "bring spare clothes", "by": "2026-09-30", "refs": ["w-9"]},
+        {"what": "(Reminder) return the slip", "refs": ["w-8"]},       # the model lost its date
+        {"what": "something new", "refs": []},
+    ])
+
+    counts = resolve(b, LINKED, [], [], before)
+
+    assert [(a.what, a.by) for a in action_items(b)] == [
+        ("bring spare clothes", None), ("bring spare clothes", "2026-09-30"),
+        ("(Reminder) return the slip", "2026-09-28"), ("something new", None)]
+    assert counts.entries == 4
+
+
+@pytest.mark.parametrize("kid, item", [
+    ("Mia", {"what": "bring spare clothes", "refs": ["w-9"]}),  # the same letter's other request
+    ("Mia", {"what": "return the slip", "refs": ["w-8"]}),      # the same words about another letter
+    ("Leo", {"what": "return the slip", "refs": ["w-9"]}),      # the other Kid's
+], ids=["other words", "other message", "other kid"])
+def test_a_to_do_without_a_date_never_gets_another_ones(kid, item):
+    before = earlier({"what": "return the slip", "by": "2026-09-28", "refs": ["w-9"]}, kid="Mia")
+    b = parse({"per_kid": [{"kid": kid, "notices": [], "action_items": [item]}]})
+
+    resolve(b, [], [], [], before)
+
+    assert [(a.what, a.by) for a in action_items(b)] == [(item["what"], None)]
 
 
 # ── Calendar events
