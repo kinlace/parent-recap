@@ -2,8 +2,8 @@
 
 mask() takes any JSON-like payload, such as a list of messages or a prompt's whole payload, and
 returns a copy in which phone numbers, email addresses (also the address in `Name <address>`),
-links and bank accounts (IBANs) are opaque placeholders such as ⟦P1⟧, ⟦E1⟧, ⟦L1⟧ and ⟦A1⟧, together with the Placeholders that
-map them back. People the caller names with Placeholders.add_people become ⟦N1⟧ and so on, in
+links and bank accounts (IBANs) are opaque placeholders such as ⟦P1⟧, ⟦E1⟧, ⟦L1⟧ and ⟦A1⟧,
+together with the Placeholders that map them back. People the caller names with Placeholders.add_people become ⟦N1⟧ and so on, in
 their Finnish case forms too (Maijalle as ⟦N1⟧:lle). INSTRUCTION tells the model to copy them
 unchanged, and restore() puts the real values back in its reply: for a person, the exact text the
 placeholder stood for where the model copied it. A placeholder the model changed
@@ -36,9 +36,9 @@ KINDS = {"P": "phone", "E": "email", "L": "link", "A": "bank account", "N": "per
 IDS = frozenset({"id", "external_id", "refs", "replaces"})
 
 # For the model's instructions, wherever a payload has placeholders.
-INSTRUCTION = ("People's names (other than the kids'), phone numbers, email addresses, links and bank accounts "
-               "are placeholders such as ⟦N1⟧, ⟦P1⟧, ⟦E1⟧, ⟦L1⟧ and ⟦A1⟧, and the program puts the real ones back. Copy each one you "
-               "use exactly as written, with its brackets: never translate, reformat or renumber it, and never "
+INSTRUCTION = ("People's names (other than the kids'), phone numbers, email addresses, links and bank "
+               "accounts are placeholders such as ⟦N1⟧, ⟦P1⟧, ⟦E1⟧, ⟦L1⟧ and ⟦A1⟧, and the program puts the "
+               "real ones back. Copy each one you use exactly as written, with its brackets: never translate, reformat or renumber it, and never "
                "make one up. A placeholder is the same person or value wherever it stands. In Finnish, a case "
                "ending goes after a person's placeholder with a colon, as in ⟦N1⟧:lle")
 
@@ -61,12 +61,33 @@ _PHONE = (r"(?<![A-Za-z0-9+])(?:"
           r"|\(?0[0-9]{1,3}\)?[ -]?[0-9]{2,4}(?:[ -]?[0-9]{2,4}){1,3}"
           r"|1[3-9][0-9][ -]?[0-9]{4}[ -]?[0-9]{4}"
           r")(?![A-Za-z0-9])")
-# A bank account as an IBAN (FI21 1234 5600 0007 85), in capitals, with or without its spaces: a
-# class's bake sale or trip asks parents to pay to a parent's own account. Before the phone numbers,
-# whose pattern would otherwise take the digits after the country code.
-_IBAN = r"(?-i:(?<![A-Za-z0-9])[A-Z]{2}[0-9]{2}(?: ?[0-9A-Z]{4}){2,7}(?: ?[0-9A-Z]{1,3})?(?![A-Za-z0-9]))"
-_CONTACT = re.compile(rf"(?P<E>{_EMAIL})|(?P<L>{LINK})|(?P<A>{_IBAN})|(?P<P>{_PHONE})", re.IGNORECASE)
-_IBAN_DIGITS = 12  # fewer digits than this is a code such as a team's or a room's, not an account
+# A bank account as an IBAN (FI21 1234 5600 0007 85): a class's bake sale or trip asks parents to
+# pay to a parent's own account. Its groups may be apart by spaces (also non-breaking ones, as text
+# copied from a web page has them) or hyphens; in small letters only an account of digits counts,
+# so a word is never taken for a group. A match is an account only if its check digits say so
+# (is_iban), so an order code or a serial number that looks like one stays, and its digits are
+# left to the other patterns ("op 06-12345678" is a phone number). Accounts are found before the
+# other contact details, whose phone pattern would otherwise take the digits after the country code.
+_IBAN_GAP = "[ \u00a0-]{0,2}"
+_IBAN = (rf"(?<![A-Za-z0-9])(?:(?-i:[A-Z]{{2}}){_IBAN_GAP}[0-9]{{2}}(?:{_IBAN_GAP}(?-i:[0-9A-Z]{{4}})){{2,7}}"
+         rf"(?:{_IBAN_GAP}(?-i:[0-9A-Z]{{1,3}}))?"
+         rf"|[A-Za-z]{{2}}{_IBAN_GAP}[0-9]{{2}}(?:{_IBAN_GAP}[0-9]{{4}}){{2,7}}(?:{_IBAN_GAP}[0-9]{{1,3}})?)"
+         r"(?![A-Za-z0-9])")
+_ACCOUNT = re.compile(_IBAN)
+# An RF payment reference (RF18 5390 0754 7034), which a parent pays with: it stays as it is, and
+# its digits are no phone number.
+_REFERENCE = r"(?<![A-Za-z0-9])(?-i:RF)[0-9]{2}(?:[ \u00a0]?[0-9A-Za-z]{1,4}){1,6}(?![A-Za-z0-9])"
+_CONTACT = re.compile(rf"(?P<E>{_EMAIL})|(?P<L>{LINK})|(?P<R>{_REFERENCE})|(?P<P>{_PHONE})", re.IGNORECASE)
+
+
+def is_iban(text: str) -> bool:
+    """Whether `text` is a bank account: an IBAN whose check digits add up (ISO 13616's mod 97).
+    An RF payment reference (ISO 11649) adds up the same way and stays: a parent pays with it."""
+    compact = re.sub(r"[ \u00a0-]", "", text).upper()
+    if not 15 <= len(compact) <= 34 or compact.startswith("RF"):
+        return False
+    return int("".join(str(int(c, 36)) for c in compact[4:] + compact[:4])) % 97 == 1
+
 _PHONE_DIGITS = range(7, 16)
 
 # Finnish case endings and clitics a name may carry (Maijan, Maijalle, Maijaan, Maijallekin).
@@ -145,31 +166,45 @@ _BRACKETED = re.compile(r"[(（\[【<][^)）\]】>]*[)）\]】>]")
 
 
 # Labels a message writes a person's name after, on a line of its own ("Teacher: Maija Virtanen",
-# "Saaja/receiver: Maija Virtanen", "收款人：王小明"): Wilma's exam list gives its teacher so, and a
-# class's payment details give the account's holder so. The words that say what the person is
-# go with the name, so the agent connector reads them as one ("teacher C").
-_LABEL_ROLES = {"teacher": "Teacher", "opettaja": "Teacher", "lärare": "Teacher", "老师": "Teacher",
-                "coach": "Coach", "valmentaja": "Coach", "ohjaaja": "Coach", "tränare": "Coach", "教练": "Coach"}
-_LABEL_PEOPLE = frozenset("""saaja receiver payee recipient beneficiary maksunsaaja tilinomistaja kontohavare
-    mottagare yhteyshenkilö contact kontaktperson 收款人 联系人 户名""".split()) | frozenset(_LABEL_ROLES)
+# "Saaja/receiver: Maija Virtanen", "**Opettaja:** Maija Virtanen (5B)", "收款人：王小明"): Wilma's
+# exam list gives its teacher so, and a class's payment details give the account's holder so. The
+# words that say what the person is go with the name, so the agent connector reads them as one
+# ("teacher C").
+_TEACHER_LABELS = "teacher opettaja luokanopettaja luokanvalvoja rehtori lärare rektor 老师 班主任".split()
+_LABEL_ROLES = {**dict.fromkeys(_TEACHER_LABELS, "Teacher"),
+                **dict.fromkeys("coach valmentaja ohjaaja tränare 教练".split(), "Coach")}
+_LABEL_PEOPLE = frozenset("""saaja receiver payee recipient beneficiary maksunsaaja tilinomistaja omistaja
+    kontohavare mottagare betalningsmottagare yhteyshenkilö contact kontaktperson 收款人 联系人 户名""".split()
+                          ) | frozenset(_LABEL_ROLES)
 _LABELLED = re.compile(
-    rf"^[ \t•*·-]*(?P<label>[^\W\d_]+(?:[ /][^\W\d_]+){{0,2}})[ \t]*[:：][ \t]*"
+    rf"^[ \t•*·-]*(?P<label>[^\W\d_]+(?:[ /][^\W\d_]+){{0,2}})[ \t*]*(?:[:：]|[ \t]+[-–][ \t]+)[ \t*]*"
     rf"(?P<name>[A-ZÀ-ÖØ-Þ][{_NAME_LETTERS}'’.-]*(?:[ \t]+[A-ZÀ-ÖØ-Þ][{_NAME_LETTERS}'’.-]*){{0,3}}"
-    rf"|[{_CJK}]{{2,4}})[ \t]*$", re.MULTILINE)
+    rf"|[{_CJK}]{{2,4}})[ \t]*(?:[(（][^)）\n]*[)）])?[ \t\r]*$", re.MULTILINE)
+# What a label may have after it that is no one's name: a substitute, "all", "to be announced".
+_NOT_A_NAME = frozenset("""sijainen sijaisopettaja sijais all kaikki everyone tba tbd tbc ingen inga none ei
+    wilma avoin open vapaa myöhemmin later ilmoitetaan undervisning opetus liikunta""".split())
+# Characters a Chinese name doesn't have, which the words after a label do (下周再说, 班主任).
+_NOT_IN_A_CJK_NAME = set("的了再说周下上请见待定无班主任老师家长同学全体各位们我你他她这那")
 
 
 def labelled_people(text: str | None) -> list[str]:
     """The people `text` names after a label that says a person follows, each line's own, as
     display names: "Teacher Maija Virtanen" for "Opettaja: Maija Virtanen", "Maija Virtanen" for
     "Saaja/receiver: Maija Virtanen". A line with more than a name after its label, such as a
-    phone number or a sentence, names no one here."""
+    phone number or a sentence, names no one here, nor do words such as "Sijainen" or "TBA"."""
     out = []
     for m in _LABELLED.finditer(text or ""):
         words = [w.casefold() for w in re.split(r"[ /]", m.group("label"))]
         if not any(w in _LABEL_PEOPLE for w in words):
             continue
+        name = m.group("name")
+        if re.match(f"[{_CJK}]", name):
+            if _NOT_IN_A_CJK_NAME & set(name):
+                continue
+        elif any(w.casefold().strip(".") in _NOT_A_NAME | _ROLES or _organisation(w) for w in name.split()):
+            continue
         role = next((_LABEL_ROLES[w] for w in words if w in _LABEL_ROLES), "")
-        out.append(f"{role} {m.group('name')}".strip())
+        out.append(f"{role} {name}".strip())
     return out
 
 
@@ -532,14 +567,15 @@ class Placeholders:
         def replace(m: re.Match[str]) -> str:
             kind = m.lastgroup or ""
             found = m.group()
+            if kind == "R":
+                return found
             if kind == "L":  # a full stop or comma after a link ends the sentence, not the link
                 value = found.rstrip(".,;:!?")
                 return self._token(kind, value) + found[len(value):]
             if kind == "P" and sum(c.isdigit() for c in found) not in _PHONE_DIGITS:
                 return found
-            if kind == "A" and sum(c.isdigit() for c in found) < _IBAN_DIGITS:
-                return found
             return self._token(kind, found)
+        text = _ACCOUNT.sub(lambda m: self._token("A", m.group()) if is_iban(m.group()) else m.group(), text)
         return self._mask_people(_CONTACT.sub(replace, text))
 
     def restore_text(self, text: str, words: Mapping[str, str]) -> str:
@@ -555,6 +591,8 @@ class Placeholders:
             if other_brackets and f"{kind}{number}" in self._as_written:
                 return m.group()
             token = f"⟦{kind}{number}⟧"
+            if other_brackets and kind == "A" and token not in self._values:
+                return m.group()  # [A2] and (A1) are language levels, as school mail writes them
             if token not in self._values:
                 log.warning("The model changed a placeholder so it can't be put back (%r); "
                             "the Brief says what kind of value it was", m.group())

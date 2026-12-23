@@ -268,12 +268,42 @@ def test_a_bank_account_becomes_a_placeholder_that_the_reply_turns_back():
 
 
 @pytest.mark.parametrize("text", [
-    "Team P2017 plays at 10",           # a team's code
-    "Room AB12 CDEF",                  # too few digits for an account
-    "fi21 1234 5600 0007 85",          # an IBAN is written in capitals
+    "fi21 1234 5600 0007 85",                      # in small letters
+    "FI21\u00a01234\u00a05600\u00a00007\u00a085",    # with non-breaking spaces, copied from a web page
+    "FI21-1234-5600-0007-85",
+    "FI 21 1234  5600 0007 85",
+    "DE89 3704 0044 0532 0130 00",
+    "GB82 WEST 1234 5698 7654 32",
+    "SE45 5000 0000 0583 9825 7466.",
+])
+def test_a_bank_account_is_masked_however_it_is_spaced_or_written(text):
+    placeholders = ai_filter.Placeholders()
+    masked = masked_text(placeholders, text)
+
+    assert masked.rstrip(".") == "⟦A1⟧"
+    assert placeholders.restore_text(masked, {}) == text
+
+
+@pytest.mark.parametrize("text", [
+    "Team P2017 plays at 10",                  # a team's code
+    "Room AB12 CDEF",                          # too few digits for an account
+    "Viitenumero: RF18 5390 0754 7034",        # a payment reference, which a parent pays with
+    "Order SE12 3456 7890 1234",               # a code whose check digits are no account's
 ])
 def test_a_code_that_only_looks_like_a_bank_account_stays(text):
-    assert "⟦A" not in masked_text(ai_filter.Placeholders(), text)
+    assert masked_text(ai_filter.Placeholders(), text) == text
+
+
+def test_a_phone_number_that_starts_like_a_bank_account_is_a_phone_number():
+    assert masked_text(ai_filter.Placeholders(), "Bel juf op 06-12345678.") == "Bel juf op ⟦P1⟧."
+
+
+def test_a_language_level_in_brackets_in_the_reply_stays():
+    placeholders = ai_filter.Placeholders()
+    masked_text(placeholders, "Kielivalinta perjantaihin")
+
+    assert placeholders.restore_text("Kielet [A2] ja 【A1】 (B1)", {"bank account": "a bank account"}) == \
+        "Kielet [A2] ja 【A1】 (B1)"
 
 
 @pytest.mark.parametrize("text, expected", [
@@ -291,6 +321,24 @@ def test_a_code_that_only_looks_like_a_bank_account_stays(text):
     ("Contact: call 040 123 4567 after six", []),
     ("Teacher: will tell you tomorrow", []),
     ("Viestiksi/Message:\n Leipomo, lapsen nimi", []),
+    # Other ways to write the label, and an email's line ends
+    ("Opettaja: Ilmari Esimerkki\r\nAika: 9.00", ["Teacher Ilmari Esimerkki"]),
+    ("Opettaja - Ilmari Esimerkki", ["Teacher Ilmari Esimerkki"]),
+    ("**Opettaja:** Ilmari Esimerkki", ["Teacher Ilmari Esimerkki"]),
+    ("Teacher: Ilmari Esimerkki (5B)", ["Teacher Ilmari Esimerkki"]),
+    ("Luokanvalvoja: Ilmari Esimerkki", ["Teacher Ilmari Esimerkki"]),
+    ("Tilin omistaja: Kaisa Malli", ["Kaisa Malli"]),
+    ("Betalningsmottagare: Åsa Öberg", ["Åsa Öberg"]),
+    ("班主任：王小明", ["Teacher 王小明"]),
+    # Words after a label that are no one's name
+    ("Lärare: Ingen Undervisning", []),
+    ("Opettaja: Sijainen", []),
+    ("Teacher: All", []),
+    ("Teacher: TBA", []),
+    ("Contact: Wilma", []),
+    ("联系人：班主任", []),
+    ("老师：下周再说", []),
+    ("Huom - Tärkeä Asia", []),
 ])
 def test_the_people_a_text_names_after_a_label_are_found(text, expected):
     assert ai_filter.labelled_people(text) == expected

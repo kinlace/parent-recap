@@ -618,3 +618,28 @@ def test_with_the_ai_filter_off_the_model_gets_the_messages_as_they_are(harness)
     for value in [*CONTACT_DETAILS, GMAIL_LINK, STUDENT_NUMBER]:
         assert value in prompt
     assert "⟦" not in prompt and "⟦" not in harness.model_calls[0].system_prompt
+
+
+def test_a_payees_name_and_bank_account_reach_the_model_as_placeholders_and_the_parent_as_written(harness):
+    harness.config["summary_language"] = "en"
+    body = ("Leivonnaismyyjäiset perjantaina / bake sale on Friday\r\n"
+            "Maksu tilille FI21\u00a01234\u00a05600\u00a00007\u00a085\r\nSaaja/receiver: Kaisa Malli-Testinen\r\n")
+    harness.sources = {"whatsapp": [msg("whatsapp", "1:601", "2026-09-27T19:00:00+03:00", body,
+                                        sender="Anna", chat="3B parents", kid="Mia")]}
+
+    def reply(prompt: str) -> dict:
+        masked = {m["external_id"]: m["body"] for m in json.loads(prompt[prompt.index("\n{") + 1:])["messages"]}
+        account = re.search(r"⟦A\d+⟧", masked["1:601"]).group()
+        payee = re.search(r"receiver: (⟦N\d+⟧)", masked["1:601"]).group(1)
+        return {"per_kid": [{"kid": "Mia", "notices": [], "action_items": [
+            {"what": f"Pay for the bake sale to {account} ({payee})", "by": "2026-10-02", "who": "Either",
+             "refs": ["1:601"]}]}]}
+    harness.model_reply = reply
+
+    assert harness.run() == 0
+
+    prompt = harness.model_prompt(0)
+    assert "1234" not in prompt and "Malli" not in prompt and "Kaisa" not in prompt
+    [email] = harness.sent
+    assert "Pay for the bake sale to FI21\u00a01234\u00a05600\u00a00007\u00a085 (Kaisa Malli-Testinen)" in email.text
+    assert "⟦" not in email.html

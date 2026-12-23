@@ -90,6 +90,10 @@ def test_a_payees_name_and_bank_account_are_placeholders_in_the_message_and_the_
     "⚠️ 今日 LLM 总结失败，以下是原始消息清单（详见 ~/FamilyBrief 归档）：",
     "⚠️ Tonight's Digest could not be written (all of them are in the archive in /Users/someone/ParentRecap):",
     r"(the archive is in C:\Users\someone\ParentRecap)",
+    "(in /Users/Kaisa someone/ParentRecap/2026-10-25.html)",
+    r"(in C:\Users\Kaisa someone\ParentRecap\2026-10-25.html)",
+    r"(in c:\users\someone\ParentRecap)",
+    "(in /home/someone/Parent Recap/ParentRecap/2026-10-25.html)",
 ])
 def test_a_folder_on_the_familys_computer_in_an_archived_brief_is_not_shown(header):
     text = AgentFilter(KIDS, []).text(header)

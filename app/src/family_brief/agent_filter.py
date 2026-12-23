@@ -38,8 +38,10 @@ _BY_SOURCE: dict[str, Role] = {"wilma": "teacher", "whatsapp": "parent", "myclub
 _CONTACT_WORDS = {"P": "phone", "E": "email", "L": "link", "A": "bank account"}
 # A folder on the family's computer, which an archived Brief may name ("~/FamilyBrief"): it says
 # where the Household keeps its archive, and its user name, which is often the parent's own.
-_LOCAL_PATH = re.compile(r"(?<![\w/])(?:~(?=/)|/Users/[^/\s]+|/home/[^/\s]+|[A-Za-z]:\\Users\\[^\\\s]+)"
-                         r"(?:[/\\][^\s)）,，。:：;]*)?")
+_PATH_PART = (r"(?:[^\s/\\]+(?: [^\s/\\]+){1,3}(?=[/\\])"  # one with spaces, when a separator follows it
+              r"|[^\s/\\)）,，。:：;]+)")
+_LOCAL_PATH = re.compile(rf"(?<![\w/])(?:~(?=/)|/(?i:users|home)/{_PATH_PART}|[A-Za-z]:\\(?i:users)\\{_PATH_PART})"
+                         rf"(?:[/\\]{_PATH_PART}?)*")
 _LOCAL_FOLDER = "[a folder on the family's computer]"
 _ANY = re.compile(r"⟦([NPELA])(\d+)⟧(?::([^\W\d_]+))?")
 
