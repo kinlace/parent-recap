@@ -8,14 +8,14 @@ import logging
 import math
 import time
 import traceback
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Literal
 from zoneinfo import ZoneInfo
 
-from . import (ai_filter, gateway, held_back, languages, last_run, llm, personal_notes, private_files, render,
-               run_report, school_hours, slept, week_ahead, wilma_egress)
+from . import (ai_filter, gateway, held_back, languages, last_run, llm, personal_notes, private_files, recent_weeks,
+               render, run_report, school_hours, slept, week_ahead, wilma_egress)
 from . import sources as source_registry
 from .actions import archive, calendar as calendar_action, email as email_action, imessage
 from .brief import Brief, EarlierBrief, RunNotes
@@ -162,12 +162,14 @@ def _source_of(logger: str) -> str:
 def collect(cfg: Config, state: State, sources: list[str],
             coverage: dict[str, dict] | None = None,
             reading: Callable[[str], None] | None = None,
-            refresh: bool = False) -> tuple[list[Message], list[CalendarEvent]]:
+            refresh: bool = False,
+            older: list[Message] | None = None) -> tuple[list[Message], list[CalendarEvent]]:
     """Run each collector, isolating failures. If `coverage` is given, it is filled with
     {source: {"count": n, "error": first error or None}} for the brief's coverage line, and for a
     Source that counts its events, "messages" when it had Messages too.
     `reading` is told each Source as its collector starts. With `refresh`, as the Agent Connector
-    reads a Source again: by its record's `refresh` where it has one (ADR 0055)."""
+    reads a Source again: by its record's `refresh` where it has one (ADR 0055). `older`, if given,
+    is filled with what the Sources only listed from before their lookback (ADR 0066)."""
     kid_terms = _all_kid_terms(cfg)
     messages: list[Message] = []
     direct_events: list[CalendarEvent] = []
@@ -188,6 +190,8 @@ def collect(cfg: Config, state: State, sources: list[str],
                 got = read(cfg, state, kid_terms)
                 log.info("%s: collected %d messages, %d events", source, len(got.messages), len(got.events))
                 messages.extend(got.messages)
+                if older is not None:
+                    older.extend(got.older)
                 # A feed gives UTC; the Brief and the model's already-queued list use local time.
                 direct_events.extend(e.in_zone(cfg.timezone) for e in got.events)
                 count = len(got.events if record.counts_events else got.messages)
@@ -285,6 +289,9 @@ class _Read:
     week_days: list[date] = field(default_factory=list)
     week_nights: list[week_ahead.EarlierNight] = field(default_factory=list)
     week: list[week_ahead.WeekItem] = field(default_factory=list)
+    # For the Household's first Brief, what the Sources only listed from before their lookback, for
+    # its Recent Weeks (ADR 0066). It alone sends no Brief.
+    older: list[Message] = field(default_factory=list)
 
     @property
     def today(self) -> str:
@@ -292,8 +299,9 @@ class _Read:
 
     @property
     def anything_new(self) -> bool:
-        # A Sunday whose week has something sends its Brief, though nothing else is new.
-        return bool(self.messages or self.direct_events or self.re_reminder or self.week)
+        # A Sunday whose week has something sends its Brief, though nothing else is new, and so does
+        # a first Brief with older titles, unless none is worth listing (render.nothing_to_show).
+        return bool(self.messages or self.direct_events or self.re_reminder or self.week or self.older)
 
 
 def _read(cfg: Config, options: Options, io: IO, state: State, started: datetime) -> _Read:
@@ -303,8 +311,9 @@ def _read(cfg: Config, options: Options, io: IO, state: State, started: datetime
     coverage: dict[str, dict] = {}
     if options.preview:
         _preview_step("reading", sources=[s.name for s in source_registry.ALL if s.name in sources])
+    older: list[Message] = []
     messages, direct_events = collect(
-        cfg, state, sources, coverage,
+        cfg, state, sources, coverage, older=older,
         reading=(lambda source: _preview_step("reading", source=source)) if options.preview else None)
     # A Source the Household set up but that can't be read, such as a Linked Device that needs a
     # new pairing, is in the coverage line as one that failed, unless the run asked for others.
@@ -316,9 +325,12 @@ def _read(cfg: Config, options: Options, io: IO, state: State, started: datetime
     today = started.strftime("%Y-%m-%d")
     earlier = io.recent_points(cfg, today)
     tomorrow = started.date() + timedelta(days=1)
+    # Each way of setting up makes the first Brief with a lookback of its own; no evening run has one.
+    first_brief = options.lookback_hours is not None and not state.ever_delivered
     read = _Read(started, messages, direct_events, coverage, earlier,
                  archive.has_re_reminder(earlier, today, cfg.re_reminders),
-                 any(e.start.date() == tomorrow for e in direct_events))
+                 any(e.start.date() == tomorrow for e in direct_events),
+                 older=older if first_brief else [])
     read.week_days = week_ahead.week_after(started.date())
     if read.week_days:
         read.week_nights = io.earlier_nights(cfg, today)
@@ -522,6 +534,9 @@ def _write(cfg: Config, options: Options, io: IO, state: State, read: _Read, sen
     placeholders = placeholders_for(cfg)
     # Messages that look sensitive reach no model call: the Brief lists them itself (ADR 0013).
     for_ai, held = for_the_ai(cfg, read.messages)
+    # Recent Weeks' titles are translated beside the Brief's own call, which it never holds up long.
+    looking_back = recent_weeks.Making(cfg, read.older, read.started.date(),
+                                       cfg.brief_languages() if sends else [cfg.brief_language()])
     # Only the model tells a Source's event on the evening before it (#696), so tomorrow's asks it,
     # and one a parent must plan for when it's first listed (#777), so a new one does too.
     asks_model = bool(for_ai or read.re_reminder or read.event_tomorrow or _new_events(cfg, state, read.direct_events))
@@ -553,6 +568,8 @@ def _write(cfg: Config, options: Options, io: IO, state: State, read: _Read, sen
     listed_held = personal_notes.complete(brief, for_ai, held, cfg.kid_called)
     # The Kids' changed school hours from Wilma's timetable, unless the model gave them (ADR 0054).
     brief.school_hours = school_hours.to_tell(read.messages, brief, cfg.kid_called)
+    if (recent := looking_back.done()) is not None:
+        brief.recent_weeks = recent.in_language(cfg.brief_language())
     model_events = extract_calendar_events(brief, cfg.timezone, t.untitled)
     if read.week_days:
         brief.week = _week(cfg, read, brief, model_events)
@@ -645,6 +662,7 @@ def _versions(cfg: Config, written: _Written) -> list[render.Version]:
 
     def in_language(language: Language, to: list[str], translated: Brief | None) -> render.Version:
         t = languages.text(cfg, language)
+        recent = brief.recent_weeks and brief.recent_weeks.in_language(language)
         if translated is None:
             # The model is down, so there is nothing to translate; the raw list comes in their words.
             assert error is not None
@@ -652,7 +670,9 @@ def _versions(cfg: Config, written: _Written) -> list[render.Version]:
             fallback.week = brief.week  # as written: the model that would translate it is down
             fallback.school_hours = brief.school_hours
             fallback.personal = brief.personal  # as written: the model that would translate it is down
+            fallback.recent_weeks = recent
             return render.Version(t, to, fallback)
+        translated = replace(translated, recent_weeks=recent)
         events = extract_calendar_events(translated, cfg.timezone, t.untitled)
         return render.Version(t, to, translated, {
             (ev.title, ev.start_iso()): tev for ev, tev in zip(written.model_events, events)})

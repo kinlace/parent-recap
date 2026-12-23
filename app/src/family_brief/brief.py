@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Iterator, Union
 
 if TYPE_CHECKING:
+    from .recent_weeks import RecentWeeks
     from .school_hours import SchoolHours
     from .week_ahead import WeekItem
 
@@ -139,6 +140,9 @@ class Brief:
     # program adds from Wilma's timetable when the model didn't give them (ADR 0054): never the
     # model's to write, and not archived, as the Week Ahead.
     school_hours: list[SchoolHours] = field(default_factory=list)
+    # What may still matter from before the first Brief's lookback, which the program adds to that
+    # Brief alone (ADR 0066): never the Brief model's to write, and not archived.
+    recent_weeks: RecentWeeks | None = None
 
     def model_notes(self) -> list[PersonalNote]:
         """The Personal Notes the model wrote, which a translation translates."""

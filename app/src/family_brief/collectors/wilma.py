@@ -17,7 +17,7 @@ from .. import own_node, school_hours, wilma_egress, wilma_hosted
 from ..config import KIDS_APART, Config, Kid
 from ..state import State
 from ..system import secrets
-from .base import CalendarEvent, Collected, Message, retry_once_on_timeout, sign_in_failed, unreadable
+from .base import UNDATED, CalendarEvent, Collected, Message, retry_once_on_timeout, sign_in_failed, unreadable
 
 log = logging.getLogger(__name__)
 
@@ -343,12 +343,14 @@ def _collect_list(state: State, source_tag: str,
                    list_cmd: list[str],
                    read_cmd_prefix: list[str] | None,
                    cutoff: datetime | None = None,
-                   wilmas: _Wilmas | None = None) -> list[Message]:
+                   wilmas: _Wilmas | None = None,
+                   older: list[Message] | None = None) -> list[Message]:
     """Pull a list (messages|news) per student and fetch bodies. Each item's id carries its Wilma's
     tag when that is known. An id seen without one, as before 2.0, when the CLI read only the first
     Wilma, still counts as seen for that Wilma's items. An item one Wilma lists for several students,
     such as a city-wide notice where every school of the city shares one Wilma, is read once and
-    its kid_hint names each of them (#1315)."""
+    its kid_hint names each of them (#1315). An item from before the `cutoff`, seen or not, goes into
+    `older` as the list gives it, and is never read."""
     payload = _run_or_log(list_cmd)
     if payload is None:
         return []
@@ -358,6 +360,7 @@ def _collect_list(state: State, source_tag: str,
     subject_key, time_key, sender_key = _FIELDS[source_tag]
     results: list[Message] = []
     tonight: dict[str, Message] = {}  # by its id, each item read in this call
+    before_tonight: dict[str, Message] = {}  # by its id, each item older than the cutoff
     total = 0
     for student, items in _walk_students(payload):
         student_name = student.get("name")
@@ -372,17 +375,25 @@ def _collect_list(state: State, source_tag: str,
             before = f"{source_tag}:{wilma_id}"
             dedup_key = f"{source_tag}:{scope}:{wilma_id}" if scope else before
             if (read := tonight.get(dedup_key)) is not None:
-                kids = read.kid_hint.split(KIDS_APART) if read.kid_hint else []
-                if student_name and student_name not in kids:
-                    read.kid_hint = KIDS_APART.join([*kids, student_name])
+                _also_for(read, student_name)
                 continue
+            ts = _parse_ts(it.get(time_key))
+            too_old = bool(cutoff and (ts is None or ts < cutoff))
+            if too_old and dedup_key in before_tonight:
+                _also_for(before_tonight[dedup_key], student_name)
+            elif too_old:
+                before_tonight[dedup_key] = Message(
+                    source="wilma", external_id=dedup_key, timestamp=ts or datetime.now(timezone.utc),
+                    sender=str(_text(it, sender_key) or "") or None, subject=str(_text(it, subject_key) or ""),
+                    chat_name=source_tag, kid_hint=student_name,
+                    metadata={"wilma_kind": source_tag, "raw_id": wilma_id, "student_number": student_number,
+                              "wilma_url": address, **({} if ts else {UNDATED: True})})
             if state.has_seen_message("wilma", dedup_key) or (
                     address == wilmas.first and state.has_seen_message("wilma", before)):
                 continue
 
             subject = _text(it, subject_key) or ""
-            ts = _parse_ts(it.get(time_key))
-            if cutoff and (ts is None or ts < cutoff):
+            if too_old:
                 # Too old for tonight, or with no date: from 2.0 the CLI also lists the news
                 # pinned to Wilma's page, which have none and stay there all year.
                 state.mark_message_seen("wilma", dedup_key)
@@ -420,8 +431,17 @@ def _collect_list(state: State, source_tag: str,
             )))
             state.mark_message_seen("wilma", dedup_key)
 
+    if older is not None:
+        older.extend(before_tonight.values())
     log.info("wilma %s: %d items total, %d new", " ".join(list_cmd), total, len(results))
     return results
+
+
+def _also_for(m: Message, student_name: str | None) -> None:
+    """Hints `m`, which one Wilma lists for several students, for this one too (#1315)."""
+    kids = m.kid_hint.split(KIDS_APART) if m.kid_hint else []
+    if student_name and student_name not in kids:
+        m.kid_hint = KIDS_APART.join([*kids, student_name])
 
 
 # Model input, so English whatever the Brief's language; the summarize prompt explains the header.
@@ -994,12 +1014,14 @@ def collect(cfg: Config, state: State, kid_terms: list[str]) -> Collected:
 def _collect(cfg: Config, state: State) -> Collected:
     cutoff = datetime.now(timezone.utc) - timedelta(hours=cfg.wilma.lookback_hours)
     wilmas = _Wilmas({k.name.casefold() for k in cfg.kids})
+    older: list[Message] = []
     msgs = _collect_list(
         state, "message",
         list_cmd=["messages", "list", "--all-students", "--limit", "30"],
         read_cmd_prefix=["messages", "read"],
         cutoff=cutoff,
         wilmas=wilmas,
+        older=older,
     )
     news = _collect_list(
         state, "news",
@@ -1009,9 +1031,11 @@ def _collect(cfg: Config, state: State) -> Collected:
         # posted after last night's run would already look too old tonight.
         cutoff=cutoff - timedelta(days=1),
         wilmas=wilmas,
+        older=older,
     )
     schedule = _collect_schedule(state, wilmas, cfg.kids)
     exams, exam_events = _collect_exams(state, wilmas, cfg.kids, cfg.timezone)
     notes = _collect_notes(state, wilmas)
     homework = _collect_homework(state, wilmas)
-    return Collected(messages=[*msgs, *news, *schedule, *exams, *notes, *homework], events=exam_events)
+    return Collected(messages=[*msgs, *news, *schedule, *exams, *notes, *homework], events=exam_events,
+                     older=older)

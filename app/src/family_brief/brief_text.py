@@ -153,6 +153,17 @@ class BriefText:
     dont_forget: str
     dont_forget_line: str
     dont_forget_item: str
+    # Recent Weeks, in a Household's first Brief alone (ADR 0066): its heading and note, the three
+    # lists' headings with the first one's note, the line for a message about one Kid: {kid}, and
+    # when a message was sent: {date}, as `on` writes it
+    recent_weeks: str
+    recent_weeks_note: str
+    recent_weeks_sign_up: str
+    recent_weeks_sign_up_note: str
+    recent_weeks_dated: str
+    recent_weeks_more: str
+    recent_weeks_about_a_kid: str
+    recent_weeks_sent: str
     # A Kid's next school day when its hours differ from the usual ones (ADR 0054): {kid}, {date}
     # as `on` writes it, {hours} and {usual}, each two `school_time`s with a dash
     school_hours: str
@@ -317,6 +328,16 @@ EN = BriefText(
     dont_forget="📌 Don't forget",
     dont_forget_line="📌 Don't forget:",
     dont_forget_item="{day}: {kid}, {what}",
+    recent_weeks="🕰️ From recent weeks",
+    recent_weeks_note="Only in your first Brief: older messages from Wilma that may still matter. We read only "
+                      "their titles, because opening a message marks it as read in Wilma, so something may be "
+                      "missing. The original has the details.",
+    recent_weeks_sign_up="May need a sign-up or booking",
+    recent_weeks_sign_up_note="We don't know the deadlines, so look at these first.",
+    recent_weeks_dated="Coming up",
+    recent_weeks_more="Also worth a look",
+    recent_weeks_about_a_kid="A message with {kid}'s name in its title",
+    recent_weeks_sent="sent {date}",
     school_hours="🕒 {kid}, {date}: {hours} (normally {usual})",
     school_time="{hour}:{minute:02}",
     written_by="Written by {assistant}",
@@ -441,6 +462,15 @@ ZH = BriefText(
     dont_forget="📌 还记得",
     dont_forget_line="📌 还记得:",
     dont_forget_item="{day}：{kid}，{what}",
+    recent_weeks="🕰️ 近期回顾",
+    recent_weeks_note="这部分只出现在第一份日报里，帮你翻出前几周 Wilma 上可能还用得上的消息。我们只看了标题，没有点开"
+                      "（一点开，Wilma 就会把它标成已读），所以难免有遗漏，详情请看原文。",
+    recent_weeks_sign_up="可能要报名或预约",
+    recent_weeks_sign_up_note="我们不清楚截止日期，建议先看这几条。",
+    recent_weeks_dated="接下来的安排",
+    recent_weeks_more="也可以看看",
+    recent_weeks_about_a_kid="有一条消息，标题里提到了 {kid}",
+    recent_weeks_sent="{date}发",
     school_hours="🕒 {kid} {date}：{hours}（平时 {usual}）",
     school_time="{hour}:{minute:02}",
     written_by="由 {assistant} 生成",
@@ -580,6 +610,16 @@ FI = BriefText(
     dont_forget="📌 Muista",
     dont_forget_line="📌 Muista:",
     dont_forget_item="{day}: {kid}, {what}",
+    recent_weeks="🕰️ Viime viikoilta",
+    recent_weeks_note="Vain ensimmäisessä koosteessa: vanhempia Wilma-viestejä, joista voi vielä olla hyötyä. "
+                      "Luimme vain otsikot, koska viestin avaaminen merkitsee sen luetuksi Wilmassa, joten jotain "
+                      "voi puuttua. Tarkemmat tiedot ovat alkuperäisessä viestissä.",
+    recent_weeks_sign_up="Saattaa vaatia ilmoittautumisen tai varauksen",
+    recent_weeks_sign_up_note="Emme tiedä määräaikoja, joten katso nämä ensin.",
+    recent_weeks_dated="Tulossa",
+    recent_weeks_more="Katso myös",
+    recent_weeks_about_a_kid="Viesti, jonka otsikossa mainitaan {kid}",
+    recent_weeks_sent="lähetetty {date}",
     school_hours="🕒 {kid} {date}: {hours} (yleensä {usual})",
     school_time="{hour}.{minute:02}",
     written_by="Kirjoittanut: {assistant}",

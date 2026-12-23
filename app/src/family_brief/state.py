@@ -100,6 +100,11 @@ class State:
         v = self._data.get("brief_delivered_at", {}).get(address.lower())
         return datetime.fromisoformat(v) if v else None
 
+    @property
+    def ever_delivered(self) -> bool:
+        """Whether a Brief has ever gone out to anyone in the Household."""
+        return bool(self._data.get("brief_delivered_at"))
+
     def mark_delivered_now(self, addresses: Iterable[str]) -> None:
         delivered = self._data.setdefault("brief_delivered_at", {})
         for address in addresses:

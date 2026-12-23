@@ -94,6 +94,10 @@ class Message:
                    metadata=data.get("metadata") or {})
 
 
+# In the metadata of a Message in Collected.older: its Source gives no date for it, so its timestamp
+# says nothing.
+UNDATED = "undated"
+
 # The key, set to True, of an event's dict as the model reads it when the event may go on past its end.
 OPEN_END = "may_continue_after_end"
 
@@ -165,3 +169,6 @@ class Collected:
     the run loop puts them in the family's zone."""
     messages: list[Message] = field(default_factory=list)
     events: list[CalendarEvent] = field(default_factory=list)
+    # What the Source's lists had from before the lookback, never opened: Messages with no body, for
+    # the first Brief's Recent Weeks (ADR 0066). Only Wilma gives them.
+    older: list[Message] = field(default_factory=list)

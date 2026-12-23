@@ -7,7 +7,7 @@ Families know the product as Parent Recap, made by Kinlace: the plugin is `paren
 ## Output
 
 **Brief** (zh 日报, fi kooste):
-The daily message sent to a Household, containing any Personal Notes first, the Digest, Notices, Action Items, new calendar events and any Group Digests, a Kid's Changed School Hours, on a Sunday the Week Ahead, and last any Don't Forget block. There is one Brief per night; each Recipient receives it in their own language, with the same content.
+The daily message sent to a Household, containing any Personal Notes first, the Digest, Notices, Action Items, new calendar events and any Group Digests, a Kid's Changed School Hours, on a Sunday the Week Ahead, any Don't Forget block, and in a Household's first Brief alone the Recent Weeks. There is one Brief per night; each Recipient receives it in their own language, with the same content.
 _Avoid_: report, newsletter, daily digest, 家庭简报
 
 **Digest** (zh 摘要, fi yhteenveto):
@@ -33,6 +33,10 @@ _Avoid_: reminders section
 **Week Ahead** (zh 下周安排, fi ensi viikolla):
 The section of Sunday's Brief that lists, day by day, the Action Items due and the calendar events known for the coming Monday to Friday. The program makes it from the archive, tonight's Brief and tonight's Source events, without the model, and lists each thing once (ADR 0053).
 _Avoid_: weekly digest, week view, 周报
+
+**Recent Weeks** (zh 近期回顾, fi viime viikoilta):
+The section at the end of a Household's first Brief alone, listing older Wilma messages and news that may still matter, by title, with the date and a link: what may need a sign-up or booking, then what has a day to come. The program picks them from Wilma's lists and opens none, since opening a message marks it as read; the model only translates the titles, in a call of its own (ADR 0066). A message whose title names a Kid is only said to be there.
+_Avoid_: catch-up (the lookback after a missed evening), onboarding brief, 历史消息
 
 **Changed School Hours** (zh 上学时间变动, fi poikkeava koulupäivä):
 A line in the Brief when a Kid's next school day starts or ends at another time than usual on that weekday, with both: the day's hours and the usual ones. The program works out the usual hours from four weeks of Wilma's timetable and writes the line itself; when the model already gave them, perhaps from a message, which beats the timetable, the line is left out (ADR 0054). An earlier Brief's Notice about the day beats the timetable too, and a teacher's hours are given as the day's, with the timetable named only as the reason, never as a second option.
