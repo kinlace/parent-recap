@@ -30,8 +30,9 @@ _CJK_TEACHER = ("老师", "校长", "主任")
 _CJK_COACH = ("教练",)
 _CJK_PARENT = ("妈妈", "爸爸", "家长", "妈", "爸")
 # A family word right after a name: that name is a child's, so Eetun äiti and 小明妈妈 name a classmate.
-_CHILD_OF = re.compile(r"⟦N(\d+)⟧(?::\w+|['’]s)?\s*(?:äiti|isä|huoltaja|mom|mum|mother|dad|father|"
-                       r"妈妈|爸爸|家长|妈|爸)", re.IGNORECASE)
+_CHILD_OF = re.compile(r"⟦N(\d+)⟧(?::\w+|['’]?s)?\s*(?:äiti|isä|huoltaja|mom|mum|mother|dad|father|parents?|"
+                       r"guardian|grandma|grandpa|granny|mamma|pappa|förälder|föräldrar|vårdnadshavare|"
+                       r"妈妈|爸爸|家长|奶奶|爷爷|外婆|外公|妈|爸)", re.IGNORECASE)
 _PERSON = re.compile(r"⟦N(\d+)⟧")
 # Where a Source's sender usually is one, when the display name has no word for it.
 _BY_SOURCE: dict[str, Role] = {"wilma": "teacher", "whatsapp": "parent", "myclub": "coach"}

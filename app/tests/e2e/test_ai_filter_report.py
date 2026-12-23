@@ -139,7 +139,7 @@ def test_it_counts_the_names_and_contact_details_that_become_placeholders_each_e
     # Senders: Virtanen, Maija Mäkinen, Anna, Mike Brown, Sarah, 王丽 and 小明. Text: Virtasen, Anna,
     # Brown, Mike, Sarah, 王丽, and Anna's dad on the English evening, whose list has the earlier
     # Brief's people too. Not the held-back messages' names, nor the parent's own post.
-    assert "Names: 14 (7 in senders, 7 in subjects and text)" in out
+    assert "Names: 17 (7 in senders, 10 in subjects and text)" in out
     found = counts(out)
     # The Gmail message link and the Wilma student number never reach the AI at all.
     assert found["Phone numbers"] == 3
@@ -152,11 +152,11 @@ def test_it_estimates_the_names_it_missed_beside_a_role_a_title_or_a_names_place
 
     found = counts(report(harness, capsys))
 
-    # Finnish: opettaja Korhoselta, Eetun äiti and the Laine after Anna's placeholder. English: Mrs
-    # Taylor and Tom's mum. Chinese: 李老师, 张老师 and 小红妈妈. Not coach Brown or 王丽 (masked), not
-    # the Kid Leo's alias in 小狮妈妈, not 周五开家长会 (on Friday, a parents' evening), and not a
-    # word that starts a sentence.
-    assert found["Likely missed names"] == 8
+    # Finnish: opettaja Korhoselta and the Laine after Anna's placeholder. English: Mrs Taylor.
+    # Chinese: 李老师 and 张老师. Not coach Brown or 王丽 (masked), not Eetu, Tom or 小红, whom their
+    # family word names a child (masked, #1365), not the Kid Leo's alias in 小狮妈妈, not 周五开家长会
+    # (on Friday, a parents' evening), and not a word that starts a sentence.
+    assert found["Likely missed names"] == 5
 
 
 # Every name, contact detail and link in the archive, as the messages write them.
@@ -198,9 +198,9 @@ def test_with_the_ai_filter_off_it_counts_what_the_filter_would_do(harness, caps
     out = report(harness, capsys)
 
     assert "The AI filter is off" in out
-    assert "Names: 14 (7 in senders, 7 in subjects and text)" in out
+    assert "Names: 17 (7 in senders, 10 in subjects and text)" in out
     found = counts(out)
-    assert (found["Held back from the AI"], found["Links"], found["Likely missed names"]) == (6, 2, 8)
+    assert (found["Held back from the AI"], found["Links"], found["Likely missed names"]) == (6, 2, 5)
 
 
 # What --held-back lists for the three evenings, by date: each line has the date, the Source, the

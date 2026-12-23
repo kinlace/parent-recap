@@ -208,6 +208,53 @@ def labelled_people(text: str | None) -> list[str]:
     return out
 
 
+# A family word right after a child's name, as parents write to each other: "Eetun äiti",
+# "Eetu's mum", "Eetus mamma", "小明妈妈". The name before it is a child's, so it is masked wherever
+# the night has it (ADR 0013). Only the name the phrase writes is learnt: a child named without
+# such a word stays as the text has it.
+_FI_FAMILY = r"(?:äi(?:ti|di)|isä|vanhem|huoltaj)[a-zäö]*"
+_EN_FAMILY = r"(?:mum|mom|mother|dad|father|parents?|guardian|grandma|grandpa|granny)"
+_SV_FAMILY = r"(?:mamma|pappa|förälder|föräldrar|vårdnadshavare|mormor|farmor|morfar|farfar)"
+_UPPER = "A-ZÀ-ÖØ-Þ"
+_FAMILY_LATIN = re.compile(
+    rf"(?<![{_LATIN}'’])(?P<name>[{_UPPER}][{_NAME_LETTERS}-]*?)"
+    rf"(?:(?P<fi>n)\s+{_FI_FAMILY}|['’]s\s+{_EN_FAMILY}|(?P<sv>s)\s+{_SV_FAMILY})(?![{_NAME_LETTERS}])")
+_FAMILY_CJK = re.compile(rf"(?<![{_CJK}])(?P<name>[{_CJK}]{{2,3}}?)的?(?P<role>妈妈|爸爸|奶奶|爷爷|外婆|外公|家长|妈|爸)")
+# The word before a family word that is no child's name: a pronoun, a word for any child, a place.
+_NOT_A_CHILD = frozenset("""tämä tämän se sen hän hänen kuka kenen joku jonkun jokainen jokaisen kukin kunkin
+    minun sinun meidän teidän heidän tuo tuon lapsi lapse lapsen lasten oppilas oppilaa oppilaan pojan tytön
+    kaveri kaverin ystävä ystävän luokan koulun perheen vauva vauvan oma oman toinen toisen eräs erään suomi
+    suome suomen everyone someone anyone nobody somebody child children kid kids student pupil today
+    tomorrow class baby friend my your his her our their each every one hans han hennes henne deras dess
+    barnets barnet elevens någons alla tänään sitten kun ennen eilen jälkeen myöhemmin joten kuin""".split())
+_NOT_IN_A_CJK_CHILD = set("我你他她们各位请的这那每谁全所年级班新个")
+_CJK_NOT_A_CHILD = frozenset("大家 同学 孩子 学生 宝宝 小朋友 小孩 自己 老师 家长 爸爸 妈妈".split())
+
+
+def named_children(text: str | None) -> list[str]:
+    """The children `text` names before a family word, as display names the people's parser reads
+    (Eetun äiti, Eetu's mum, 小明妈妈): "Eetun äiti" and "Eetus mamma" name Eetu. A capitalised
+    name right before, not at a sentence's start, goes with it (Eetu Virtasen äiti)."""
+    text = text or ""
+    out = []
+    for m in _FAMILY_LATIN.finditer(text):
+        name = m.group("name")
+        if name.casefold() in _NOT_A_CHILD or (name + (m.group("fi") or m.group("sv") or "")).casefold() \
+                in _NOT_A_CHILD or name.casefold() in _ROLES or _organisation(name) or len(name) < 2:
+            continue
+        before = re.search(rf"(?<![{_LATIN}])([{_UPPER}][{_NAME_LETTERS}-]+)[ \t]+$", text[:m.start()])
+        if before and before.group(1).casefold() not in _NOT_A_CHILD | _ROLES \
+                and not re.search(r"(?:^|[.!?:\n])[ \t\"“'(]*$", text[:before.start()]):
+            name = f"{before.group(1)} {name}"
+        out.append(f"{name}n äiti" if m.group("fi") else f"{name}'s mum")
+    for m in _FAMILY_CJK.finditer(text):
+        name = m.group("name")
+        if name in _CJK_NOT_A_CHILD or _NOT_IN_A_CJK_CHILD & set(name):
+            continue
+        out.append(name + m.group("role"))
+    return out
+
+
 @dataclass(frozen=True)
 class _Name:
     """A person's name as one field gives it: its words, and for a Chinese surname alone the role
@@ -309,7 +356,8 @@ def name_stems(word: str) -> list[tuple[str, str]]:
 def _form_pattern(form: _Name) -> str:
     """How one form of a name stands in text: its words with any spaces between them, a capital
     first letter as written (so the word toivo is not the name Toivo), never inside a longer Latin
-    word, and with a Finnish case ending if any. Chinese text around it ends it as a space does."""
+    word, and with a Finnish case ending if any. Chinese text around it ends it as a space does. A
+    Swedish genitive's s before a family word stays outside the match (Eetus mamma as ⟦N1⟧s mamma)."""
     *words, last = form.words
     latin = re.compile(f"[{_NAME_LETTERS}]")
     if latin.match(last) and len(last) >= 3:
@@ -323,7 +371,7 @@ def _form_pattern(form: _Name) -> str:
     return ((f"(?<![{_LATIN}])" if latin.match(first) else "")
             + (f"(?={re.escape(first)})" if first.isupper() else "")
             + f"(?i:{body})"
-            + (f"(?![{_LATIN}])" if latin.match(last[-1]) else "")
+            + (rf"(?:(?![{_LATIN}])|(?=s\s+{_SV_FAMILY}(?![{_LATIN}])))" if latin.match(last[-1]) else "")
             + (f"(?={re.escape(form.before)})" if form.before else ""))
 
 
