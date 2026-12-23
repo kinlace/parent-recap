@@ -252,3 +252,52 @@ def test_a_case_ending_put_back_follows_the_names_vowel_harmony(reply, restored)
     masked_text(placeholders, "Maija, Mimi, Virtanen ja Mäkelä.")
 
     assert ai_filter.restore({"text": reply}, placeholders, PERSON_WORDS) == {"text": restored}
+
+
+# ── Bank accounts and labelled names (a parent's own archive, 2026-12-23)
+
+def test_a_bank_account_becomes_a_placeholder_that_the_reply_turns_back():
+    text = "Pankkitili/bank transfer:\nEsimerkkipankki\nFI21 1234 5600 0007 85\nor FI2112345600000785"
+
+    masked, placeholders = ai_filter.mask({"body": text})
+
+    assert masked["body"] == "Pankkitili/bank transfer:\nEsimerkkipankki\n⟦A1⟧\nor ⟦A2⟧"
+    reply = {"what": "Pay to ⟦A1⟧"}
+    assert ai_filter.restore(reply, placeholders, {**PERSON_WORDS, "bank account": "a bank account"}) == {
+        "what": "Pay to FI21 1234 5600 0007 85"}
+
+
+@pytest.mark.parametrize("text", [
+    "Team P2017 plays at 10",           # a team's code
+    "Room AB12 CDEF",                  # too few digits for an account
+    "fi21 1234 5600 0007 85",          # an IBAN is written in capitals
+])
+def test_a_code_that_only_looks_like_a_bank_account_stays(text):
+    assert "⟦A" not in masked_text(ai_filter.Placeholders(), text)
+
+
+@pytest.mark.parametrize("text, expected", [
+    # Wilma's exam list gives its teacher on a line of their own
+    ("Subject: Music\nExam: Rhythm\nTeacher: Ilmari Esimerkki", ["Teacher Ilmari Esimerkki"]),
+    ("Opettaja: Ilmari Esimerkki", ["Teacher Ilmari Esimerkki"]),
+    # A class's payment details give the holder of the account
+    ("MobilePay: 1234AB\nFI21 1234 5600 0007 85\nSaaja/receiver: Kaisa Malli-Testinen", ["Kaisa Malli-Testinen"]),
+    ("Maksunsaaja: Kaisa Malli", ["Kaisa Malli"]),
+    ("收款人：王小明", ["王小明"]),
+    ("Coach: Pekka Testinen", ["Coach Pekka Testinen"]),
+    # A label that names no person, or more than a name after it
+    ("Subject: Music", []),
+    ("Exam: Rhythm Test", []),
+    ("Contact: call 040 123 4567 after six", []),
+    ("Teacher: will tell you tomorrow", []),
+    ("Viestiksi/Message:\n Leipomo, lapsen nimi", []),
+])
+def test_the_people_a_text_names_after_a_label_are_found(text, expected):
+    assert ai_filter.labelled_people(text) == expected
+
+
+def test_a_labelled_teacher_is_masked_with_the_rest_of_the_nights_people():
+    body = "Subject: Music\nTeacher: Ilmari Esimerkki"
+    placeholders = people(*ai_filter.labelled_people(body))
+
+    assert masked_text(placeholders, body) == "Subject: Music\nTeacher: ⟦N1⟧"

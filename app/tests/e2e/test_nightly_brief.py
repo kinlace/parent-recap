@@ -237,7 +237,7 @@ def test_model_reply_that_is_a_json_list_sends_rule_based_fallback(harness):
 # ── Odd-shaped replies (#91): each still makes a Brief with every item the model got right. How
 # normalise shapes each reply is in tests/unit/test_summarize_normalise.py.
 
-CUT_OFF_ZH = "⚠️ 今晚 Claude 的回复不完整，这份日报可能漏了几条。今晚的原始消息都在 ~/ParentRecap 归档里。"
+CUT_OFF_ZH = "⚠️ 今晚 Claude 的回复不完整，这份日报可能漏了几条。今晚的原始消息都在 Parent Recap 的归档里。"
 
 
 def test_digest_markdown_renders_as_headings_and_lists_in_the_html(harness):
@@ -361,8 +361,8 @@ def test_cut_off_reply_note_is_in_each_recipients_language(harness):
     zh, en = harness.sent
     assert "给 Leo 准备拍照穿的衣服" in zh.html and "photo-day clothes ready" in en.html
     assert en.text.startswith("👨‍👩‍👧‍👦 Parent Recap Sun 27 Sep\n\n⚠️ Claude's reply tonight was cut off, "
-                              "so this Brief may be missing some items. All of tonight's messages are in the "
-                              "archive in ~/ParentRecap.\n\n")
+                              "so this Brief may be missing some items. All of tonight's messages are in "
+                              "Parent Recap's archive.\n\n")
     assert zh.text.startswith(f"👨‍👩‍👧‍👦 Parent Recap 9月27日 周日\n\n{CUT_OFF_ZH}\n\n")
     assert not zh.attachments and not en.attachments
 

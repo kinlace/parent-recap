@@ -79,7 +79,7 @@ def test_the_brief_prompt_has_placeholders_in_place_of_contact_details(harness):
     assert "student_number" not in wilma["metadata"] and STUDENT_NUMBER not in prompt
     assert payload_message_ids(harness, 0) == ["1201", "1:401", "message:301"]
     assert payload["earlier_briefs"][0]["per_kid"][0]["notices"][0]["refs"] == ["g-200"]
-    assert "placeholders such as ⟦N1⟧, ⟦P1⟧, ⟦E1⟧ and ⟦L1⟧" in harness.model_calls[0].system_prompt
+    assert "placeholders such as ⟦N1⟧, ⟦P1⟧, ⟦E1⟧, ⟦L1⟧ and ⟦A1⟧" in harness.model_calls[0].system_prompt
 
 
 def reply_with_placeholders(prompt: str) -> dict:
@@ -150,7 +150,7 @@ def test_the_translation_prompt_has_the_same_placeholders_and_the_translation_th
     sent = json.loads(prompt)
     assert sent["per_kid"][0]["action_items"][0]["what"] == written["per_kid"][0]["action_items"][0]["what"]
     assert sent["message_digest"] == written["message_digest"]
-    assert "placeholders such as ⟦N1⟧, ⟦P1⟧, ⟦E1⟧ and ⟦L1⟧" in harness.model_calls[1].system_prompt
+    assert "placeholders such as ⟦N1⟧, ⟦P1⟧, ⟦E1⟧, ⟦L1⟧ and ⟦A1⟧" in harness.model_calls[1].system_prompt
     _zh, en = harness.sent
     assert f"Sign up for the retki at {RETKI_FORM} or call 040 123 4567" in en.text
     assert "Ill? Call the nurse on +358 9 816 2000" in en.html and not placeholders_in(en.html)

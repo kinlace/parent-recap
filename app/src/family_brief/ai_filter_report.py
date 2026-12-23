@@ -37,7 +37,7 @@ from .config import Config
 from .system import desktop
 
 _EVENING = re.compile(r"\d{4}-\d{2}-\d{2}\.raw\.json")  # one evening's messages, as archive.write names it
-_PLACEHOLDER = re.compile(r"⟦([PELN])[0-9]+⟧")
+_PLACEHOLDER = re.compile(r"⟦([PELNA])[0-9]+⟧")
 HELD_BACK_LIST = archive.HELD_BACK_LIST  # --held-back's list, written again each run
 # The category of a Held-back Message a Hosted Household's archive keeps without its text (#1133),
 # whose sender and subject have no sensitive word: the evening it was held back said so.
@@ -206,6 +206,7 @@ def _print(report: Report, folder: Path, first: str, last: str, on: bool) -> Non
     print(f"  Phone numbers: {report.masked['phone']}")
     print(f"  Email addresses: {report.masked['email']}")
     print(f"  Links: {report.masked['link']}")
+    print(f"  Bank accounts: {report.masked['bank account']}")
     print(f"\nLikely missed names: {report.likely_missed}")
     print("These are capitalised words and Chinese names next to a role or a title (opettaja, teacher, "
           "老师, -n äiti, 妈妈) or right after a name's placeholder, which weren't on that evening's list "
