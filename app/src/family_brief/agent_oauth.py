@@ -84,7 +84,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from . import agent_oauth_text as words
-from .agent_grants import ACCESS, CODE, DEMO_ADDRESSES, DISCONNECT, GRANT_DAYS, REFRESH, Grant, Grants
+from .agent_grants import ACCESS, CODE, DEMO_ADDRESSES, DISCONNECT, GRANT_DAYS, REFRESH, Grant, Grants, Refused
 from .relay_tokens import Signer, SigningError
 
 log = logging.getLogger("family_brief.agent_oauth")
@@ -121,6 +121,14 @@ ADDRESS = re.compile(r"[^\s@<>,;\"']+@[^\s@<>,;\"']+\.[^\s@<>,;\"']+")
 SIX_DIGITS = re.compile(r"[0-9]{6}")
 VERIFIER = re.compile(r"[A-Za-z0-9._~-]{43,128}")
 CHALLENGE = re.compile(r"[A-Za-z0-9_-]{43}")
+# What a log line shows of a client id or a resource a token request gives: an id we made, or a
+# plain URL. Never one with credentials, a query or an escape, which may hold an address, or with
+# a path segment of 43 characters, the length of our codes and tokens and a verifier's shortest.
+LOGGABLE = re.compile(r"c-[0-9a-f]{16}|https?://[a-z0-9.-]{1,200}(:[0-9]{1,5})?(/[a-z0-9._~-]{0,42}){0,10}",
+                      re.IGNORECASE)
+# Why agent_grants.Refused says a code or refresh token wasn't redeemed, in the log's words.
+NOT_REDEEMED = {"unknown": "isn't known, or its grant is gone", "expired": "has expired",
+                "used": "was used before, so its grant is revoked"}
 PAGE_HEADERS = {"Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
                 "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer"}
 
@@ -140,6 +148,10 @@ def _json(status: HTTPStatus, body: dict[str, Any], headers: dict[str, str] | No
 
 def _page(status: HTTPStatus, language: str, body: str) -> Reply:
     return Reply(status, words.page(language, body).encode(), "text/html; charset=utf-8", dict(PAGE_HEADERS))
+
+
+def _loggable(given: str) -> str:
+    return given if LOGGABLE.fullmatch(given) else "one that isn't logged"
 
 
 # ── Mail, through the Brief relay
@@ -444,6 +456,7 @@ class SignIn:
         self._salt = secrets.token_bytes(32)
         self.per_ip = {AUTHORIZE: Window(AUTHORIZE_PER_IP, 3600, clock), TOKEN: Window(TOKEN_PER_IP, 3600, clock),
                        REGISTER: Window(REGISTER_PER_IP, 3600, clock)}
+        self.limited = Window(1, 60, clock)  # the log's lines on token requests past TOKEN_PER_IP
         self.mails = Window(MAILS_PER_ADDRESS_HOUR, 3600, clock)
 
     # ── What /mcp says without a token
@@ -477,6 +490,10 @@ class SignIn:
             return self.step(_form(body))
         if path == TOKEN and method == "POST":
             if not self.per_ip[TOKEN].take(self._ip(caller)):
+                if self.limited.take(self._ip(caller)):
+                    form = _form(body)
+                    self._log_refused("too many token requests from its IP address this hour", form,
+                                      self._whose(form))
                 return _json(HTTPStatus.TOO_MANY_REQUESTS, {"error": "slow_down",
                                                             "error_description": "Too many requests; wait a while."})
             return self.token(_form(body))
@@ -494,7 +511,7 @@ class SignIn:
     def _resource(self, given: str | None) -> str | None:
         """The resource `given` names, as its tokens will be for: /mcp, this server's own, or,
         once the Agent Relay is on, a relay Household's address, `https://<relay hostname>/mcp`;
-        None for any other, which is logged so the next mismatch can be read.
+        None for any other, which its caller logs so the next mismatch can be read.
 
         The MCP authorization spec (2026-07-28, "Canonical Server URI") says to accept an
         uppercase scheme and host, so those are compared without case. A missing resource is /mcp
@@ -515,7 +532,6 @@ class SignIn:
                 and not parts.query and not parts.fragment and parts.path.rstrip("/") in ("", "/mcp") \
                 and self.relays.hostname(parts.netloc.lower()):
             return f"https://{parts.netloc.lower()}/mcp"
-        log.info("An agent asked for a resource other than %s: %r", self.resource, given[:200])
         return None
 
     def _relay(self, resource: str) -> str | None:
@@ -587,6 +603,7 @@ class SignIn:
             return refuse("invalid_request", "PKCE with code_challenge_method=S256 is required.")
         resource = self._resource(one("resource"))
         if resource is None:
+            log.info("An agent asked for a resource other than %s: %r", self.resource, (one("resource") or "")[:200])
             return refuse("invalid_target", f"resource must be {self.resource}.")
         scope = one("scope")
         if scope is not None and set(scope.split()) - {SCOPE}:
@@ -779,50 +796,93 @@ class SignIn:
     # ── The token endpoint
 
     def token(self, form: dict[str, str]) -> Reply:
-        def refuse(error: str, description: str, status: HTTPStatus = HTTPStatus.BAD_REQUEST) -> Reply:
+        """The tokens for a code or a refresh token. A refused request logs one line saying why
+        (#1357), more exactly than the client is told: which of the client and the redirect URI
+        didn't match, and whether a code or refresh token was unknown, expired or used."""
+        whose: Grant | Refused | None = None  # whose code or refresh token it is, once known
+
+        def refuse(error: str, description: str, why: str, status: HTTPStatus = HTTPStatus.BAD_REQUEST) -> Reply:
+            self._log_refused(why, form, whose, logging.ERROR if status >= 500 else logging.INFO)
             return _json(status, {"error": error, "error_description": description})
 
         given = form.get("resource")
         resource = self._resource(given) if given else None
         if given and resource is None:
-            return refuse("invalid_target", f"resource must be {self.resource}.")
+            whose = self._whose(form)
+            return refuse("invalid_target", f"resource must be {self.resource}.",
+                          f"it asked for the resource {_loggable(given)}, which isn't served here")
         client_id = form.get("client_id", "")
         now = self.now()
         kind = form.get("grant_type")
         if kind == "authorization_code":
             redeemed = self.grants.redeem(form.get("code", ""), CODE, now)
-            if redeemed is None:
-                return refuse("invalid_grant", "The code isn't valid, has expired or was used.")
+            if isinstance(redeemed, Refused):
+                whose = redeemed
+                return refuse("invalid_grant", "The code isn't valid, has expired or was used.",
+                              f"the code {NOT_REDEEMED[redeemed.why]}")
             grant, held = redeemed
+            whose = grant
             verifier = form.get("code_verifier", "")
-            if held.get("client_id") != client_id or held.get("redirect_uri") != form.get("redirect_uri"):
+            mismatches = []
+            if held.get("client_id") != client_id:
+                mismatches.append("the client isn't the one the code was issued to")
+            if held.get("redirect_uri") != form.get("redirect_uri"):
+                mismatches.append("its redirect_uri isn't the one the code was issued for"
+                                  if form.get("redirect_uri") else "it gave no redirect_uri")
+            if mismatches:
                 self.grants.revoke(grant.household, grant.id)
-                return refuse("invalid_grant", "The code was issued to another client or redirect_uri.")
+                return refuse("invalid_grant", "The code was issued to another client or redirect_uri.",
+                              ", and ".join(mismatches))
             if not VERIFIER.fullmatch(verifier) or not hmac.compare_digest(_pkce(verifier), str(held.get("challenge"))):
                 self.grants.revoke(grant.household, grant.id)
-                return refuse("invalid_grant", "The code_verifier doesn't match the code_challenge.")
+                return refuse("invalid_grant", "The code_verifier doesn't match the code_challenge.",
+                              "the code_verifier doesn't match the code_challenge")
         elif kind == "refresh_token":
             redeemed = self.grants.redeem(form.get("refresh_token", ""), REFRESH, now)
-            if redeemed is None:
-                return refuse("invalid_grant", "The refresh token isn't valid, has expired or was used.")
+            if isinstance(redeemed, Refused):
+                whose = redeemed
+                return refuse("invalid_grant", "The refresh token isn't valid, has expired or was used.",
+                              f"the refresh token {NOT_REDEEMED[redeemed.why]}")
             grant, held = redeemed
+            whose = grant
             if held.get("client_id") != client_id:
                 self.grants.revoke(grant.household, grant.id)
-                return refuse("invalid_grant", "The refresh token was issued to another client.")
+                return refuse("invalid_grant", "The refresh token was issued to another client.",
+                              "the client isn't the one the refresh token was issued to")
         else:
-            return refuse("unsupported_grant_type", "Only authorization_code and refresh_token are supported.")
+            whose = self._whose(form)
+            return refuse("unsupported_grant_type", "Only authorization_code and refresh_token are supported.",
+                          "its grant_type isn't supported")
         # A token is for the address its grant was made for, and no other.
         if resource is not None and resource != grant.resource:
-            return refuse("invalid_target", f"resource must be {grant.resource}.")
+            return refuse("invalid_target", f"resource must be {grant.resource}.",
+                          f"it asked for the resource {resource}, not its grant's {grant.resource}")
         if grant.resource != self.resource and (self.relays is None or not self.relays.hostname(
                 urlsplit(grant.resource).hostname or "")):
-            return refuse("invalid_grant", "This connection's address isn't served any more.")
+            return refuse("invalid_grant", "This connection's address isn't served any more.",
+                          f"its grant's address {grant.resource} isn't served any more")
         try:
             return _json(HTTPStatus.OK, self._tokens(grant, client_id, now), {"Pragma": "no-cache"})
         except SigningError as e:
-            log.error("A relay Household's access token couldn't be signed: %s", e)
             return refuse("server_error", "The access token couldn't be made; connect again later.",
+                          f"a relay Household's access token couldn't be signed: {e}",
                           HTTPStatus.INTERNAL_SERVER_ERROR)
+
+    def _whose(self, form: dict[str, str]) -> Grant | None:
+        """The grant of a token request's code or refresh token, for the log, redeeming neither."""
+        found = (self.grants.peek(form.get("code", ""), CODE, self.now())
+                 or self.grants.peek(form.get("refresh_token", ""), REFRESH, self.now()))
+        return found[0] if found else None
+
+    def _log_refused(self, why: str, form: dict[str, str], whose: Grant | Refused | None,
+                     level: int = logging.INFO) -> None:
+        """The one line a refused token request logs. Of what the client sent it has only what
+        `_loggable` lets through: never a code, a token, a verifier or an address."""
+        grant_id = whose.id if isinstance(whose, Grant) else whose.grant if whose else ""
+        issued, asked = whose.client_id if whose else "", form.get("client_id", "")
+        log.log(level, "A token request was refused: %s (grant %s, issued to client %s, asked by client %s)", why,
+                grant_id or "unknown", _loggable(issued) if issued else "unknown",
+                _loggable(asked) if asked else "none given")
 
     def _tokens(self, grant: Grant, client_id: str, now: datetime) -> dict[str, Any]:
         ends = grant.expires or now + ACCESS_LIFETIME

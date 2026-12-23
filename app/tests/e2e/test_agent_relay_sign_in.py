@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 import threading
 import time
@@ -30,9 +31,9 @@ from conftest import REAL_RUN, msg
 from family_brief import agent_relay as mac
 from family_brief.agent_oauth import Relays
 from family_brief.agent_service import GatewayRelays
-from family_brief.relay_tokens import Access, Signer
+from family_brief.relay_tokens import Access, Signer, SigningError
 from family_brief.system import profile
-from test_agent_oauth import ISSUER, LAINE, OTHER, PARENT, VIRTANEN, Agent, Gateway, back
+from test_agent_oauth import ISSUER, LAINE, OTHER, PARENT, VIRTANEN, Agent, Gateway, _logged, back
 from test_agent_relay import FakeKeys, gw
 from test_brief_relay import br
 
@@ -204,14 +205,52 @@ def test_anything_else_under_the_relay_domain_is_refused(gateway, resource):
     assert back(RelayAgent(gateway, resource).start())["error"] == "invalid_target"
 
 
-def test_the_token_is_bound_to_the_address_its_grant_was_made_for(gateway):
+def test_the_token_is_bound_to_the_address_its_grant_was_made_for(gateway, caplog):
     g = gateway
+    caplog.set_level(logging.INFO)
     for other in (f"https://{OTHER_HOST}/mcp", f"{ISSUER}/mcp"):
         agent = RelayAgent(g)
         flow, _ = agent.address(PARENT_R)
         agent.code(flow, g.mail.codes(PARENT_R)[-1])
-        r = agent.exchange(back(agent.consent(flow))["code"], resource=other)
+        code = back(agent.consent(flow))["code"]
+        caplog.clear()
+        r = agent.exchange(code, resource=other)
         assert r.status == 400 and r.json()["error"] == "invalid_target", other
+        [refused] = _logged(caplog)
+        assert f"it asked for the resource {other}, not its grant's {ADDRESS} (grant g-" in refused
+
+
+def test_a_token_that_cant_be_signed_logs_one_line_with_why(gateway, relays, caplog, monkeypatch):
+    g, agent = gateway, RelayAgent(gateway)
+    first = agent.connect(PARENT_R)
+    [grant] = g.grants.list()
+
+    def broken(claims: dict[str, Any]) -> str:
+        raise SigningError("ssh-keygen couldn't sign (exit 1)")
+
+    monkeypatch.setattr(relays.signer, "sign", broken)
+    caplog.set_level(logging.INFO)
+    caplog.clear()
+    assert agent.refresh(first["refresh_token"]).status == 500
+
+    assert [r.levelno for r in caplog.records if r.name == "family_brief.agent_oauth"] == [logging.ERROR]
+    [refused] = _logged(caplog)
+    assert f"couldn't be signed: ssh-keygen couldn't sign (exit 1) (grant {grant.id}, " in refused
+
+
+def test_a_refresh_for_an_address_not_served_any_more_logs_that_reason(gateway, caplog):
+    g, agent = gateway, RelayAgent(gateway)
+    first = agent.connect(PARENT_R)
+    caplog.set_level(logging.INFO)
+    caplog.clear()
+
+    g.sign_in.relays = None  # the relay was turned off on the gateway
+    refused = g.post_form("/oauth/token", {"grant_type": "refresh_token", "refresh_token": first["refresh_token"],
+                                           "client_id": agent.client_id})
+
+    assert refused.status == 400 and refused.json()["error"] == "invalid_grant"
+    [line] = _logged(caplog)
+    assert f"its grant's address {ADDRESS} isn't served any more (grant g-" in line
 
 
 def test_refresh_tokens_stay_on_the_gateway_and_are_refused_once_the_grant_is_revoked(gateway):
