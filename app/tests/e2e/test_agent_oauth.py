@@ -15,6 +15,7 @@ import base64
 import hashlib
 import html
 import json
+import logging
 import re
 import secrets
 import threading
@@ -544,6 +545,97 @@ def test_the_code_exchange_needs_the_verifier_the_redirect_uri_and_the_client_an
     assert agent.exchange(late).status == 400  # a code lasts 5 minutes
 
 
+# ── What a refused token request logs (#1357)
+
+
+def _code(g: Gateway, agent: Agent) -> str:
+    """A fresh authorization code, an hour on, as each address gets 3 mailed codes an hour."""
+    g.clock.at += HOUR
+    flow, _ = agent.address(PARENT)
+    agent.code(flow, g.mail.codes(PARENT)[-1])
+    return back(agent.consent(flow))["code"]
+
+
+def _logged(caplog) -> list[str]:
+    """What the sign-in logged since the last call."""
+    said = [r.getMessage() for r in caplog.records if r.name == "family_brief.agent_oauth"]
+    caplog.clear()
+    return said
+
+
+def test_each_refused_token_request_logs_one_line_with_its_reason_the_grant_and_the_clients(gateway, caplog):
+    g, agent = gateway, Agent(gateway)
+    caplog.set_level(logging.INFO)
+    other = "https://other.example/c.json"
+
+    def line(why: str, grant: str, issued: str = CHATGPT, asked: str = CHATGPT) -> list[str]:
+        return [f"A token request was refused: {why} (grant {grant}, issued to client {issued}, "
+                f"asked by client {asked})"]
+
+    client = "the client isn't the one the code was issued to"
+    redirect = "its redirect_uri isn't the one the code was issued for"
+    for changed, why, asked in (
+            ({"client_id": other}, client, other),
+            ({"redirect_uri": "https://evil.example/cb"}, redirect, CHATGPT),
+            ({"client_id": other, "redirect_uri": "https://evil.example/cb"}, f"{client}, and {redirect}", other),
+            ({"redirect_uri": ""}, "it gave no redirect_uri", CHATGPT),
+            ({"code_verifier": pkce()[0]}, "the code_verifier doesn't match the code_challenge", CHATGPT),
+            ({"resource": "https://other.example/mcp"},
+             "it asked for the resource https://other.example/mcp, which isn't served here", CHATGPT)):
+        code = _code(g, agent)
+        [grant] = g.grants.list()
+        caplog.clear()
+        assert agent.exchange(code, **changed).status == 400
+        assert _logged(caplog) == line(why, grant.id, asked=asked)
+        g.grants.revoke(VIRTANEN, grant.id)
+
+    code = _code(g, agent)
+    [grant] = g.grants.list()
+    g.clock.at += 5 * MINUTE
+    caplog.clear()
+    agent.exchange(code)
+    assert _logged(caplog) == line("the code has expired", grant.id)
+    g.grants.revoke(VIRTANEN, grant.id)
+
+    tokens = agent.exchange(_code(g, agent)).json()
+    [grant] = g.grants.list()
+    assert agent.refresh(tokens["refresh_token"]).status == 200
+    caplog.clear()
+    agent.refresh(tokens["refresh_token"])
+    assert _logged(caplog) == line("the refresh token was used before, so its grant is revoked", grant.id)
+    agent.refresh(tokens["refresh_token"])
+    assert _logged(caplog) == line("the refresh token isn't known, or its grant is gone", "unknown", "unknown")
+
+    tokens = agent.exchange(_code(g, agent)).json()
+    [grant] = g.grants.list()
+    caplog.clear()
+    Agent(g, client_id=other).refresh(tokens["refresh_token"])
+    assert _logged(caplog) == line("the client isn't the one the refresh token was issued to", grant.id, asked=other)
+
+    g.post_form("/oauth/token", {"grant_type": "password"})
+    assert _logged(caplog) == line("its grant_type isn't supported", "unknown", "unknown", "none given")
+
+
+def test_a_refused_token_request_never_logs_a_code_a_token_a_verifier_or_an_address(gateway, caplog):
+    g, agent = gateway, Agent(gateway)
+    caplog.set_level(logging.DEBUG)
+    code = _code(g, agent)
+    # A client that puts a secret where its id or its resource belongs.
+    for secret in (code, agent.verifier, PARENT, "parent%40example.com"):
+        for given in (secret, f"https://other.example/{secret}", f"https://other.example/c?x={secret}",
+                      f"https://{secret}@other.example/c", f"{CHATGPT}\n{secret}"):
+            for name in ("client_id", "resource"):
+                g.post_form("/oauth/token", {"grant_type": "authorization_code", "code": "x", name: given})
+    tokens = agent.exchange(code).json()
+    agent.refresh(tokens["refresh_token"])
+    agent.refresh(tokens["refresh_token"])
+
+    assert caplog.text.count("A token request was refused") == 41
+    for secret in (code, agent.verifier, *g.mail.codes(PARENT), tokens["access_token"], tokens["refresh_token"],
+                   PARENT, "parent%40example.com"):
+        assert secret not in caplog.text
+
+
 # ── The address and the code
 
 
@@ -689,13 +781,22 @@ def test_a_connection_gets_429_past_60_calls_an_hour_and_500_a_day(harness, tmp_
         g.stop()
 
 
-def test_the_token_endpoint_is_limited_per_ip_and_no_ip_is_stored(gateway):
+def test_the_token_endpoint_is_limited_per_ip_and_no_ip_is_stored(gateway, caplog):
     g = gateway
+    caplog.set_level(logging.INFO)
     Agent(g).connect()  # one exchange from this address
     # High, as an agent's company refreshes every user's connection from a few addresses.
     answers = [g.post_form("/oauth/token", {"grant_type": "refresh_token", "refresh_token": "x"}).status
                for _ in range(TOKEN_PER_IP)]
     assert answers == [400] * (TOKEN_PER_IP - 1) + [429]
+    # Past the limit, one line a minute, so a flood doesn't fill the journal.
+    limited = "too many token requests from its IP address this hour"
+    assert g.post_form("/oauth/token", {"grant_type": "refresh_token", "refresh_token": "x"}).status == 429
+    assert caplog.text.count(limited) == 1
+    g.clock.at += MINUTE
+    assert g.post_form("/oauth/token", {"grant_type": "refresh_token", "refresh_token": "x"}).status == 429
+    assert caplog.text.count(limited) == 2
+    assert "203.0.113.7" not in caplog.text
     assert g.post_form("/oauth/token", {"grant_type": "refresh_token", "refresh_token": "x"},
                        caller="198.51.100.1").status == 400
     assert "203.0.113.7" not in g.grants.path.read_text()

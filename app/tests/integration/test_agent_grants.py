@@ -9,15 +9,16 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from family_brief.agent_grants import ACCESS, CODE, REFRESH, Grants
+from family_brief.agent_grants import ACCESS, CODE, REFRESH, Grants, Refused
 
 NOW = datetime.fromisoformat("2026-12-10T08:00:00+00:00")
 MINUTE, HOUR, DAY = timedelta(minutes=1), timedelta(hours=1), timedelta(days=1)
+CHATGPT = "https://chatgpt.com/oauth/client.json"
 
 
 def granted(tmp_path, household="ph-0123abcd", address="parent@example.com"):
     grants = Grants(tmp_path / "agents" / "grants.json")
-    grant = grants.grant(household, "https://chatgpt.com/oauth/client.json", "ChatGPT",
+    grant = grants.grant(household, CHATGPT, "ChatGPT",
                          "https://gateway.example/mcp", address, NOW)
     return grants, grant
 
@@ -107,8 +108,9 @@ def test_a_single_use_token_is_redeemed_once_and_its_reuse_revokes_the_grant(tmp
     first = grants.redeem(refresh, REFRESH, NOW + HOUR)
     again = grants.redeem(refresh, REFRESH, NOW + 2 * HOUR)
 
-    assert first is not None and first[0].id == grant
-    assert again is None
+    assert not isinstance(first, Refused) and first[0].id == grant
+    assert again == Refused("used", grant, CHATGPT)
+    assert grants.redeem(refresh, REFRESH, NOW + 2 * HOUR) == Refused("unknown")  # gone with its grant
     assert grants.list() == [] and grants.bearer(access, NOW) is None
 
 
@@ -116,18 +118,18 @@ def test_a_code_keeps_what_its_exchange_checks(tmp_path):
     grants, grant = granted(tmp_path)
     code = grants.issue(grant, CODE, 5 * MINUTE, NOW, challenge="abc", redirect_uri="https://x.example/cb")
 
-    assert grants.redeem(code, CODE, NOW + 5 * MINUTE) is None  # expired
+    assert grants.redeem(code, CODE, NOW + 5 * MINUTE) == Refused("expired", grant, CHATGPT)
     code = grants.issue(grant, CODE, 5 * MINUTE, NOW, challenge="abc", redirect_uri="https://x.example/cb")
     _, held = grants.redeem(code, CODE, NOW)
     assert held["challenge"] == "abc" and held["redirect_uri"] == "https://x.example/cb"
-    assert grants.redeem(code, REFRESH, NOW) is None  # of another kind
+    assert grants.redeem(code, REFRESH, NOW) == Refused("unknown")  # of another kind
 
 
 def test_no_token_outlives_its_grant_s_30_days_and_an_expired_grant_is_deleted(tmp_path):
     grants, grant = granted(tmp_path)
     refresh = grants.issue(grant, REFRESH, 40 * DAY, NOW + 29 * DAY)
 
-    assert grants.redeem(refresh, REFRESH, NOW + 30 * DAY) is None
+    assert grants.redeem(refresh, REFRESH, NOW + 30 * DAY) == Refused("expired", grant, CHATGPT)
     grants.grant("ph-89abcdef", "c", "Claude", "r", "other@example.com", NOW + 30 * DAY)
     assert [g.household for g in grants.list()] == ["ph-89abcdef"]
     assert grants.list()[0].expires == NOW + 60 * DAY

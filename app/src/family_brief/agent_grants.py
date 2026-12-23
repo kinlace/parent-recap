@@ -82,6 +82,16 @@ class Grant:
     serial: int = 0  # its number in its Household; 0 in a grant made before grants were numbered
 
 
+@dataclass(frozen=True)
+class Refused:
+    """Why a single-use token wasn't redeemed: it was "used" before, has "expired", or is
+    "unknown", as every token of a grant that is gone is. With the grant it was of and the client
+    it was issued to, unless it is unknown."""
+    why: str
+    grant: str = ""
+    client_id: str = ""
+
+
 class Grants:
     """The grants file at `path`. A missing file has no grants; only `grant` and `register`
     create it.
@@ -159,19 +169,24 @@ class Grants:
             entry["last_used"] = _stamp(now)
             return _grant(grant_id, entry)
 
-    def redeem(self, token: str, kind: str, now: datetime) -> tuple[Grant, dict[str, Any]] | None:
+    def redeem(self, token: str, kind: str, now: datetime) -> tuple[Grant, dict[str, Any]] | Refused:
         """The grant of an unexpired, unused token of a SINGLE_USE `kind`, and what was kept with
-        it, the token now used; None for any other. A used one revokes its grant."""
+        it, the token now used; why not for any other. A used one revokes its grant."""
         if not self.path.exists():
-            return None
+            return Refused("unknown")
         with self._change() as data:
-            held = data["tokens"].get(_hash(token))
-            if isinstance(held, dict) and held.get("kind") == kind and held.get("used"):
-                _delete(data, {held.get("grant")})
-                return None
             found = _held(data, token, kind, now)
             if found is None:
-                return None
+                held = data["tokens"].get(_hash(token))
+                if not isinstance(held, dict) or held.get("kind") != kind:
+                    return Refused("unknown")
+                gid, used = held.get("grant"), bool(held.get("used"))
+                entry = data["grants"].get(gid)
+                if used:
+                    _delete(data, {gid})
+                if not isinstance(entry, dict):
+                    return Refused("unknown")
+                return Refused("used" if used else "expired", str(gid), str(entry.get("client_id", "")))
             grant_id, held, entry = found
             held["used"] = True
             entry["last_used"] = _stamp(now)
