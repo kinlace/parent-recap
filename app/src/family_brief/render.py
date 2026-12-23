@@ -14,7 +14,7 @@ from . import week_ahead, weekdays, wilma_egress
 from . import sources as source_registry
 from .actions import ics as ics_action
 from .brief import ActionItem, Brief, PersonalNote
-from .brief_text import (PRODUCT_NAME, TEXT, BriefText, recommend_link, reviewed_language, settings_help,
+from .brief_text import (MAINTAINERS, PRODUCT_NAME, TEXT, BriefText, recommend_link, reviewed_language, settings_help,
                          video_help)
 from .collectors.base import UNREADABLE_MESSAGE, CalendarEvent, failed_sign_in
 from .utils.dates import to_local
@@ -119,24 +119,30 @@ def _listed(names: list[str], t: BriefText) -> str:
     return t.sources_sep.join((t.missed_sep.join(names[:-1]), names[-1]))
 
 
-def nothing_read_text(coverage: dict[str, dict], t: BriefText, assistant: str) -> str:
+def nothing_read_text(coverage: dict[str, dict], t: BriefText, assistant: str, hosted: bool) -> str:
     """The short Brief of a night when no Source could be read: each Source's problem and its fix."""
     lines = [t.nothing_read]
     for source, c in coverage.items():
         lines.append(t.source_problem.format(
             source=source_name(source, t), reason=_short_reason(c["error"], t).rstrip(".。 "),
-            fix=_fix(source, c["error"], t, assistant, t.fix_other)))
+            fix=_fix(source, c["error"], t, assistant, hosted, lasting=False)))
     return "\n".join(lines)
 
 
-def _fix(source: str, err: str, t: BriefText, assistant: str, other: str) -> str:
-    """What the parents can do about a Source's error, `other` for one of no known kind."""
-    fix = {"login": t.fix_login, "permission": t.fix_permission, "pairing": t.fix_pairing,
-           "unreachable": t.fix_unreachable}.get(problem(err), other)
-    return fix.format(assistant=assistant, source=source_name(source, t))
+def _fix(source: str, err: str, t: BriefText, assistant: str, hosted: bool, lasting: bool) -> str:
+    """What the parents can do about a Source's error, one that is `lasting` or a first one. A
+    Hosted Household has no `assistant` to tell: it writes to the maintainers (#1359)."""
+    if hosted:
+        fixes = {"login": t.hosted_fix_login}
+        other = t.hosted_fix_failing if lasting else t.hosted_fix_other
+    else:
+        fixes = {"login": t.fix_login, "permission": t.fix_permission, "pairing": t.fix_pairing}
+        other = t.fix_failing if lasting else t.fix_other
+    fix = {**fixes, "unreachable": t.fix_unreachable}.get(problem(err), other)
+    return fix.format(assistant=assistant, source=source_name(source, t), address=MAINTAINERS)
 
 
-def still_failing_text(failing: dict[str, dict], t: BriefText, assistant: str) -> str:
+def still_failing_text(failing: dict[str, dict], t: BriefText, assistant: str, hosted: bool) -> str:
     """The short Brief of a quiet night when a Source keeps failing: each of the `failing` ones,
     since when, as the coverage line says it, and its fix. Each is its coverage with a `since`."""
     lines = [t.still_failing]
@@ -146,7 +152,8 @@ def still_failing_text(failing: dict[str, dict], t: BriefText, assistant: str) -
         what = (t.partly_read_since if partly else t.not_read_since).format(
             source=source_name(source, t), when=t.at(datetime.fromisoformat(c["since"])),
             reason=_short_reason(c["error"], t).rstrip(".。 "))
-        lines.append(t.failing_source.format(problem=what, fix=_fix(source, c["error"], t, assistant, t.fix_failing)))
+        lines.append(t.failing_source.format(
+            problem=what, fix=_fix(source, c["error"], t, assistant, hosted, lasting=True)))
     return "\n".join(lines)
 
 
@@ -155,8 +162,8 @@ def nothing_read(coverage: dict[str, dict], date_str: str, assistant: str, t: Br
                  imessage_to: list[str], hosted: bool = False) -> list[Outgoing]:
     """What goes out on a night when no Source could be read: a mail to the Recipients of each
     language among the `readers` saying so in it, and the iMessage in the Brief's language `t`.
-    Each mail's footer says which version sent it, the hosted one if `hosted`."""
-    return _short_brief(lambda t: nothing_read_text(coverage, t, assistant), date_str, t, readers, write_to,
+    Each mail says which version sent it, the hosted one if `hosted`, and what that family can do."""
+    return _short_brief(lambda t: nothing_read_text(coverage, t, assistant, hosted), date_str, t, readers, write_to,
                         imessage_to, hosted)
 
 
@@ -164,7 +171,7 @@ def still_failing(failing: dict[str, dict], date_str: str, assistant: str, t: Br
                   readers: list[tuple[BriefText, list[str]]], write_to: str | None,
                   imessage_to: list[str], hosted: bool = False) -> list[Outgoing]:
     """What goes out on a quiet night when a Source keeps failing, sent as `nothing_read` is."""
-    return _short_brief(lambda t: still_failing_text(failing, t, assistant), date_str, t, readers, write_to,
+    return _short_brief(lambda t: still_failing_text(failing, t, assistant, hosted), date_str, t, readers, write_to,
                         imessage_to, hosted)
 
 
@@ -177,7 +184,7 @@ def _short_brief(says: Callable[[BriefText], str], date_str: str, t: BriefText,
     out: list[Outgoing] = []
     for reader_t, to in readers:
         note = _h.escape(says(reader_t)).replace("\n", "<br>")
-        end = EndNote(reader_t, hosted, unread_sender(reader_t, write_to))
+        end = EndNote(reader_t, hosted, unread_sender(reader_t, write_to, hosted))
         out.append(Mail(to=to, subject=f"{PRODUCT_NAME} · {date_str}", text=_with_note(whole(reader_t), end.text()),
                         html=_HTML_PAGE
                         + f"<h2>👨‍👩‍👧‍👦 {PRODUCT_NAME} · {_h.escape(_header_date(date_str, reader_t))}</h2>"
@@ -651,11 +658,11 @@ CalendarProblem = tuple[Literal["not_authorized", "expired", "write_failed"], st
 
 
 def _calendar_note(problem: CalendarProblem | None, ics_fallback: bool, t: BriefText,
-                   assistant: str, left: list[dict], tz: str) -> str:
+                   assistant: str, left: list[dict], tz: str, hosted: bool) -> str:
     """The warning when Google Calendar did not take tonight's events, and the one naming the
     events Parent Recap added that tonight's Messages move or cancel but it `left` as they were
     (#1316), each as the calendar snapshot has it."""
-    notes = [_problem_note(problem, ics_fallback, t, assistant)]
+    notes = [_problem_note(problem, ics_fallback, t, assistant, hosted)]
     if left:
         events = "; ".join(f"{e.get('summary') or t.untitled} ({_start(str(e.get('start') or ''), t, tz)})"
                            for e in left)
@@ -663,11 +670,13 @@ def _calendar_note(problem: CalendarProblem | None, ics_fallback: bool, t: Brief
     return "\n".join(note for note in notes if note)
 
 
-def _problem_note(problem: CalendarProblem | None, ics_fallback: bool, t: BriefText, assistant: str) -> str:
+def _problem_note(problem: CalendarProblem | None, ics_fallback: bool, t: BriefText, assistant: str,
+                  hosted: bool) -> str:
     if problem is None:
         return ""
     kind, error = problem
-    reauth = t.reauth.format(assistant=assistant)
+    reauth = (t.hosted_fix_failing.format(address=MAINTAINERS) + " " if hosted  # it has no assistant (#1359)
+              else t.reauth.format(assistant=assistant))
     note = {"not_authorized": t.calendar_not_authorized + reauth,
             "expired": t.calendar_expired + reauth,
             "write_failed": t.calendar_write_failed.format(error=error)}[kind]
@@ -731,7 +740,7 @@ class Night:
         return _brief_text(self.brief, self.created, self.date, self.t, self.tz,
                            _coverage_note(self.coverage, self.t, self.hosted),
                            _calendar_note(self.calendar_problem, bool(self.ics_events), self.t, self.assistant,
-                                          self.calendar_left, self.tz),
+                                          self.calendar_left, self.tz, self.hosted),
                            _top_note(self.incomplete, self.t, self.assistant, slept=self.slept,
                                      caught_up=self.caught_up, update=self.update, demo=self.demo,
                                      unconfirmed=self.unconfirmed),
@@ -761,9 +770,12 @@ class Version:
         return out
 
 
-def unread_sender(t: BriefText, write_to: str | None) -> str:
-    """The footer line of a Brief sent from an address nobody reads, naming where to write."""
-    return t.unread_sender.format(address=write_to) if write_to else ""
+def unread_sender(t: BriefText, write_to: str | None, hosted: bool) -> str:
+    """The footer line of a Brief sent from an address nobody reads, naming where to write: the
+    setup parent, or for a Hosted Household, which signed up by itself, the maintainers (#1359)."""
+    if not write_to:
+        return ""
+    return t.hosted_unread_sender.format(address=MAINTAINERS) if hosted else t.unread_sender.format(address=write_to)
 
 
 @dataclass(frozen=True)
@@ -807,10 +819,10 @@ class EndNote:
 JUNKS_AT_FIRST = re.compile(r"@(hotmail|outlook|live|msn)\.[a-z.]+$", re.I)
 
 
-def first_sender_note(t: BriefText, write_to: str | None) -> str:
+def first_sender_note(t: BriefText, write_to: str | None, hosted: bool) -> str:
     """The footer of the first Brief, from setup: as every Brief's from the address nobody reads,
     and for a setup parent at Hotmail or Outlook.com, how to get the rest out of Junk."""
-    note = unread_sender(t, write_to)
+    note = unread_sender(t, write_to, hosted)
     if write_to and JUNKS_AT_FIRST.search(write_to.strip()):
         note = f"{note} {t.junk_at_first}"
     return note
@@ -826,12 +838,12 @@ def mail(night: Night, v: Version) -> Mail:
     listed = v.translated_list(night.created)
     coverage_note = _coverage_note(night.coverage, t, night.hosted)
     calendar_note = _calendar_note(night.calendar_problem, bool(night.ics_events), t, assistant,
-                                   night.calendar_left, night.tz)
+                                   night.calendar_left, night.tz, night.hosted)
     top_note = _top_note(night.incomplete, t, assistant, v.translation_note, night.slept,
                          night.caught_up, night.update, night.demo, night.unconfirmed)
     attachments = [(name, payload, ics_action.MIME_TYPE) for name, payload in
                    ics_action.files(night.ics_events, night.tz, night.stamp, v.translated_event)]
-    end = EndNote(t, night.hosted, unread_sender(t, night.write_to))
+    end = EndNote(t, night.hosted, unread_sender(t, night.write_to, night.hosted))
     html = _daily_brief_html(v.brief, listed, night.date, t, night.tz, calendar_note,
                              ics_attached=bool(attachments), coverage=coverage_note,
                              footer=t.written_by.format(assistant=assistant) if night.model_wrote else "",
@@ -862,7 +874,7 @@ def preview(night: Night) -> dict[str, str | None]:
     """The first Recipient's email as tonight's Brief would send it, for the setup page: its
     subject, text and HTML. It is the first Brief, which setup sends to the setup parent only."""
     t, assistant = night.t, night.assistant
-    end = EndNote(t, night.hosted, first_sender_note(t, night.write_to))
+    end = EndNote(t, night.hosted, first_sender_note(t, night.write_to, night.hosted))
     html = _daily_brief_html(night.brief, night.created, night.date, t, night.tz,
                              coverage=_coverage_note(night.coverage, t, night.hosted),
                              footer=t.written_by.format(assistant=assistant) if night.model_wrote else "",

@@ -214,7 +214,7 @@ def without_unread_note(text: str) -> str:
     that the address it comes from, Parent Recap's own, is unread and whom to write to instead
     (ADR 0032)."""
     body, last = text.rsplit("\n\n", 1)
-    assert "parent@example.com" in last, last
+    assert "parent@example.com" in last or "hello@parentrecap.com" in last, last  # the latter when hosted
     return body
 
 
