@@ -8,7 +8,7 @@ import threading
 from http import HTTPStatus
 from typing import Any
 
-from .. import gateway, run_lock, send_key, setup_save
+from .. import gateway, recent_weeks, run_lock, send_key, setup_save
 from ..actions import email as email_action
 from ..state import State
 from ..system import jobs
@@ -20,7 +20,7 @@ log = logging.getLogger("family_brief")
 # Making it: `making` while it's made, with the Source it's reading or `writing`, then `made` or
 # `make-failed`, and `no-brief` when this server hasn't made one.
 BRIEF_RESULTS = ("making", "made", "make-failed", "no-brief")
-BRIEF_LOOKBACK_HOURS = 72  # a single day often has nothing new
+BRIEF_LOOKBACK_HOURS = recent_weeks.FIRST_BRIEF_HOURS  # three days: a single day often has nothing new
 # Sending it to the setup parent: `busy` while an evening run is going, which could send it too.
 # Why the gateway didn't send it, each with its own advice (#648): `unconfirmed`, the setup parent
 # hasn't pressed the button their confirmation link opens (ADR 0033); `sent-all-today`, the key's

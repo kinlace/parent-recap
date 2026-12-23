@@ -5,6 +5,7 @@ import json
 import logging
 import re
 import subprocess
+import time
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -782,6 +783,63 @@ def listed(cfg: Config, wanted: Callable[[str], bool]) -> Listed | None:
                         if wanted(key):
                             return Listed(kind, key, student, it)
     return None
+
+
+# How many messages and news items the first Brief's recent weeks list per student (#1362): more
+# than those weeks bring.
+OLDER_LIMIT = "100"
+
+
+def older(cfg: Config, since: datetime, before: datetime, known: set[str], most_news: int,
+          news_seconds: float) -> list[Message]:
+    """The messages and news Wilma lists from `since` until `before`, the newest first, without
+    those whose id is in `known`: what the first Brief's recent weeks are made from (#1362). A
+    message is only listed, so its body is empty: opening it would mark it read in Wilma. A news
+    item, which has no read state, comes with its text: the `most_news` newest of them, as many as
+    can be read in `news_seconds`. One listed for several students is given once, its kid_hint
+    naming each. Nothing is marked seen. Raises WilmaError when the messages can't be listed."""
+    with signed_in(cfg):
+        wilmas = _Wilmas(set())
+        lists = {"message": _run(["messages", "list", "--all-students", "--limit", OLDER_LIMIT]),
+                 "news": _run_or_none(["news", "list", "--all-students", "--limit", OLDER_LIMIT])}
+        found: dict[str, Message] = {}
+        for kind, payload in lists.items():
+            subject_key, time_key, sender_key = _FIELDS[kind]
+            for student, items in _walk_students(payload):
+                address, name = wilmas.of(student), student.get("name")
+                scope = _scope(address)
+                for it in items:
+                    wilma_id = it.get("wilmaId") if isinstance(it, dict) else None
+                    ts = _parse_ts(it.get(time_key)) if wilma_id else None
+                    if ts is None or not since <= ts < before:
+                        continue
+                    key = f"{kind}:{scope}:{wilma_id}" if scope else f"{kind}:{wilma_id}"
+                    if key in known:
+                        continue
+                    if (m := found.get(key)) is not None:
+                        kids = m.kid_hint.split(KIDS_APART) if m.kid_hint else []
+                        if name and name not in kids:
+                            m.kid_hint = KIDS_APART.join([*kids, name])
+                        continue
+                    found[key] = Message(
+                        source="wilma", external_id=key, timestamp=ts, sender=str(_text(it, sender_key) or "") or None,
+                        subject=str(_text(it, subject_key) or ""), body="", chat_name=kind, kid_hint=name,
+                        metadata={"wilma_kind": kind, "raw_id": wilma_id,
+                                  "student_number": student.get("studentNumber"), "wilma_url": address})
+        out: list[Message] = []
+        news, until = 0, time.monotonic() + news_seconds
+        for m in sorted(found.values(), key=lambda m: m.timestamp, reverse=True):
+            if m.metadata["wilma_kind"] == "news":
+                if news >= most_news or time.monotonic() > until:
+                    continue
+                news += 1
+                detail = _run_or_none(["news", "read", str(m.metadata["raw_id"]), "--student",
+                                       str(m.metadata["student_number"])])
+                if detail is None:
+                    continue
+                m.body = str(_text(_item(detail), "content") or "")[:MAX_BODY_CHARS]
+            out.append(m)
+    return out
 
 
 def news_item(cfg: Config, key: str, wilma_id: Any, student: dict, fallback: datetime) -> Message:

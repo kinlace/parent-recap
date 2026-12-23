@@ -433,7 +433,8 @@ def call_llm(cfg: Config, prompt: str, system_prompt: str, timeout: int | None =
 
 def call_llm_filtered(cfg: Config, intro: str, payload: Any, system_prompt: Callable[[bool, bool], str],
                       words: Mapping[str, str], placeholders: ai_filter.Placeholders | None = None, *,
-                      drop: Collection[str] = (), budget: int = CALL_BUDGET) -> LLMReply:
+                      drop: Collection[str] = (), budget: int = CALL_BUDGET,
+                      timeout: int | None = None) -> LLMReply:
     """call_llm with `payload` as JSON after `intro`, through the AI filter while it's on (ADR 0013):
     the payload goes with placeholders (the run's `placeholders`, if given) and without the `drop`
     keys, `system_prompt(True, kids_masked)` says how to treat them, and the reply's data comes back
@@ -447,7 +448,7 @@ def call_llm_filtered(cfg: Config, intro: str, payload: Any, system_prompt: Call
     if kids is not None:  # after the people, so a pupil who shares a Kid's first name stays someone else
         payload = kids.mask_all(payload, keep=ai_filter.IDS)
     reply = call_llm(cfg, intro + json.dumps(payload, ensure_ascii=False, indent=2),
-                     system_prompt(placeholders is not None, kids is not None), budget=budget)
+                     system_prompt(placeholders is not None, kids is not None), timeout, budget)
     if kids is not None:  # first, so the words around a person's placeholder are as it saw them
         reply.data = kids.restore_all(reply.data)
     if placeholders is not None:
