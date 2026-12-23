@@ -4,8 +4,8 @@ The evening Brief's filter (ai_filter.py) gives each person an opaque ⟦N1⟧ a
 back into the model's reply. The agent's answer never passes through the program, so here nothing
 is put back: the Household's own Kids stay by their names, and each Third Party becomes a readable
 placeholder that says who they are, such as "classmate A", "parent B" or "teacher C", the same
-within one result. Phone numbers, email addresses and links become "[phone 1]", "[email 1]" and
-"[link 1]". With the switch `ai_filter.agent_sees_names` on, Third Parties keep their names and
+within one result. Phone numbers, email addresses, links and bank accounts become "[phone 1]",
+"[email 1]", "[link 1]" and "[bank account 1]". With the switch `ai_filter.agent_sees_names` on, Third Parties keep their names and
 only the contact details are placeholders; with the AI filter off, everything goes as it is.
 
 An AgentFilter lives for one tool result, so its letters and numbers start again with the next."""
@@ -35,8 +35,13 @@ _CHILD_OF = re.compile(r"⟦N(\d+)⟧(?::\w+|['’]s)?\s*(?:äiti|isä|huoltaja|
 _PERSON = re.compile(r"⟦N(\d+)⟧")
 # Where a Source's sender usually is one, when the display name has no word for it.
 _BY_SOURCE: dict[str, Role] = {"wilma": "teacher", "whatsapp": "parent", "myclub": "coach"}
-_CONTACT_WORDS = {"P": "phone", "E": "email", "L": "link"}
-_ANY = re.compile(r"⟦([NPEL])(\d+)⟧(?::([^\W\d_]+))?")
+_CONTACT_WORDS = {"P": "phone", "E": "email", "L": "link", "A": "bank account"}
+# A folder on the family's computer, which an archived Brief may name ("~/FamilyBrief"): it says
+# where the Household keeps its archive, and its user name, which is often the parent's own.
+_LOCAL_PATH = re.compile(r"(?<![\w/])(?:~(?=/)|/Users/[^/\s]+|/home/[^/\s]+|[A-Za-z]:\\Users\\[^\\\s]+)"
+                         r"(?:[/\\][^\s)）,，。:：;]*)?")
+_LOCAL_FOLDER = "[a folder on the family's computer]"
+_ANY = re.compile(r"⟦([NPELA])(\d+)⟧(?::([^\W\d_]+))?")
 
 
 def letters(index: int) -> str:
@@ -96,7 +101,7 @@ class AgentFilter:
         """`value` as the agent reads it."""
         if value is None or not self.enabled:
             return value
-        return _ANY.sub(self._readable, self._placeholders.mask_text(value))
+        return _ANY.sub(self._readable, self._placeholders.mask_text(_LOCAL_PATH.sub(_LOCAL_FOLDER, value)))
 
     def sender(self, display: str | None) -> str | None:
         """A sender as the agent reads it: a Third Party's placeholder alone ("teacher C") where

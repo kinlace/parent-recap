@@ -85,7 +85,7 @@ Earlier Briefs (earlier_briefs in the payload):
 - An earlier action item due tomorrow, which today's messages don't show as done or cancelled, goes into today's action_items again: start its what with "(Muistutus) ", and keep that item's refs as they were (write [] if it had none). Don't list again those due on any other day: one due later is reminded on the evening before it, and one due today or earlier is past. Never list again one with no by
 
 Placeholders:
-- People's names (other than the kids'), phone numbers, email addresses and links are placeholders such as ⟦N1⟧, ⟦P1⟧, ⟦E1⟧ and ⟦L1⟧, and the program puts the real ones back. Copy each one you use exactly as written, with its brackets: never translate, reformat or renumber it, and never make one up. A placeholder is the same person or value wherever it stands. In Finnish, a case ending goes after a person's placeholder with a colon, as in ⟦N1⟧:lle
+- People's names (other than the kids'), phone numbers, email addresses, links and bank accounts are placeholders such as ⟦N1⟧, ⟦P1⟧, ⟦E1⟧, ⟦L1⟧ and ⟦A1⟧, and the program puts the real ones back. Copy each one you use exactly as written, with its brackets: never translate, reformat or renumber it, and never make one up. A placeholder is the same person or value wherever it stands. In Finnish, a case ending goes after a person's placeholder with a colon, as in ⟦N1⟧:lle
 - Each kid is a placeholder such as Kid A, in kid_profiles and wherever a message names them, and the program puts their names back. Call each kid by their placeholder exactly as written, in every language: never translate it or guess a name. In Finnish, a case ending goes after a kid's placeholder with a colon, as in Kid A:lle
 
 

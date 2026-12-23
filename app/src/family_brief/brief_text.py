@@ -181,6 +181,7 @@ class BriefText:
     phone_number: str
     email_address: str
     link: str
+    bank_account: str
     someone: str                        # a person
 
     # ── Calendar notes
@@ -204,7 +205,7 @@ class BriefText:
 
     def placeholder_words(self) -> dict[str, str]:
         """What this language says in place of a placeholder the model changed beyond repair, by kind."""
-        return {"phone": self.phone_number, "email": self.email_address, "link": self.link,
+        return {"phone": self.phone_number, "email": self.email_address, "link": self.link, "bank account": self.bank_account,
                 "person": self.someone}
 
     def on(self, day: date) -> str:
@@ -271,17 +272,17 @@ EN = BriefText(
     hosted_fix_other="This may fix itself. If it happens again, write to {address}.",
     hosted_fix_failing="Write to {address} and we'll find out why.",
     fallback_header="⚠️ Tonight's Digest could not be written, so here are the raw messages "
-                    "(all of them are in the archive in ~/ParentRecap):",
+                    "(all of them are in Parent Recap's archive):",
     fallback_spent="⚠️ Tonight's Digest could not be written: the Gateway Key has used up today's credit. "
                    "It comes back within a day, in time for tomorrow evening's Brief. Here are the raw "
-                   "messages (all of them are in the archive in ~/ParentRecap):",
+                   "messages (all of them are in Parent Recap's archive):",
     fallback_slept="⚠️ The Digest still couldn't be written after your computer woke up, so here are the raw "
-                   "messages (all of them are in the archive in ~/ParentRecap):",
+                   "messages (all of them are in Parent Recap's archive):",
     unsorted="Unsorted",
     fallback_count=" ({count})",
     fallback_more="  …{n} more in the archive",
     reply_incomplete="⚠️ {assistant}'s reply tonight was cut off, so this Brief may be missing some items. "
-                     "All of tonight's messages are in the archive in ~/ParentRecap.",
+                     "All of tonight's messages are in Parent Recap's archive.",
     slept="💤 Your computer went to sleep while making this Brief, so it was finished when you opened it.",
     caught_up="💤 Your computer was off at the last Brief time, so this Brief was sent when it came back on. "
               "It covers everything since then.",
@@ -354,6 +355,7 @@ EN = BriefText(
     phone_number="a phone number",
     email_address="an email address",
     link="a link",
+    bank_account="a bank account",
     someone="someone",
     ics_hint="Each one is attached as an .ics file. Open one to add it to your calendar.",
     ics_hint_mixed="Linked events are in Google Calendar; each of the rest is attached as an .ics file. "
@@ -412,14 +414,14 @@ ZH = BriefText(
     hosted_fix_login="请先确认你自己能登录 {source}，然后写信给 {address}，我们帮你重新连上。不要在邮件里写密码。",
     hosted_fix_other="可能会自己恢复。如果再次出现，请写信给 {address}。",
     hosted_fix_failing="请写信给 {address}，我们来查原因。",
-    fallback_header="⚠️ 今日 LLM 总结失败，以下是原始消息清单（详见 ~/ParentRecap 归档）：",
+    fallback_header="⚠️ 今日 LLM 总结失败，以下是原始消息清单（详见 Parent Recap 的归档）：",
     fallback_spent="⚠️ 今晚没能写摘要：Gateway Key 今天的额度已用完，一天之内会恢复，赶得上明晚的日报。"
-                   "以下是原始消息清单（详见 ~/ParentRecap 归档）：",
-    fallback_slept="⚠️ 电脑醒来后 LLM 总结仍然失败，以下是原始消息清单（详见 ~/ParentRecap 归档）：",
+                   "以下是原始消息清单（详见 Parent Recap 的归档）：",
+    fallback_slept="⚠️ 电脑醒来后 LLM 总结仍然失败，以下是原始消息清单（详见 Parent Recap 的归档）：",
     unsorted="未分类",
     fallback_count="（{count}）",
     fallback_more="  …另外 {n} 条，见归档",
-    reply_incomplete="⚠️ 今晚 {assistant} 的回复不完整，这份日报可能漏了几条。今晚的原始消息都在 ~/ParentRecap 归档里。",
+    reply_incomplete="⚠️ 今晚 {assistant} 的回复不完整，这份日报可能漏了几条。今晚的原始消息都在 Parent Recap 的归档里。",
     slept="💤 生成这份日报时电脑进入了休眠，所以它是你打开电脑后才完成的。",
     caught_up="💤 上次日报时间电脑没开，所以这份是开机后补发的，包含从那以后的消息。",
     demo="🧪 这是一份演示日报。Parent Recap 用一个虚构家庭的消息写成：里面的人名、学校和消息都是编的。",
@@ -480,6 +482,7 @@ ZH = BriefText(
     phone_number="一个电话号码",
     email_address="一个邮箱地址",
     link="一个链接",
+    bank_account="一个银行账号",
     someone="某人",
     ics_hint="每个事件都附在邮件里，是一个 .ics 文件，点开就能加入你的日历。",
     ics_hint_mixed="带链接的已写入 Google 日历，其余每个事件都附在邮件里，是一个 .ics 文件，点开就能加入你的日历。",
@@ -523,17 +526,17 @@ FI = BriefText(
                       "{sources} eivät ole mukana ylläpidetyssä versiossa."),
     sources_sep=" ja ",
     fallback_header="⚠️ Tämäniltaista yhteenvetoa ei saatu kirjoitettua, joten tässä ovat viestit sellaisenaan "
-                    "(kaikki ovat tallessa arkistossa ~/ParentRecap):",
+                    "(kaikki ovat tallessa Parent Recapin arkistossa):",
     fallback_spent="⚠️ Tämäniltaista yhteenvetoa ei saatu kirjoitettua: gateway-avaimen tämän päivän "
                    "kiintiö on käytetty. Se nollautuu huomiseen mennessä, joten huomisillan kooste kirjoitetaan "
-                   "normaalisti. Tässä ovat viestit sellaisenaan (kaikki ovat tallessa arkistossa ~/ParentRecap):",
+                   "normaalisti. Tässä ovat viestit sellaisenaan (kaikki ovat tallessa Parent Recapin arkistossa):",
     fallback_slept="⚠️ Yhteenvetoa ei saatu kirjoitettua vielä senkään jälkeen, kun tietokone heräsi, joten tässä "
-                   "ovat viestit sellaisenaan (kaikki ovat tallessa arkistossa ~/ParentRecap):",
+                   "ovat viestit sellaisenaan (kaikki ovat tallessa Parent Recapin arkistossa):",
     unsorted="Muut viestit",
     fallback_count=" ({count})",
     fallback_more="  …arkistossa vielä {n} lisää",
     reply_incomplete="⚠️ {assistant}-avustajan vastaus jäi tänä iltana kesken, joten koosteesta voi puuttua "
-                     "joitakin kohtia. Kaikki tämäniltaiset viestit ovat tallessa arkistossa ~/ParentRecap.",
+                     "joitakin kohtia. Kaikki tämäniltaiset viestit ovat tallessa Parent Recapin arkistossa.",
     slept="💤 Tietokone meni lepotilaan tämän koosteen tekemisen aikana, joten kooste valmistui vasta, kun avasit sen.",
     caught_up="💤 Tietokone ei ollut päällä edellisen koosteen aikaan, joten tämä kooste lähetettiin, kun se "
               "taas käynnistyi. Siinä on kaikki sen jälkeen tullut.",
@@ -632,6 +635,7 @@ FI = BriefText(
     phone_number="puhelinnumero",
     email_address="sähköpostiosoite",
     link="linkki",
+    bank_account="pankkitili",
     someone="henkilö",
     ics_hint="Jokainen on liitteenä omana .ics-tiedostonaan. Avaa tiedosto, niin saat tapahtuman kalenteriisi.",
     ics_hint_mixed="Osa tapahtumista on lisätty Google Kalenteriin, muut ovat liitteenä kukin omana .ics-tiedostonaan. "

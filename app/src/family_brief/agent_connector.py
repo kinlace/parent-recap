@@ -453,7 +453,8 @@ def _filter_notes(cfg: Config) -> list[str]:
     return [("" if cfg.ai_filter.agent_sees_names else
              "Other people are shown as placeholders such as \"classmate A\" or \"teacher B\", the "
              "same person with the same placeholder throughout this result. ")
-            + "Phone numbers, email addresses and links are shown as [phone 1], [email 1] and [link 1]."]
+            + "Phone numbers, email addresses, links and bank accounts are shown as [phone 1], [email 1], "
+              "[link 1] and [bank account 1]."]
 
 
 # ── brief

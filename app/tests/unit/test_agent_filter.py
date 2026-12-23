@@ -49,3 +49,54 @@ def test_a_placeholder_says_who_the_person_is_and_their_letter(role, index, expe
 ])
 def test_a_senders_role_comes_from_the_words_beside_the_name_or_else_the_source(display, source, expected):
     assert role_of(display, source) == expected
+
+
+# ── What got through to the agent in a parent's own archive (2026-12-23), with made-up values
+
+from family_brief.agent_filter import AgentFilter  # noqa: E402
+from family_brief.config import Config  # noqa: E402
+
+KIDS = Config(kids=[{"name": "Harry Zhao", "everyday_name": "Harry"}, {"name": "Mia"}])
+
+EXAM = {"source": "wilma", "sender": None, "subject": "Exam: Music",
+        "body": "[2026-12-04 Fri · in 3 days]\nSubject: Music\nExam: Rhythm\nTeacher: Ilmari Esimerkki"}
+BAKE_SALE = {"source": "whatsapp", "sender": "Anna Vanhempi", "chat_name": "5B parents",
+             "body": "Maksutiedot/Payment info:\nMobilePay: 1234AB\nPankkitili/bank transfer:\nEsimerkkipankki\n"
+                     "FI21 1234 5600 0007 85\nSaaja/receiver: Kaisa Malli-Testinen"}
+
+
+def test_a_wilma_exams_teacher_is_a_placeholder_though_they_sent_nothing_else():
+    agent = AgentFilter(KIDS, [EXAM])
+
+    text = agent.text(EXAM["body"])
+
+    assert "Esimerkki" not in text and "Ilmari" not in text
+    assert text.endswith("Teacher: teacher A")
+
+
+def test_a_payees_name_and_bank_account_are_placeholders_in_the_message_and_the_brief():
+    agent = AgentFilter(KIDS, [BAKE_SALE])
+    brief = ("- [ ] If Harry wants a pastry: pay by MobilePay 1234AB or to Esimerkkipankki FI21 1234 5600 0007 85 "
+             "(payee Kaisa Malli-Testinen)")
+
+    for text in (agent.text(BAKE_SALE["body"]), agent.text(brief)):
+        assert "Malli-Testinen" not in text and "Kaisa" not in text
+        assert "FI21" not in text and "0007 85" not in text
+        assert "[bank account 1]" in text
+    assert "Harry" in agent.text(brief)
+
+
+@pytest.mark.parametrize("header", [
+    "⚠️ 今日 LLM 总结失败，以下是原始消息清单（详见 ~/FamilyBrief 归档）：",
+    "⚠️ Tonight's Digest could not be written (all of them are in the archive in /Users/someone/ParentRecap):",
+    r"(the archive is in C:\Users\someone\ParentRecap)",
+])
+def test_a_folder_on_the_familys_computer_in_an_archived_brief_is_not_shown(header):
+    text = AgentFilter(KIDS, []).text(header)
+
+    assert "FamilyBrief" not in text and "someone" not in text and "ParentRecap" not in text
+    assert "[a folder on the family's computer]" in text
+
+
+def test_a_tilde_that_is_no_folder_stays():
+    assert AgentFilter(KIDS, []).text("about ~20 € each") == "about ~20 € each"

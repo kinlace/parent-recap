@@ -32,7 +32,8 @@ def test_each_language_writes_a_date_and_a_time_its_own_way(language, on, at):
 
 def test_placeholder_words_name_each_kind_in_the_language():
     assert TEXT["fi"].placeholder_words() == {"phone": "puhelinnumero", "email": "sähköpostiosoite",
-                                              "link": "linkki", "person": "henkilö"}
+                                              "link": "linkki", "bank account": "pankkitili",
+                                              "person": "henkilö"}
 
 
 @pytest.mark.parametrize("given, code", [("en", "en"), (" ZH ", "zh"), ("Sv", "sv"), ("smn", "smn")])
