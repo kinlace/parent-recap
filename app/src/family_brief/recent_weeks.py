@@ -4,8 +4,8 @@ in the weeks before the days that Brief covers and still matters (#1362, ADR 006
 It has two kinds of source. School news is read in full, since a news item has no read state in
 Wilma. Older messages are only listed, never opened, since opening one marks it read there: the
 section has their title, date and link. A title says nothing of whom the message went to, which only
-opening it would tell, so sent_widely() decides from the title alone, by words and class names only
-a message to many has. Every other message counts as one that may be about one Kid: its title goes
+opening it would tell, so sent_widely() decides from the title alone, by words only a message to
+many has. Every other message counts as one that may be about one Kid: its title goes
 neither to the model nor into the Brief, which says only that there is one, when it came and where
 to read it.
 
@@ -46,10 +46,12 @@ MIN_ENTRIES = 3
 SHOWN = 10
 SHOWN_ONE_KID = 5
 # The setup page and the sign-up give the whole first Brief 15 minutes, and a sign-up whose Brief
-# isn't made by then is taken back. So the section isn't started once the run has taken this long,
-# stops reading news after a while, and gives its model call less time than the Brief's.
-START_WITHIN = timedelta(minutes=5)
-NEWS_SECONDS = 90
+# isn't made by then is taken back. So the section isn't started, nor its model asked, once the run
+# has taken this long. It stops reading news after a while, and gives its model call less time than
+# the Brief's.
+START_WITHIN = timedelta(minutes=4)
+ASK_WITHIN = timedelta(minutes=8)
+NEWS_SECONDS = 60
 MODEL_SECONDS = 90
 TEXT_CHARS = 200
 
@@ -90,7 +92,9 @@ _WIDE = re.compile("|".join((
     r"viikkokirje", r"viikkoviesti", r"kuukausikirje", r"uutiskirje", r"tiedote", r"tiedottei",
     r"vanhempainil", r"vanhempaintoimik", r"vanhempainyhdist", r"vanhempainvartit", r"huoltajaill",
     r"koko koulu", r"luokkaretk", r"\bretki", r"\bretke", r"opintoretk", r"leirikoul", r"\bleiri", r"kerho",
-    r"ilmoittautumi", r"\bhakeminen", r"\bhakuaik", r"\bhaku\b", r"\byhteishaku", r"valinnaisain", r"valinnaiset",
+    r"ilmoittautumi", r"\bilmoittaudu\b", r"\bilmoittautukaa\b", r"\bhakuaik", r"\byhteishaku",
+    r"\bhaku\b.*(?:luok|opetuk|lukio)", r"valinnaisain", r"valinnaiset",
+    r"\bvara(?:a|tkaa) (?:aika|aikanne) (?:arviointi|oppimis|kehitys|vanhempain)",
     r"painotet", r"soveltuvuusko", r"juhla", r"myyjäis", r"teemapäiv", r"liikuntapäiv", r"ulkoilupäiv",
     r"koulukuvau", r"valokuvau", r"\bkysely", r"arviointikeskustelut", r"oppimiskeskustelut",
     r"kehityskeskustelut", r"keskusteluajat", r"\bluokille\b",
@@ -100,25 +104,28 @@ _WIDE = re.compile("|".join((
     # English
     r"newsletter", r"weekly letter", r"parents['’]? evening", r"field trip", r"school photo", r"whole school",
     r"\bregistration\b", r"\benrolment\b", r"application period",
-    # A class or a year: 3B, 3.lk, 3 lk, 7. luokat, 9-luokkalaiset
-    r"\b[1-9]\s?[a-h]\b", r"\b[1-9]\s?\.?\s?-?\s?(?:lk|luokat|luokkien|luokkalais)",
+    # Whole years: 7. luokat, 9-luokkalaiset. A class alone isn't enough, as in "Huomautus 3B".
+    r"\b[1-9]\s?\.?\s?-?\s?(?:luokat|luokkien|luokkalaiset|luokkalaisten)",
 )), re.IGNORECASE)
 # Words that a message about one pupil has, whatever else its title says, and a reply's prefix.
 _ONE_KID = re.compile("|".join((
     r"^\s*(?:re|vs|sv|vl|fw|fwd)\s*:", r"poissaol", r"anomu", r"tapaami", r"palaver", r"myöhäst", r"myöhässä",
     r"käytö", r"käyttäyty", r"unohtu", r"maksamat", r"puuttuv", r"lapsesi", r"lapsenne",
+    r"huomautu", r"jälki-?\s?istun", r"tappel", r"\briita", r"\briida", r"kesken (?:koulu)?päiv",
     r"frånvar", r"ledighet", r"ditt barn", r"ert barn", r"\babsen", r"your child", r"\bmeeting about",
 )), re.IGNORECASE)
 
 
 def _names_a_kid(cfg: Config, m: Message) -> bool:
-    """Whether the title of `m` has a Kid's name, as the config or Wilma writes it, in any Finnish
-    case form."""
+    """Whether the title of `m` has a Kid's name, as the config or Wilma writes it, or a part of a
+    double one (Aino of Aino-Maija), in any Finnish case form and any case of letters."""
     names = [term for k in cfg.kids for term in (k.name, *k.match_terms())]
     names += (m.kid_hint or "").replace(",", " ").split()
+    names += [part for n in names for part in n.split("-")]
     kids = ai_filter.Placeholders()
     kids.add_people(n for n in names if n)
-    return "⟦N" in kids.mask_text(m.subject or "")
+    title = m.subject or ""
+    return kids.names_anyone(title) or kids.names_anyone(title.title())
 
 
 def sent_widely(cfg: Config, m: Message) -> bool:
@@ -203,9 +210,18 @@ def _day(value: Any) -> date | None:
         return None
 
 
+# How each month's name starts in Finnish, Swedish and English titles.
+_MONTHS = ("tammi|jan", "helmi|feb", "maalis|mar", "huhti|apr", "touko|ma[jy]", "kesä|jun",
+           "heinä|jul", "elo|aug", "syys|sep", "loka|o[ck]t", "marras|nov", "joulu|dec")
+
+
 def _in_title(day: date, title: str) -> bool:
-    """Whether `title` has the number of `day`'s day, so the model didn't make the date up."""
-    return str(day.day) in (n.lstrip("0") for n in re.findall(r"\d+", title))
+    """Whether `title` has the day and the month of `day` (8.10., 8.-9.10., 8. lokakuuta, October 8),
+    so the model didn't make the date up from another number, such as a time."""
+    d, month, name = f"0?{day.day}", f"0?{day.month}", _MONTHS[day.month - 1]
+    return re.search(rf"(?<![\d.]){d}\.?(?:\s*[-–]\s*\d+)?\s*[./]\s*{month}(?!\d)"
+                     rf"|(?<!\d){d}(?:\.|st|nd|rd|th)?\s*(?:{name})"
+                     rf"|\b(?:{name})\w*\s+{d}(?!\d)", title, re.IGNORECASE) is not None
 
 
 def _picked(reply: Any, items: list[Message], today: date, cfg: Config) -> list[Entry]:
@@ -246,15 +262,20 @@ def gather(cfg: Config, started: datetime, tonight: list[Message],
     """The section for the first Brief of the run that `started` then, or None when there is too
     little for one, too little time left or something failed. `tonight` are the Messages the Brief
     itself has, which the section leaves out. Nothing it reads is marked seen or archived."""
+    def too_late(limit: timedelta) -> bool:
+        late = datetime.now(started.tzinfo) - started > limit
+        if late:
+            log.warning("The first Brief already took long, so it goes without its Recent Weeks")
+        return late
+
     try:
-        if datetime.now(started.tzinfo) - started > START_WITHIN:
-            log.warning("The first Brief already took long, so it goes without the recent weeks")
+        if too_late(START_WITHIN):
             return None
         found = wilma.older(cfg, since=started - timedelta(days=DAYS_BACK),
                             before=started - timedelta(hours=max(FIRST_BRIEF_HOURS, cfg.wilma.lookback_hours)),
                             known={m.external_id for m in tonight}, most_news=MAX_NEWS, news_seconds=NEWS_SECONDS)
         items = [m for m in found if _is_news(m) or sent_widely(cfg, m)]
-        if not items:
+        if not items or too_late(ASK_WITHIN):
             return None
         entries = _picked(_ask(cfg, items, started.date(), placeholders), items, started.date(), cfg)
         log.info("Recent weeks: %d items read or listed, %d entries", len(found), len(entries))
@@ -264,5 +285,6 @@ def gather(cfg: Config, started: datetime, tonight: list[Message],
         return RecentWeeks(entries, [OneKid(cfg.kid_called(m.kid_hint), _sent(m, cfg), held_back.link(m))
                                      for m in found if m.external_id not in shown])  # the newest first
     except Exception as e:  # noqa: BLE001 - the Brief goes out without the section
-        log.warning("The first Brief goes without the recent weeks: %s", e)
+        # Only the kind of error: its text may quote Wilma's list, with the titles kept out above.
+        log.warning("The first Brief goes without its Recent Weeks: %s", type(e).__name__)
         return None

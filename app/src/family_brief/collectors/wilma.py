@@ -340,6 +340,13 @@ def _addressees(item: dict) -> int | None:
 _FIELDS = {"message": ("subject", "sentAt", "senderName"), "news": ("title", "published", "author")}
 
 
+def _also_for(m: Message, student: str | None) -> None:
+    """Name `student` too in the kid_hint of `m`, an item Wilma lists for several students."""
+    kids = m.kid_hint.split(KIDS_APART) if m.kid_hint else []
+    if student and student not in kids:
+        m.kid_hint = KIDS_APART.join([*kids, student])
+
+
 def _collect_list(state: State, source_tag: str,
                    list_cmd: list[str],
                    read_cmd_prefix: list[str] | None,
@@ -373,9 +380,7 @@ def _collect_list(state: State, source_tag: str,
             before = f"{source_tag}:{wilma_id}"
             dedup_key = f"{source_tag}:{scope}:{wilma_id}" if scope else before
             if (read := tonight.get(dedup_key)) is not None:
-                kids = read.kid_hint.split(KIDS_APART) if read.kid_hint else []
-                if student_name and student_name not in kids:
-                    read.kid_hint = KIDS_APART.join([*kids, student_name])
+                _also_for(read, student_name)
                 continue
             if state.has_seen_message("wilma", dedup_key) or (
                     address == wilmas.first and state.has_seen_message("wilma", before)):
@@ -817,9 +822,7 @@ def older(cfg: Config, since: datetime, before: datetime, known: set[str], most_
                     if key in known:
                         continue
                     if (m := found.get(key)) is not None:
-                        kids = m.kid_hint.split(KIDS_APART) if m.kid_hint else []
-                        if name and name not in kids:
-                            m.kid_hint = KIDS_APART.join([*kids, name])
+                        _also_for(m, name)
                         continue
                     found[key] = Message(
                         source="wilma", external_id=key, timestamp=ts, sender=str(_text(it, sender_key) or "") or None,

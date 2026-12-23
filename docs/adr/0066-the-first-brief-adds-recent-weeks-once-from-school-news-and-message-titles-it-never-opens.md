@@ -12,7 +12,7 @@ It looks at the four weeks before those 72 hours, in Wilma only:
 - **Older messages are only listed, never opened**, because opening one marks it read. The section has a title in the reader's language, the date and the link, and says that the messages weren't opened. The deadline of a sign-up known from a title alone is always given as not known, even when the title has a date, which may be the event's.
 - **A message that may be about one Kid** is given only as one, with its date and link. Its title goes neither to the AI nor into the Brief.
 
-Wilma's list doesn't say whom a message went to; only opening it does. So the program decides from the title, and in doubt decides for one Kid: a title counts as sent widely only when it has a word such a message has (a weekly letter, a parents' evening, a class name), and no Kid's name, reply prefix, sensitive word (ADR 0013) or word of a message about one pupil.
+Wilma's list doesn't say whom a message went to; only opening it does. So the program decides from the title, and in doubt decides for one Kid: a title counts as sent widely only when it has a word such a message has (a weekly letter, a parents' evening, a sign-up), and no Kid's name, reply prefix, sensitive word (ADR 0013) or word of a message about one pupil. A class alone isn't enough, as in "Huomautus 3B".
 
 One model call of its own picks the entries, through the AI filter with the run's placeholders. The program checks that each cites an item it was given (ADR 0001), drops past dates and events without one, takes the Kid, the date sent and the link from the item, and leaves out the section when fewer than three entries remain. The section never says whether something was answered, since nobody knows.
 
@@ -31,7 +31,7 @@ One model call of its own picks the entries, through the AI filter with the run'
 
 - The word list is a heuristic, in Finnish, Swedish and English. A message to many with a plain title shows as one that may be about one Kid, and its sign-up isn't counted. A personal message whose title has a wide word and none of the others would show its title and send it to the AI.
 - It was tried on made-up titles only. A maker tries it on a real Household's ordinary term weeks before a release.
-- A first Brief costs one more model call and a few more Wilma requests, held to short time limits, because setup and sign-up give the whole Brief 15 minutes. Whatever fails there leaves the Brief without the section.
+- A first Brief costs one more model call and a few more Wilma requests, held to short time limits, because setup and sign-up give the whole Brief 15 minutes: the section isn't started after 4 minutes, nor its model asked after 8. Whatever fails there leaves the Brief without the section, and once that Brief has reached someone it isn't tried again.
 - On a Mac or PC the setup page sends its Brief to the setup parent only, so the other Recipients don't get the section. In the hosted version every Recipient does.
 - It isn't archived, so later Briefs, the Week Ahead and the Agent Connector don't know of it, and an event in it may be told again when a message brings it up.
 - Exams aren't repeated in it: the first Brief already has those of the next four weeks (ADR 0040).

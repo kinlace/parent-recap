@@ -333,7 +333,7 @@ EN = BriefText(
                       "are here. Open the original for the rest.",
     recent_weeks_no_deadline="deadline not known, check the original",
     recent_weeks_sent="sent {date}",
-    recent_weeks_one_kid="a message that may be about one child only",
+    recent_weeks_one_kid="a message that may be about one kid only",
     written_by="Written by {assistant}",
     runs_hosted="Parent Recap hosted version, running on the parentrecap.com server",
     runs_on_own_computer="Parent Recap, running on your own computer",

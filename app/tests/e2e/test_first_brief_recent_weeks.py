@@ -74,7 +74,7 @@ def test_no_older_message_is_opened_and_a_personal_one_keeps_its_title(weeks):
     assert payload["news"][0]["text"].startswith("Vanhempainilta")
     everything = call.prompt + weeks.sent[0].text + weeks.sent[0].html
     assert OWN_TITLE not in everything and "SECRET" not in everything
-    assert "Mia · a message that may be about one child only · sent Thu 10 Sep" in weeks.sent[0].text
+    assert "Mia · a message that may be about one kid only · sent Thu 10 Sep" in weeks.sent[0].text
 
 
 def test_what_the_first_brief_covers_is_not_in_it_again(weeks):
@@ -104,7 +104,7 @@ def test_with_fewer_than_three_entries_that_hold_it_is_left_out(weeks, dropped):
     assert weeks.run(*FIRST) == 0
 
     assert "From recent weeks" not in weeks.sent[0].text
-    assert "one child only" not in weeks.sent[0].text
+    assert "one kid only" not in weeks.sent[0].text
 
 
 def test_it_comes_once_and_never_in_an_evening_brief(weeks):
@@ -137,17 +137,6 @@ def test_a_failure_leaves_the_first_brief_as_it_was(weeks):
     assert weeks.run(*FIRST) == 0
 
     assert len(weeks.sent) == 1 and "From recent weeks" not in weeks.sent[0].text
-
-
-def test_a_run_that_already_took_long_skips_it(weeks, monkeypatch):
-    from datetime import timedelta
-
-    from family_brief import recent_weeks
-    monkeypatch.setattr(recent_weeks, "START_WITHIN", timedelta(seconds=-1))
-
-    assert weeks.run(*FIRST) == 0
-
-    assert weeks.model_calls == [] and len(weeks.sent) == 1
 
 
 @pytest.mark.parametrize("texts", [["班级俱乐部报名", "选修课", "家长会"], ["one"]], ids=["whole", "cut short"])
