@@ -570,6 +570,28 @@ def test_another_child_with_a_kids_first_name_is_not_sent_as_the_kid_and_the_mod
     assert "Mia's mittens may be Mia S's" in email.text
 
 
+def test_the_kids_other_parent_is_known_by_the_surname_which_the_model_never_sees(harness):
+    """What the Kid's other parent arranges in the class chat isn't told as another child's (#1378)."""
+    harness.config["email"]["to"] = [{"address": "parent@example.com", "language": "en"}]
+    harness.config["kids"][0].update(name="Harjanlehto Mia", everyday_name="Mia")
+    harness.sources = {"whatsapp": [
+        msg("whatsapp", "1:801", "2026-09-27T18:00:00+03:00", "Pekka, voisko Mia tulla huomenna meille?",
+            sender="Minttu Laakso", chat="3B parents"),
+        msg("whatsapp", "1:802", "2026-09-27T18:05:00+03:00", "Joo sopii!",
+            sender="Pekka Harjanlehto", chat="3B parents")]}
+    harness.model_reply = lambda prompt: {"per_kid": [], "calendar_events": [], "message_digest": ""}
+
+    assert harness.run() == 0
+
+    payload = harness.model_payload(0)
+    asked, agreed = payload["messages"]
+    assert payload["kid_profiles"][0]["likely_parents"] == [agreed["sender"]]
+    assert asked["body"].startswith(f"{agreed['sender']}, voisko Kid A")
+    assert "likely_parents" not in payload["kid_profiles"][1]
+    assert "Harjanlehto" not in harness.model_prompt(0) and "Pekka" not in harness.model_prompt(0)
+    assert "The kid's other parent:" in harness.model_calls[0].system_prompt
+
+
 def test_without_the_switch_in_the_config_the_kids_go_as_kid_a_and_kid_b(harness):
     names_night(harness)
     harness.model_reply = [kids_masked_reply, json.loads]

@@ -414,3 +414,12 @@ def test_another_child_with_a_kids_first_name_is_a_person_of_their_own_and_the_k
 
     assert masked == ["⟦N1⟧:n pipo on hukassa", "Eevi ja ⟦N1⟧. tulevat", "Eevin takki"]
     assert [placeholders.restore_text(text, {}) for text in masked] == night
+
+
+def test_the_initial_of_another_child_with_a_kids_first_name_is_no_ones_name_on_its_own():
+    """A shop, a shirt size, a class and a line that starts with the letter stay as they are."""
+    text = "S-market, koko S, 4S, Iida S, Eevi S-marketissa, Eevi\nS on kokoni"
+    placeholders = people(*ai_filter.namesakes("Eevi S:n pipo", "Eevi", {"H"}), keep=("Eevi",))
+
+    assert masked_text(placeholders, text) == text
+    assert masked_text(placeholders, "Eevi S tulee") == "⟦N1⟧ tulee"

@@ -102,15 +102,35 @@ class KidPlaceholders:
         return _PLACEHOLDER.sub(one, text)
 
 
-def namesakes_of(kid: Kid, text: str | None) -> list[str]:
+def _first_names(kid: Kid) -> set[str]:
+    """What `kid` is called by alone, in Latin letters: the first name and the aliases."""
+    return {term.strip() for term in (kid.everyday_name or kid.name.split()[0], *kid.aliases)
+            if re.fullmatch(f"[{_LATIN}-]+", term.strip())}
+
+
+def namesakes_of(kid: Kid, text: str | None, *, is_name: bool = False) -> list[str]:
     """The others `text` calls by one of `kid`'s first names and another surname's initial (Eevi S
     beside the Kid Eevi Harjanlehto), as display names (ai_filter.namesakes). None for a Kid whose
-    surname the setup doesn't give: the initial may be their own."""
-    first_names = {term for term in (kid.everyday_name or kid.name.split()[0], *kid.aliases)
-                   if re.fullmatch(f"[{_LATIN}-]+", term.strip())}
-    own = {word[0].upper() for term in kid.match_terms() if len(term.split()) > 1
-           for word in term.split() if word not in first_names}
-    return [n for first in sorted(first_names) for n in namesakes(text, first.strip(), own)] if own else []
+    surname the setup doesn't give: the initial may be their own. Each part of a double surname
+    has an initial of the Kid's own."""
+    first_names = _first_names(kid)
+    own = {part[0].upper() for term in kid.match_terms() if len(term.split()) > 1
+           for word in term.split() if word not in first_names for part in word.split("-") if part}
+    return [n for first in sorted(first_names) for n in namesakes(text, first, own, is_name=is_name)] if own else []
+
+
+def shares_surname(kid: Kid, sender: str) -> bool:
+    """Whether a sender's display name ends in `kid`'s surname, or in a part of a double one (Pekka
+    Virtanen for the Kid Virtanen-Salo Mia), as the Kid's other parent's often does. The surname is
+    what the Kid's full name has before the first name, as Wilma writes it, or else its last word."""
+    words, first_names = kid.name.split(), _first_names(kid)
+    first = next((i for i, word in enumerate(words) if word in first_names), None)
+    if len(words) < 2 or first is None:
+        return False
+    surname = words[:first] or words[-1:]
+    parts = {part.casefold() for word in surname for part in (word, *word.split("-")) if len(part) > 1}
+    called = re.sub(r"[(\[].*", "", sender).split()
+    return len(called) > 1 and bool(parts & {called[-1].casefold(), *called[-1].casefold().split("-")})
 
 
 def _walk(value: Any, text: Callable[[str], str], keep: Collection[str] = ()) -> Any:

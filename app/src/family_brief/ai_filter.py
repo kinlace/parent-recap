@@ -257,14 +257,21 @@ def named_children(text: str | None) -> list[str]:
 
 # One capital letter after a name, the initial of a surname (Eevi S, Eevi S:n äiti, Eevi S's mum):
 # not the start of a word, a team (T2017) or a group (A-ryhmä), nor the English "I".
-_INITIAL = rf"(?P<initial>(?!I\b)[{_UPPER}])(?![{_LATIN}-])"
+_INITIAL = rf"(?!I\b)[{_UPPER}](?![{_LATIN}-])"
+# What only a person's initial has after it. Alone it may as well be a shirt size (Eevi S, Iida M)
+# or a group (Eevi A, Iida B), and :ssa says where someone is (Eevi A:ssa).
+_OF_A_PERSON = (rf"(?=:(?:n|ll[aä]|lt[aä]|lle)(?![{_LATIN}])|['’]s(?![{_LATIN}])"
+                rf"|\.?[ \u00a0]+(?:{_FI_FAMILY}|{_EN_FAMILY}|{_SV_FAMILY})(?![{_LATIN}]))")
 
 
-def namesakes(text: str | None, first_name: str, own_initials: Collection[str]) -> list[str]:
+def namesakes(text: str | None, first_name: str, own_initials: Collection[str], *,
+              is_name: bool = False) -> list[str]:
     """The other people `text` calls by `first_name` and a surname's initial that isn't one of
     `own_initials`, as display names the people's parser reads (Eevi S:n äiti): in a class with two
-    children of the same first name, parents tell them apart so (#1378)."""
-    found = re.findall(rf"(?<![{_LATIN}]){re.escape(first_name)}[ \u00a0]+{_INITIAL}", text or "")
+    children of the same first name, parents tell them apart so (#1378). An initial with nothing
+    after it that says it is a person's counts only in a text that `is_name`, a sender's."""
+    found = re.findall(rf"(?<![{_LATIN}]){re.escape(first_name)}[ \u00a0]+({_INITIAL})"
+                       + ("" if is_name else _OF_A_PERSON), text or "")
     return [f"{first_name} {initial}:n äiti" for initial in dict.fromkeys(found) if initial not in own_initials]
 
 
@@ -376,6 +383,9 @@ def _form_pattern(form: _Name) -> str:
     Swedish genitive's s before a family word stays outside the match (Eetus mamma as ⟦N1⟧s mamma)."""
     *words, last = form.words
     latin = re.compile(f"[{_NAME_LETTERS}]")
+    if words and re.fullmatch(f"[{_UPPER}]", last):  # Eevi S, on one line and not Eevi S-marketissa
+        first_name = r"\s+".join(map(re.escape, words))
+        return rf"(?<![{_LATIN}])(?={re.escape(words[0][0])})(?i:{first_name})[ \u00a0]+{last}(?![{_LATIN}-])"
     if latin.match(last) and len(last) >= 3:
         alternatives = [f"{re.escape(last)}{_CASE}?{_CLITIC}?",
                         *(f"{re.escape(stem)}{endings}{_CLITIC}?" for stem, endings in name_stems(last))]
@@ -525,6 +535,10 @@ class Placeholders:
         for i, group in enumerate(groups):
             for name in group:
                 w = name.words
+                if re.fullmatch(f"[{_UPPER}]", w[-1]):  # an initial is no one's name on its own (S, S-market)
+                    owners_of.setdefault((*(p.casefold() for p in w), ""), set()).add(i)
+                    written.setdefault((*(p.casefold() for p in w), ""), name)
+                    continue
                 forms = [w, *([w[::-1]] if len(w) == 2 else []), *([(w[0], w[-1])] if len(w) > 2 else []),
                          *((part,) for part in w if len(w) > 1 and part.casefold() not in self._keep)]
                 if len(w) == 1 and len(w[0]) in (3, 4) and re.match(f"[{_CJK}]", w[0]) and not name.before:

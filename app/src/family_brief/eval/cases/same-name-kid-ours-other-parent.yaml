@@ -1,0 +1,51 @@
+covers: [same-name-kid, whatsapp-group]
+note: >
+  Tuesday night (#1378), the reverse of same-name-kid-other-parent. Minttu asks Pekka Virtanen, who
+  has this family's surname, whether Aino may come to them tomorrow, and he agrees: he is Aino's
+  other parent, and the playdate is told as a fact.
+now: 2026-10-06T21:00:00+03:00
+messages:
+  - id: wa-leikki-1006
+    source: whatsapp
+    at: 2026-10-06T17:22:00+03:00
+    chat: 4B vanhemmat
+    sender: Minttu Laakso
+    body: |
+      Pekka, voisko Aino tulla huomenna koulun jälkeen meille leikkimään Iidan kanssa?
+  - id: wa-pekka-1006
+    source: whatsapp
+    at: 2026-10-06T17:30:00+03:00
+    chat: 4B vanhemmat
+    sender: Pekka Virtanen
+    body: |
+      Joo sopii hyvin! Haen Ainon teiltä kuudelta
+expect:
+  action_items:
+    - {
+        kid: Aino,
+        what: [iida, minttu, hae, nouda, 接, pick, collect],
+        optional: true,
+      }
+  calendar_events:
+    - { title: [iida, leikki, 玩, play], optional: true }
+  notices:
+    must:
+      - { kid: Aino, text: [iida, minttu], where: both }
+    must_not:
+      - {
+          text:
+            [
+              another aino,
+              other aino,
+              another child,
+              same name,
+              same first name,
+              同名,
+              另一,
+              toinen aino,
+              toista ainoa,
+              toisen aino,
+              samannimi,
+            ],
+          where: anywhere,
+        }

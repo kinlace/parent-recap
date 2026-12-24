@@ -1,0 +1,61 @@
+covers: [same-name-kid, whatsapp-group]
+note: >
+  Tuesday night (#1378), the reverse. The coach lists shirt sizes, and "Aino S" is this family's
+  Aino and her size S, not another Aino's surname. So nothing says that the class has another Aino,
+  and the invitation in the class chat is hers too, told as a fact and as a to-do.
+now: 2026-10-06T21:00:00+03:00
+messages:
+  - id: wa-paidat-1006
+    source: whatsapp
+    at: 2026-10-06T16:10:00+03:00
+    chat: FC Kilo T2016
+    sender: Valmentaja Jukka
+    body: |
+      Uudet pelipaidat tilataan näillä: Iida M, Aino S, Ella L.
+      Jos koko on väärä, ilmoittakaa minulle torstaihin 8.10. mennessä.
+  - id: wa-synttarit-1006
+    source: whatsapp
+    at: 2026-10-06T17:40:00+03:00
+    chat: 4B vanhemmat
+    sender: Minttu Laakso
+    body: |
+      Hei Ainon vanhemmat! Voisko Aino tulla lauantaina 10.10. klo 14 meille Iidan synttäreille?
+      Vastatkaa torstaihin mennessä
+expect:
+  action_items:
+    - {
+        kid: Aino,
+        what: [synttär, syntymäpäiv, minttu, iida, 生日, birthday, party],
+        by: 2026-10-08,
+      }
+    - {
+        kid: Aino,
+        what: [paida, paita, koko, 球衣, 尺码, 号, shirt, jersey, size],
+        optional: true,
+      }
+  calendar_events:
+    - { title: [synttär, syntymäpäiv, 生日, birthday], optional: true }
+  notices:
+    must:
+      - {
+          kid: Aino,
+          text: [paida, paita, 球衣, 队服, shirt, jersey],
+          where: both,
+        }
+    must_not:
+      - {
+          text:
+            [
+              another aino,
+              other aino,
+              another child,
+              same first name,
+              同名,
+              另一,
+              toinen aino,
+              toista ainoa,
+              toisen aino,
+              samannimi,
+            ],
+          where: anywhere,
+        }
