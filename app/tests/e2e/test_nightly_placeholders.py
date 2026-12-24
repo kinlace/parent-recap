@@ -570,6 +570,33 @@ def test_another_child_with_a_kids_first_name_is_not_sent_as_the_kid_and_the_mod
     assert "Mia's mittens may be Mia S's" in email.text
 
 
+def test_a_child_named_in_a_senders_name_or_a_subject_is_masked_there_and_in_every_text(harness):
+    """"Minttu (Iidan äiti)" names Minttu's child too, and the model gets neither name (#1382)."""
+    harness.sources = {
+        "whatsapp": [
+            msg("whatsapp", "1:901", "2026-09-27T18:00:00+03:00", "Iidalle synttärit lauantaina! Mia tervetuloa.",
+                sender="Minttu (Iidan äiti)", chat="3B parents"),
+            msg("whatsapp", "1:902", "2026-09-27T18:05:00+03:00", "Iida ja Otso tulevat bussilla.",
+                sender="Kati (Mian äiti)", chat="3B parents")],
+        "wilma": [msg("wilma", "message:901", "2026-09-27T12:00:00+03:00", "Otso on poissa perjantaina.",
+                      sender="Virtanen Maija", subject="Terveisiä: Otson isä", kid="Mia")]}
+    harness.model_reply = lambda prompt: {"per_kid": [], "calendar_events": [], "message_digest": ""}
+
+    assert harness.run() == 0
+
+    prompt = harness.model_prompt(0)
+    for name in ("Minttu", "Iida", "Kati", "Otso"):
+        assert name not in prompt
+    messages = {m["external_id"]: m for m in harness.model_payload(0)["messages"]}
+    minttu, iida = people_in(messages["1:901"]["sender"])
+    assert messages["1:901"]["sender"] == f"{minttu} ({iida}:n äiti)" and minttu != iida
+    assert messages["1:901"]["body"].startswith(f"{iida}:lle synttärit")
+    [otso] = people_in(messages["message:901"]["subject"])
+    assert messages["1:902"]["body"] == f"{iida} ja {otso} tulevat bussilla."
+    # The Household's own Kid stays the Kid in a sender's name.
+    assert messages["1:902"]["sender"].endswith("(Kid A:n äiti)")
+
+
 @pytest.mark.parametrize("namesake", [True, False])
 def test_the_kids_other_parent_is_known_by_the_surname_which_the_model_never_sees(harness, namesake):
     """With another child of the same first name in the class, what the Kid's other parent arranges
