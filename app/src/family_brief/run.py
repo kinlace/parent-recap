@@ -19,7 +19,7 @@ from . import (ai_filter, gateway, held_back, languages, last_run, llm, personal
 from . import sources as source_registry
 from .actions import archive, calendar as calendar_action, email as email_action, imessage
 from .brief import Brief, EarlierBrief, RunNotes
-from .brief_text import BriefText, Language
+from .brief_text import MAINTAINERS, BriefText, Language
 from .collectors.base import CalendarEvent, Message
 from .config import Config
 from .llm import retry
@@ -370,8 +370,12 @@ def _fallback_brief(messages: list[Message], err: str, t: BriefText, cfg: Config
         buckets.setdefault(key, []).append(m)
 
     # A Gateway Key out of credit for the day is no fault to look into: it says so, and when it ends.
-    header = t.fallback_slept if slept else t.fallback_header
-    lines = [t.fallback_spent if gateway.spent(err) else header, ""]
+    if cfg.hosted:  # it can't open the archive, nor does the server sleep (#1367)
+        header, spent, more = t.hosted_fallback_header, t.hosted_fallback_spent, t.hosted_fallback_more
+    else:
+        header = t.fallback_slept if slept else t.fallback_header
+        spent, more = t.fallback_spent, t.fallback_more
+    lines = [(spent if gateway.spent(err) else header).format(address=MAINTAINERS), ""]
     for (kid, source), msgs in sorted(buckets.items()):
         lines.append(f"**{kid} · {source}**{t.fallback_count.format(count=t.messages(len(msgs)))}")
         for m in msgs[:15]:
@@ -381,7 +385,7 @@ def _fallback_brief(messages: list[Message], err: str, t: BriefText, cfg: Config
             subj = (m.subject or m.body.replace("\n", " "))[:60]
             lines.append(f"  • {ts} {who}: {subj}")
         if len(msgs) > 15:
-            lines.append(t.fallback_more.format(n=len(msgs) - 15))
+            lines.append(more.format(n=len(msgs) - 15, source=render.source_name(source, t)))
         lines.append("")
     return Brief(digest="\n".join(lines))
 

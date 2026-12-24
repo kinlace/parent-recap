@@ -17,7 +17,7 @@ import time_machine
 from conftest import GATEWAY_KEY, NOW, html_for_golden, ics_files_for_golden, ics_for_golden, msg, without_unread_note
 
 from fake_system import LINUX, WINDOWS
-from family_brief.gateway import GatewayError
+from family_brief.gateway import SPENT_MESSAGE, GatewayError
 from family_brief.system import jobs
 from nights import (ENGLISH_REPLY, NORMAL_NIGHT_IDS, PARTNER_EN, archived_summary, caught_up_last_night,
                     model_call_for_golden, normal_night, payload_message_ids, two_languages)
@@ -108,6 +108,48 @@ def test_failing_model_sends_rule_based_fallback(harness, golden, language):
     golden(f"model_failed.{language}.html", html_for_golden(email.html))
     assert "OAuth" not in email.text  # the raw error never reaches the family
     assert not email.attachments      # no model, no extracted events; MyClub stays out of .ics
+
+
+# A Hosted Household can't open the archive, so its list of messages doesn't name it (#1367): the
+# header of a failed Digest, of one the day's credit ran out for, and the line for the messages left out.
+HOSTED_FALLBACK = {
+    "en": ("⚠️ Tonight's Digest could not be written, so here is a list of the messages instead. Read them in "
+           "full where they came from. If this happens again, write to hello@parentrecap.com.",
+           "⚠️ Tonight's Digest could not be written: today's AI credit is used up. It comes back within a day, "
+           "in time for tomorrow evening's Brief. Here is a list of the messages instead. Read them in full "
+           "where they came from.",
+           "  …2 more in Wilma"),
+    "zh": ("⚠️ 今晚没能写出摘要，先列出收到的消息，全文请到原处查看。如果再次出现，请写信给 hello@parentrecap.com。",
+           "⚠️ 今晚没能写出摘要：今天的 AI 额度已用完，一天之内会恢复，赶得上明晚的日报。先列出收到的消息，"
+           "全文请到原处查看。",
+           "  …另外 2 条，请在 Wilma 里查看"),
+    "fi": ("⚠️ Tämäniltaista yhteenvetoa ei saatu kirjoitettua, joten tässä on lista viesteistä. Voit lukea ne "
+           "kokonaan alkuperäisessä lähteessä. Jos ongelma toistuu, kirjoita osoitteeseen hello@parentrecap.com.",
+           "⚠️ Tämäniltaista yhteenvetoa ei saatu kirjoitettua: tekoälyn tämän päivän kiintiö on käytetty. Se "
+           "nollautuu huomiseen mennessä, joten huomisillan kooste kirjoitetaan normaalisti. Tässä on lista "
+           "viesteistä. Voit lukea ne kokonaan alkuperäisessä lähteessä.",
+           "  …ja 2 muuta, lue ne lähteessä Wilma"),
+}
+
+
+@pytest.mark.parametrize("spent", [False, True])
+@pytest.mark.parametrize("language", ["en", "zh", "fi"])
+def test_a_hosted_household_s_fallback_does_not_name_the_archive(harness, language, spent):
+    normal_night(harness, language)
+    harness.config["hosted"] = True
+    harness.sources["wilma"] = [
+        msg("wilma", f"message:{2000 + n}", "2026-09-27T12:00:00+03:00", f"Tiedote {n}", kid="Mia") for n in range(17)]
+    harness.model_error = SPENT_MESSAGE if spent else "the gateway answered HTTP 529: Overloaded"
+
+    assert harness.run() == 0
+
+    [email] = harness.sent
+    failed, out_of_credit, more = HOSTED_FALLBACK[language]
+    lines = email.text.split("\n")
+    assert lines[2] == (out_of_credit if spent else failed)
+    assert more in lines
+    for word in ("archive", "归档", "arkisto"):
+        assert word not in email.text and word not in email.html
 
 
 # ── A computer that sleeps through the run (#887)

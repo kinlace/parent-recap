@@ -443,6 +443,33 @@ def test_a_hosted_household_s_calendar_warning_sends_it_to_the_maintainers(langu
     assert t.reauth.format(assistant="Claude").strip() not in mail.text
 
 
+HOSTED_CUT_OFF = {
+    "en": "⚠️ Claude's reply tonight was cut off, so this Brief may be missing some items. Check tonight's "
+          "messages where they came from. If this happens again, write to hello@parentrecap.com.",
+    "zh": "⚠️ 今晚 Claude 的回复不完整，这份日报可能漏了几条。请到原处查看今晚的消息。如果再次出现，"
+          "请写信给 hello@parentrecap.com。",
+    "fi": "⚠️ Claude-avustajan vastaus jäi tänä iltana kesken, joten koosteesta voi puuttua joitakin kohtia. "
+          "Tarkista tämäniltaiset viestit alkuperäisestä lähteestä. Jos ongelma toistuu, kirjoita osoitteeseen "
+          "hello@parentrecap.com.",
+}
+
+
+@pytest.mark.parametrize("language", ["en", "zh", "fi"])
+def test_a_hosted_household_s_cut_off_brief_does_not_name_the_archive(language):
+    reply, sources = the_normal_night(language)
+    t = TEXT[language]
+    night = brief_of(written(reply, sources), t, incomplete=True, hosted=True)
+
+    [mail] = mails(render.brief(night, [render.Version(t, [PARENT], night.brief)], []))
+    first = render.preview(night)
+
+    note, local = HOSTED_CUT_OFF[language], t.reply_incomplete.format(assistant="Claude")
+    for text in (mail.text, first["text"], night.text()):
+        assert text.split("\n")[2] == note and local not in text
+    for page in (mail.html, first["html"]):
+        assert f"<p style='color:#a33'>{html.escape(note)}</p>" in page and html.escape(local) not in page
+
+
 def test_night_no_source_could_be_read_reaches_imessage_in_the_brief_language():
     zh, en = TEXT["zh"], TEXT["en"]
 
