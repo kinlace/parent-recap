@@ -7,7 +7,7 @@ import re
 from collections.abc import Callable, Collection
 from typing import Any
 
-from .ai_filter import inflected, name_stems, namesakes
+from .ai_filter import _UPPER, inflected, name_stems, namesakes
 from .config import Kid
 
 # For the model's instructions, wherever a payload has the Kids as their placeholders (#268).
@@ -117,6 +117,43 @@ def namesakes_of(kid: Kid, text: str | None, *, is_name: bool = False) -> list[s
     own = {part[0].upper() for term in kid.match_terms() if len(term.split()) > 1
            for word in term.split() if word not in first_names for part in word.split("-") if part}
     return [n for first in sorted(first_names) for n in namesakes(text, first, own, is_name=is_name)] if own else []
+
+
+def _written(term: str) -> str:
+    """A pattern for `term` wherever `KidPlaceholders.mask` would find it, so with Finnish endings
+    too, or with a Swedish genitive's s. Its groups have no names, so it can stand in another one."""
+    forms = enumerate(KidPlaceholders._forms(term))
+    found = "|".join(KidPlaceholders._form_pattern(j, term, *form) for j, form in forms)
+    swedish = rf"|(?<![{_LATIN}]){re.escape(term)}s(?![{_LATIN}])" if re.match(f"[{_LATIN}]", term) else ""
+    return "(?:" + re.sub(r"\(\?P<f\d+>", "(?:", found) + swedish + ")"
+
+
+# Forms of common first names that, in small letters, are mostly ordinary words: ainoa retki (Aino).
+_ORDINARY_WORDS = frozenset(["ainoa", "toivo", "toivon", "toivoa", "onni", "onnen", "onnea", "kai", "meri",
+                             "meren", "merta", "satu", "sadun", "satua", "tuuli", "tuulen", "tuulta"])
+
+
+def first_name_alone(kid: Kid, text: str | None, first: str) -> bool:
+    """Whether `text` calls a child by `kid`'s first name `first` and nothing in it says which one:
+    the Kid's own surname or its initial (Harjanlehdon Eevi, eevi h:n), or another child of that name
+    side by side with the Kid (Eevi ja Eevi S:kin). Eevi S:n pipo calls no child by it alone, but
+    Eevi S:n pipo ja lisäksi Eevin lapaset does: the mittens may be either's."""
+    text = re.sub(r"[ \u00a0]+", " ", text or "")
+    surnames = {part for term in kid.match_terms() if len(term.split()) > 1 for word in term.split()
+                if word not in _first_names(kid) for part in (word, *word.split("-")) if part}
+    name, called = rf"(?<![{_LATIN}])(?i:{re.escape(first)})", _written(first)
+    initials = "".join(sorted({c for surname in surnames for c in (surname[0].upper(), surname[0].lower())}))
+    own = [rf"{name} (?:[{initials.upper()}](?![{_LATIN}])|[{initials}]:)"] if initials else []
+    for surname in surnames:
+        own += [f"(?i:{_written(surname)},? {called})", f"{name} (?i:{_written(surname)})"]
+    if any(re.search(pattern, text) for pattern in own):
+        return False
+    other = "\0"
+    text = re.sub(rf"{name} (?:[{_UPPER}][{_LATIN}-]*|[{_LATIN}](?=:))", other, text)
+    joined = "(?:,| ja| sekä| och| and| &| \\+) "
+    if re.search(rf"(?i:{called}){joined}{other}|{other}(?::[{_LATIN}]+)?{joined}(?i:{called})", text):
+        return False
+    return any(m.group() not in _ORDINARY_WORDS for m in re.finditer(f"(?i:{called})", text))
 
 
 def shares_surname(kid: Kid, sender: str) -> bool:

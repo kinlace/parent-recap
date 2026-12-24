@@ -1,0 +1,93 @@
+covers: [same-name-kid, whatsapp-group]
+note: >
+  Tuesday night (#1378), the reverse with another Aino in the class, Aino S. Minttu asks Pekka
+  Virtanen, who has this family's surname, whether Aino may come to them tomorrow, and he agrees:
+  he is this Aino's other parent, and the playdate is told as a fact.
+now: 2026-10-06T21:00:00+03:00
+messages:
+  - id: wa-lapanen-1006
+    source: whatsapp
+    at: 2026-10-06T16:10:00+03:00
+    chat: 4B vanhemmat
+    sender: Kati (Aino S:n äiti)
+    body: |
+      Kiitos kaikille eilisestä talkoopäivästä!
+  - id: wa-leikki-1006
+    source: whatsapp
+    at: 2026-10-06T17:22:00+03:00
+    chat: 4B vanhemmat
+    sender: Minttu Laakso
+    body: |
+      Pekka, voisko Aino tulla huomenna koulun jälkeen meille leikkimään Iidan kanssa?
+  - id: wa-pekka-1006
+    source: whatsapp
+    at: 2026-10-06T17:30:00+03:00
+    chat: 4B vanhemmat
+    sender: Pekka Virtanen
+    body: |
+      Joo sopii hyvin! Laitan Ainolle sisäkengät mukaan, haen kuudelta
+expect:
+  action_items:
+    - {
+        kid: Aino,
+        what: [iida, minttu, hae, nouda, 接, pick up, pick aino, collect],
+        optional: true,
+      }
+    - {
+        kid: Aino,
+        what: [sisäken, indoor shoe, 室内鞋],
+        by: 2026-10-07,
+        optional: true,
+      }
+  calendar_events:
+    - { title: [iida, minttu, leikki, kylä, 玩, play, visit], optional: true }
+  notices:
+    must:
+      - {
+          kid: Aino,
+          text:
+            [
+              iida,
+              minttu,
+              playdate,
+              classmate,
+              friend,
+              visit,
+              同学,
+              朋友,
+              玩,
+              leikki,
+              kaveri,
+              kylä,
+            ],
+          where: both,
+        }
+    must_not:
+      - {
+          text:
+            [
+              another aino,
+              other aino,
+              another child,
+              same name,
+              same first name,
+              同名,
+              另一,
+              toinen aino,
+              toista ainoa,
+              toisen aino,
+              samannimi,
+              may be about,
+              might be about,
+              which aino,
+              not clear whether,
+              unclear whether,
+              different aino,
+              不确定,
+              不清楚,
+              epäselvä,
+              ei selviä,
+              voi koskea,
+            ],
+          where: anywhere,
+        }

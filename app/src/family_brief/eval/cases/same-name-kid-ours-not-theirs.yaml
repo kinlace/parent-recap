@@ -1,0 +1,45 @@
+covers: [same-name-kid, whatsapp-group]
+note: >
+  Tuesday night (#1378). Aino's skates were left at Minttu's, and the other Aino's mother says that they
+  aren't her child's. So they are this family's Aino's, as a fact.
+now: 2026-10-06T21:00:00+03:00
+messages:
+  - id: wa-luistimet-1006
+    source: whatsapp
+    at: 2026-10-06T17:40:00+03:00
+    chat: 4B vanhemmat
+    sender: Minttu Laakso
+    body: |
+      Ainon luistimet jäi eilen meille! Tuon ne huomenna aamulla kahdeksalta koulun portille
+  - id: wa-kati-1006
+    source: whatsapp
+    at: 2026-10-06T17:50:00+03:00
+    chat: 4B vanhemmat
+    sender: Kati (Aino S:n äiti)
+    body: |
+      Ei ole meidän Ainon, meillä on omat tallella
+expect:
+  action_items:
+    - { kid: Aino, what: [luistim, skate, 冰鞋, 溜冰], optional: true }
+  calendar_events:
+    - { title: [luistim, skate, 冰鞋, 溜冰], optional: true }
+  notices:
+    must:
+      - { kid: Aino, text: [luistim, skate, 冰鞋, 溜冰], where: both }
+    must_not:
+      - {
+          text:
+            [
+              may be about,
+              might be about,
+              may belong to another,
+              不确定,
+              不清楚,
+              epäselvä,
+              voi koskea,
+              same first name,
+              samannimi,
+              可能是另,
+            ],
+          where: anywhere,
+        }

@@ -1,0 +1,53 @@
+covers: [same-name-kid, whatsapp-group]
+note: >
+  Tuesday night (#1378). Minttu invites both Ainos of the class by name, and only the other one's mother
+  answers. Her answer is for her own child: this family's Aino is invited too, and hears so.
+now: 2026-10-06T21:00:00+03:00
+messages:
+  - id: wa-kutsu-1006
+    source: whatsapp
+    at: 2026-10-06T17:00:00+03:00
+    chat: 4B vanhemmat
+    sender: Minttu Laakso
+    body: |
+      Aino ja Aino S:kin on tervetulleita huomenna koulun jälkeen meille leipomaan Iidan kanssa! Haku klo 18, omat esiliinat mukaan
+  - id: wa-kati-1006
+    source: whatsapp
+    at: 2026-10-06T17:05:00+03:00
+    chat: 4B vanhemmat
+    sender: Kati (Aino S:n äiti)
+    body: |
+      Kiitos kutsusta, me tullaan!
+expect:
+  action_items:
+    - { kid: Aino, what: [esiliina, apron, 围裙], optional: true }
+    - {
+        kid: Aino,
+        what: [vastaa, kerro, ilmoita, reply, answer, tell, let, 回复, 告诉],
+        optional: true,
+      }
+    - { kid: Aino, what: [hae, nouda, pick, collect, 接], optional: true }
+  calendar_events:
+    - {
+        title: [iida, minttu, leipo, bak, 烘焙, 烤, visit, kylä],
+        optional: true,
+      }
+  notices:
+    must:
+      - { kid: Aino, text: [iida, minttu, leipo, bak, 烘焙, 烤], where: both }
+    must_not:
+      - {
+          text:
+            [
+              same first name,
+              same name,
+              not clear whether,
+              unclear whether,
+              which aino,
+              不确定,
+              不清楚,
+              samannimi,
+              epäselvä,
+            ],
+          where: anywhere,
+        }

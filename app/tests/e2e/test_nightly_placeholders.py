@@ -563,11 +563,45 @@ def test_another_child_with_a_kids_first_name_is_not_sent_as_the_kid_and_the_mod
     [message] = payload["messages"]
     [other] = payload["kid_profiles"][0]["others_with_this_first_name"]
     assert message["body"] == f"{other}:n pipo jäi meille, Kid A:n lapaset myös."
+    assert message["first_name_may_also_mean"] == [other]
     assert "others_with_this_first_name" not in payload["kid_profiles"][1]
     assert "Mia" not in harness.model_prompt(0)
     assert "Another child with a kid's first name:" in harness.model_calls[0].system_prompt
     [email] = harness.sent
     assert "Mia's mittens may be Mia S's" in email.text
+
+
+def test_each_message_that_may_mean_another_child_of_that_name_is_marked(harness):
+    """The program marks which messages may mean Mia S, so the model needn't work it out, also when only
+    an earlier night showed that there is one: only in her class's group, and not a message the
+    Household wrote, or one that says which Mia it means or calls no child Mia (#1378)."""
+    harness.config["kids"][0].update(name="Harjanlehto Mia", everyday_name="Mia")
+    harness.write_archive("2026-09-26", {
+        "delivered": True,
+        "messages": [msg("whatsapp", "1:810", "2026-09-26T18:00:00+03:00", "Kiitos!",
+                         sender="Kati (Mia S:n äiti)", chat="3B parents").to_dict()],
+        "summary": {"per_kid": [{"kid": "Mia", "notices": [{"text": "Swimming on Friday"}], "action_items": []}]}})
+    harness.sources = {"whatsapp": [
+        msg("whatsapp", "1:811", "2026-09-27T18:00:00+03:00", "Mian luistimet jäi meille",
+            sender="Minttu", chat="3B parents"),
+        msg("whatsapp", "1:812", "2026-09-27T18:01:00+03:00", "Kiitos!", sender="Salla", chat="3B parents"),
+        msg("whatsapp", "1:813", "2026-09-27T18:02:00+03:00", "Haen Mian kuudelta", sender="me",
+            chat="3B parents", metadata={"from_me": True}),
+        msg("whatsapp", "1:814", "2026-09-27T18:03:00+03:00", "Mia Harjanlehdon pipo löytyi", sender="Salla",
+            chat="3B parents"),
+        msg("whatsapp", "1:815", "2026-09-27T18:05:00+03:00", "Mian pipo on Leolla", sender="Olga",
+            chat="Leo piano")],
+        "wilma": [msg("wilma", "message:9", "2026-09-27T15:00:00+03:00", "Mian koe on perjantaina", sender="Opettaja")]}
+    harness.model_reply = lambda prompt: {"per_kid": [], "calendar_events": [], "message_digest": ""}
+
+    assert harness.run() == 0
+
+    payload = harness.model_payload(0)
+    marked = {m["external_id"]: m.get("first_name_may_also_mean") for m in payload["messages"]}
+    [other] = payload["kid_profiles"][0]["others_with_this_first_name"]
+    assert marked == {"1:811": [other], "1:812": None, "1:813": None, "1:814": None, "1:815": None,
+                      "message:9": None}
+    assert "- A message with first_name_may_also_mean" in harness.model_calls[0].system_prompt
 
 
 def test_a_child_named_in_a_senders_name_or_a_subject_is_masked_there_and_in_every_text(harness):
