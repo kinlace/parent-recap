@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from family_brief.config import Kid
-from family_brief.kid_placeholders import KidPlaceholders, namesakes_of
+from family_brief.kid_placeholders import KidPlaceholders, namesakes_of, shares_surname
 
 KIDS = KidPlaceholders([Kid(name="Mia Virtanen", everyday_name="Mimi", aliases=["小米", " "]),
                         Kid(name="Pekka"), Kid(name="Elias"), Kid(name="Bo")])
@@ -71,7 +71,10 @@ EEVI = Kid(name="Harjanlehto Eevi Maria", everyday_name="Eevi", aliases=["Eve", 
 
 @pytest.mark.parametrize("text, others", [
     ("Kati (Eevi S:n äiti)", ["Eevi S:n äiti"]),       # a parent's name in the class chat
-    ("Eevi S's hat, Eevi S. and Eve K", ["Eevi S:n äiti", "Eve K:n äiti"]),
+    ("Eevi S's hat, Eevi S. and Eve K:lle", ["Eevi S:n äiti", "Eve K:n äiti"]),
+    ("Eevi S. äiti here", ["Eevi S:n äiti"]),
+    ("Koot: Eevi S, Iida M. Eevi L. Eevi S kiitos", []),   # shirt sizes, the Kid's own
+    ("Ryhmät: Eevi A, Iida B. Eevi A:ssa", []),            # groups
     ("Eevi H:n pipo ja Eevi M", []),                   # the Kid's own surname and second name
     ("Eevi tulee. Eevi T2017, Eevi A-ryhmään", []),    # a team and a group are no surname
     ("Can Eevi I mean tomorrow", []),
@@ -85,3 +88,28 @@ def test_another_child_with_a_kids_first_name_is_known_by_their_surnames_initial
 
 def test_an_initial_may_be_the_kids_own_when_the_setup_has_no_surname():
     assert namesakes_of(Kid(name="Eevi"), "Eevi S:n pipo") == []
+
+
+def test_each_part_of_a_double_surname_has_an_initial_of_the_kids_own():
+    kid = Kid(name="Harjanlehto-Salo Eevi", everyday_name="Eevi")
+
+    assert namesakes_of(kid, "Eevi H:n, Eevi S:n ja Eevi K:n piirustus") == ["Eevi K:n äiti"]
+
+
+def test_an_initial_alone_in_a_senders_name_is_a_persons():
+    assert namesakes_of(EEVI, "Eevi S", is_name=True) == ["Eevi S:n äiti"]
+
+
+@pytest.mark.parametrize("kid, sender, shares", [
+    (EEVI, "Pekka Harjanlehto", True),
+    (EEVI, "Pekka Harjanlehto (Eevin isä)", True),
+    (EEVI, "Harjanlehto", False),                 # a surname alone may be anyone's, such as a teacher's
+    (EEVI, "Kati Maria", False),                  # the Kid's second name
+    (EEVI, "Kati Salonen", False),
+    (Kid(name="Eevi Harjanlehto"), "Pekka Harjanlehto", True),
+    (Kid(name="Harjanlehto-Salo Eevi", everyday_name="Eevi"), "Pekka Salo", True),
+    (Kid(name="Eevi"), "Pekka Harjanlehto", False),
+    (EEVI, "", False),
+])
+def test_a_sender_with_the_kids_surname_is_told_from_the_others(kid, sender, shares):
+    assert shares_surname(kid, sender) is shares
