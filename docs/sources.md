@@ -41,7 +41,7 @@ The program reads the one Gmail account above, and can't read a second account. 
 Notes:
 
 - The program prefers the codex bundled in `Codex.app` or `ChatGPT.app` (in `/Applications` or `~/Applications`; the ChatGPT app keeps it in `Contents/Resources/codex-cli/bin/codex`), because it updates with the app. A `codex` the setup page installed (`~/.local/bin/codex`), or one installed with npm or brew, is only used when no app is found. To point to another path, set `llm.codex_path`
-- Every call is isolated: an empty temporary folder, a read-only sandbox, no saved session, and none of the user's own Codex configuration or MCP tools
+- Every call is isolated: an empty temporary folder, a read-only sandbox, no saved session, and none of the user's own Codex configuration, MCP tools, `AGENTS.md` or skills. To leave `AGENTS.md` out, the call gets a temporary `CODEX_HOME` whose `auth.json` is a link to the user's own, so a sign-in Codex renews is saved where their own Codex reads it. Their own `CODEX_HOME` is used, with its `AGENTS.md`, when the sign-in is in the system's own store, or on Windows without the right to make links (an administrator, or developer mode)
 
 ### Claude (`llm.backend: claude`)
 

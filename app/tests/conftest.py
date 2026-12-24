@@ -275,11 +275,11 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     # Where install.ps1 puts Parent Recap, so uninstall never finds the PC's own install.
     monkeypatch.setenv("LOCALAPPDATA", str(home / "AppData" / "Local"))
     # Over SSH, macOS's dialogs aren't tried, and in tmux or SSH setup warns that the Keychain
-    # can't be written: a test that wants that sets these itself. The wilma CLI's config is
-    # the one in the temporary HOME.
+    # can't be written: a test that wants that sets these itself. The wilma CLI's config and
+    # Codex's home are the ones in the temporary HOME.
     for var in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL",
                 "CLAUDE_CODE_OAUTH_TOKEN", "SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY", "TMUX",
-                "WILMAI_CONFIG_PATH", "XDG_CONFIG_HOME"):
+                "WILMAI_CONFIG_PATH", "XDG_CONFIG_HOME", "CODEX_HOME"):
         monkeypatch.delenv(var, raising=False)
     return home
 
