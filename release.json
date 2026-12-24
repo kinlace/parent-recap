@@ -1,9 +1,9 @@
 {
-  "version": "0.30.1",
+  "version": "0.31.0",
   "background_from": null,
   "asks": null,
   "parts": {
-    "core": "0.30.1",
+    "core": "0.31.0",
     "fi/eepos": "0.29.0",
     "fi/evaka": "0.28.0",
     "fi/myclub": "0.30.1",

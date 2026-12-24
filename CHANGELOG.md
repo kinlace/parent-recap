@@ -2,6 +2,25 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
+## 0.31.0 · 2026-12-25
+
+### Added
+
+- The first Brief after sign-up also tells, once, what still matters from the four weeks before it: what to sign up for and what is coming. It picks school news by what its title says and names every child a matter is for.
+- Each to-do in the Brief now links to the message it came from where the Source has a link (such as Wilma or Gmail), and a to-do whose message gave no date says so instead of showing a made-up one.
+
+### Changed
+
+- The AI filter now also hides a teacher's name in Wilma's exam list, the name of someone a class asks parents to pay to and their bank account number, and the archive folder on the family's computer, both from the AI that writes the Brief and from a parent's own AI agent.
+- When a message, its subject or its sender's name says "Eetun äiti", "Eetu's mum", "Eetus mamma" or "小明妈妈", as in "Minttu (Iidan äiti)", the child's name is now hidden from the AI too, everywhere that night's messages name the child. A child named without such a phrase still gets through.
+- On the hosted version, when the Brief says that a Source couldn't be read, it now says what you can do yourself or to write to hello@parentrecap.com, and every email's footer gives that address for questions and mistakes.
+- When an AI assistant can't reach the family's computer, it is told to say the computer is probably off, asleep or offline, or the relay turned off, instead of guessing that the server is busy.
+
+### Fixed
+
+- When a class chat shows that another child has the same first name as yours, a Brief written by Claude no longer tells that child's plans as your child's, and says so when it can't tell which child is meant. A Brief written by ChatGPT can still mix them up.
+- When the hosted version can't write tonight's Digest, or it is cut off, the Brief says to read the messages where they came from, and to write to us if it happens again. It no longer names a folder the family doesn't have.
+
 ## 0.30.1 · 2026-12-22
 
 ### Fixed
