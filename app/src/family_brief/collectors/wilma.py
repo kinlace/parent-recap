@@ -796,12 +796,12 @@ OLDER_LIMIT = "100"
 
 
 def older(cfg: Config, since: datetime, before: datetime, known: set[str], most_news: int,
-          news_seconds: float) -> list[Message]:
+          news_seconds: float, news_that: Callable[[Message], bool]) -> list[Message]:
     """The messages and news Wilma lists from `since` until `before`, the newest first, without
     those whose id is in `known`: what the first Brief's recent weeks are made from (#1362). A
     message is only listed, so its body is empty: opening it would mark it read in Wilma. A news
-    item, which has no read state, comes with its text: the `most_news` newest of them, as many as
-    can be read in `news_seconds`. One listed for several students is given once, its kid_hint
+    item, which has no read state, comes with its text: the `most_news` newest of those `news_that`
+    holds for as listed, as many as can be read in `news_seconds`. One listed for several students is given once, its kid_hint
     naming each. Nothing is marked seen. Raises WilmaError when the messages can't be listed."""
     with signed_in(cfg):
         wilmas = _Wilmas(set())
@@ -833,7 +833,7 @@ def older(cfg: Config, since: datetime, before: datetime, known: set[str], most_
         news, until = 0, time.monotonic() + news_seconds
         for m in sorted(found.values(), key=lambda m: m.timestamp, reverse=True):
             if m.metadata["wilma_kind"] == "news":
-                if news >= most_news or time.monotonic() > until:
+                if not news_that(m) or news >= most_news or time.monotonic() > until:
                     continue
                 news += 1
                 detail = _run_or_none(["news", "read", str(m.metadata["raw_id"]), "--student",

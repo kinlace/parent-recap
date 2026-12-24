@@ -35,7 +35,7 @@ The section of Sunday's Brief that lists, day by day, the Action Items due and t
 _Avoid_: weekly digest, week view, 周报
 
 **Recent Weeks** (zh 近几周回顾, fi viime viikoilta):
-The one-time section of a Household's first Brief with what still matters from the four weeks before the days that Brief covers: what a parent may need to sign up for, then what has a date still to come. It comes from Wilma's school news and from the titles of older messages, which are never opened; a message that may be about one Kid is only said to exist, with its date and link (ADR 0066).
+The one-time section of a Household's first Brief with what still matters from the weeks before the days that Brief covers: what a parent may need to sign up for, then what has a date still to come. It comes from Wilma's school news and older messages, picked by their titles; the messages are never opened; a message that may be about one Kid is only said to exist, with its date and link (ADR 0066).
 _Avoid_: catch-up (that is a run after a missed evening), history, 补课
 
 **Changed School Hours** (zh 上学时间变动, fi poikkeava koulupäivä):

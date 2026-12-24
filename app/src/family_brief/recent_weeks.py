@@ -1,16 +1,18 @@
 """Recent Weeks: a small, one-time section of a Household's first Brief, with what the school told
 in the weeks before the days that Brief covers and still matters (#1362, ADR 0066).
 
-It has two kinds of source. School news is read in full, since a news item has no read state in
-Wilma. Older messages are only listed, never opened, since opening one marks it read there: the
-section has their title, date and link. A title says nothing of whom the message went to, which only
+An item is picked by its title: one with a day still to come, or about something to sign up or
+apply for, as any later date in a text would count otherwise (#1373). The school news picked so is
+then read in full for its wording and deadline, since a news item has no read state in Wilma. Older
+messages are only listed, never opened, since opening one marks it read there: the section has
+their title, date and link. A title says nothing of whom the message went to, which only
 opening it would tell, so sent_widely() decides from the title alone, by words only a message to
 many has. Every other message counts as one that may be about one Kid: its title goes
 neither to the model nor into the Brief, which says only that there is one, when it came and where
 to read it.
 
-One model call of its own picks from the news and titles what a parent may need to apply for, sign
-up to or book, and what has a date still to come. The program checks each pick against the item it
+One model call of its own words what was picked, and leaves out what doesn't matter after all. The
+program checks each pick against the item it
 cites (ADR 0001) and takes the Kid, the date sent and the link from that item. With fewer than
 MIN_ENTRIES picks the section is left out. It is an extra: whatever goes wrong here leaves the Brief
 as it was."""
@@ -18,15 +20,16 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from string import Template
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
 
-from . import ai_filter, citations, held_back, kid_placeholders, languages
+from . import ai_filter, citations, held_back, kid_placeholders, languages, title_days
 from .collectors import wilma
 from .collectors.base import Message
+from .config import KIDS_APART
 from .languages import FINNISH_TERMS, is_finnish
 
 if TYPE_CHECKING:
@@ -37,11 +40,13 @@ log = logging.getLogger(__name__)
 
 # What the first Brief itself covers, so nothing newer is in the section.
 FIRST_BRIEF_HOURS = 72
-# How far back the section looks, and how many news items it reads at most, the newest first.
+# How far back the section looks, and how many of the news items it picks it reads, the newest first.
 DAYS_BACK = 28
+# A title with a day still to come may be older: a trip or an evening is often told months ahead.
+DATED_DAYS_BACK = 120
 MAX_NEWS = 15
 # With fewer sign-ups and dated entries than this the section isn't worth its place.
-MIN_ENTRIES = 3
+MIN_ENTRIES = 2
 # How many of each the section shows before "and N more".
 SHOWN = 10
 SHOWN_ONE_KID = 5
@@ -97,12 +102,17 @@ _WIDE = re.compile("|".join((
     r"\bvara(?:a|tkaa) (?:aika|aikanne) (?:arviointi|oppimis|kehitys|vanhempain)",
     r"painotet", r"soveltuvuusko", r"juhla", r"myyjäis", r"teemapäiv", r"liikuntapäiv", r"ulkoilupäiv",
     r"koulukuvau", r"valokuvau", r"\bkysely", r"arviointikeskustelut", r"oppimiskeskustelut",
-    r"kehityskeskustelut", r"keskusteluajat", r"\bluokille\b",
+    r"kehityskeskustelut", r"keskusteluajat", r"\bluokille\b", r"terveystarkastusajat",
+    r"\bhakeminen\b.*(?:luok|koulu|opetuk|painot|lukio)", r"isovanhem", r"vuosikokou",
+    r"konsert", r"näytelm", r"karnevaal", r"tansseihin|tanssit", r"tempau", r"avoimet ovet", r"koulujuoksu",
+    r"tiedepäiv", r"hyvinvointipäiv", r"luistelupäiv", r"hiihtopäiv", r"opetusharjoitteli",
     # Swedish
     r"veckobrev", r"månadsbrev", r"infobrev", r"nyhetsbrev", r"föräldramöte", r"föräldrakväll", r"utfärd",
-    r"utflykt", r"lägerskol", r"temadag", r"julfest", r"vårfest", r"skolfotograf", r"hela skolan",
+    r"utflykt", r"konsert", r"öppet hus", r"idrottsdag", r"friluftsdag",
+    r"lägerskol", r"temadag", r"julfest", r"vårfest", r"skolfotograf", r"hela skolan",
     # English
     r"newsletter", r"weekly letter", r"parents['’]? evening", r"field trip", r"school photo", r"whole school",
+    r"\bconcert\b", r"science fair", r"open (?:day|house)", r"assessment discussions",
     r"\bregistration\b", r"\benrolment\b", r"application period",
     # Whole years: 7. luokat, 9-luokkalaiset. A class alone isn't enough, as in "Huomautus 3B".
     r"\b[1-9]\s?\.?\s?-?\s?(?:luokat|luokkien|luokkalaiset|luokkalaisten)",
@@ -116,16 +126,15 @@ _ONE_KID = re.compile("|".join((
 )), re.IGNORECASE)
 
 
-def _names_a_kid(cfg: Config, m: Message) -> bool:
-    """Whether the title of `m` has a Kid's name, as the config or Wilma writes it, or a part of a
+def _names_a_kid(cfg: Config, text: str, kid_hint: str | None) -> bool:
+    """Whether `text` has a Kid's name, as the config or Wilma (`kid_hint`) writes it, or a part of a
     double one (Aino of Aino-Maija), in any Finnish case form and any case of letters."""
     names = [term for k in cfg.kids for term in (k.name, *k.match_terms())]
-    names += (m.kid_hint or "").replace(",", " ").split()
+    names += (kid_hint or "").replace(",", " ").split()
     names += [part for n in names for part in n.split("-")]
     kids = ai_filter.Placeholders()
     kids.add_people(n for n in names if n)
-    title = m.subject or ""
-    return kids.names_anyone(title) or kids.names_anyone(title.title())
+    return kids.names_anyone(text) or kids.names_anyone(text.title())
 
 
 def sent_widely(cfg: Config, m: Message) -> bool:
@@ -134,12 +143,63 @@ def sent_widely(cfg: Config, m: Message) -> bool:
     prefix or a sensitive word (ADR 0013). When in doubt it didn't."""
     title = m.subject or ""
     return bool(_WIDE.search(title)) and not (
-        _ONE_KID.search(title) or held_back.sensitive(title) or _names_a_kid(cfg, m))
+        _ONE_KID.search(title) or held_back.sensitive(title) or _names_a_kid(cfg, title, m.kid_hint))
+
+
+# How Wilma names a guardian: "Virtanen Maija (Virtanen Mia, 3B)". A teacher has an abbreviation there.
+_GUARDIAN_OF = re.compile(r"\(([^()]*)\)\s*$")
+
+
+def _own(cfg: Config, m: Message) -> bool:
+    """Whether the Household wrote `m` itself, as its sender is a Kid's guardian."""
+    child = _GUARDIAN_OF.search(m.sender or "")
+    return child is not None and _names_a_kid(cfg, child[1], m.kid_hint)
+
+
+# ── Which titles may still matter
+
+_SIGN_UP = re.compile(
+    r"\bhaku|haku\b|hakemi|hakemu|\bhae\b|ilmoittau|\bvaraa|varau[sk]|sitova|viimeistään|mennessä|valinnai|"
+    r"arviointikeskustelu|kehityskeskustelu|vanhempainvart|terveystarkastusai|"
+    r"anmäl|ansök|\bboka\b|bokning|utvecklingssamtal|hälsogranskning|hälsoundersökning|\bsenast\b|tillval|"
+    r"\bappl(?:y|ication)|\bsign[ -]?up|\bregist(?:er|ration)|\benrol|\bbook (?:a|your)\b|\bbooking|"
+    r"assessment discussion|parent[- ]teacher meeting|health check|\bdeadline|optional subject", re.IGNORECASE)
+_CLOSED = re.compile(r"päättyn|sulkeutun|peruttu|avslutad|stängd|inställd|\bclosed\b|\bended\b|cancelled",
+                     re.IGNORECASE)
+
+
+def _recent(sent: date, today: date) -> bool:
+    return sent >= today - timedelta(days=DAYS_BACK)
+
+
+def may_matter(title: str, sent: date, today: date) -> bool:
+    """Whether `title`, sent then, has a day after `today`, or no day but something to sign up or
+    apply for that is recent and isn't closed."""
+    if days := title_days.days(title, sent):
+        return any(last > today for _, last in days)
+    return _recent(sent, today) and bool(_SIGN_UP.search(title)) and not _CLOSED.search(title)
+
+
+def _one_per_matter(items: list[Message], cfg: Config) -> list[Message]:
+    """`items`, the newest first, with those about the same matter as one, for each of their Kids:
+    the news item, whose text is known, or the newest."""
+    def days(m: Message) -> list[tuple[date, date]]:
+        return title_days.days(m.subject or "", _sent(m, cfg))
+
+    out: list[Message] = []
+    for m in sorted(items, key=lambda m: not _is_news(m)):
+        i = next((i for i, kept in enumerate(out)
+                  if title_days.same_matter(kept.subject or "", days(kept), m.subject or "", days(m))), None)
+        if i is None:
+            out.append(m)
+            continue
+        out[i] = replace(out[i], kid_hint=_with_kids_of(out[i], [m]))
+    return out
 
 
 # ── The model's pick
 
-_SYSTEM_PROMPT = Template("""You help parents who just started using a daily summary of their kids' school messages. The reader is a parent whose kids go to school in Finland. From the school's news and message titles of recent weeks, pick only what still matters.
+_SYSTEM_PROMPT = Template("""You help parents who just started using a daily summary of their kids' school messages. The reader is a parent whose kids go to school in Finland. From the school's news and message titles of recent weeks, pick only what still matters. Each was chosen because its title has a date still to come or is about something to sign up or apply for.
 
 You receive one JSON object:
 - today: today's date
@@ -149,14 +209,16 @@ You receive one JSON object:
 Pick:
 1. "signup": something the parents may need to apply for, sign up to or book (a school or class to apply to, optional subjects, a club, a camp, a discussion time). From news, only one whose deadline isn't past
 2. "event": something with a date after today that a parent should know (a parents' evening, a trip, a celebration, a day school is closed or ends early, a holiday). An event with no date is left out
-Leave out everything else: greetings, reports of what was done, general advice, ads, and an exam in one subject, which the parents get from Wilma's exam list. When a title and a news item are about the same thing, give it once, from the news item.
+Pick only what an item's title is about, at most one entry for each item. A news item's text is there to word that matter and to find its deadline: leave out anything else the text mentions.
+Leave out everything else: greetings, reports of what was done, general advice, ads, and an exam in one subject, which the parents get from Wilma's exam list. When several are about the same thing, give it once, from a news item if one is, and name the others in "same": they may be for another kid.
 
 Reply with exactly one JSON object, no markdown fences, no explanations:
-{"entries": [{"ref": "<the id>", "kind": "signup" | "event", "text": "...", "date": "YYYY-MM-DD" | null}]}
+{"entries": [{"ref": "<the id>", "same": ["<id>"], "kind": "signup" | "event", "text": "...", "date": "YYYY-MM-DD" | null}]}
 
-- ref: the id of the one item it comes from, exactly as given. A news item may give several entries, a title only one
+- ref: the id of the one item it comes from, exactly as given
+- same: the ids of the other items about the same thing, or []
 - text: one short sentence or phrase in $language$keep_finnish. For a title, only what the title says, put into $language: never guess what the message says. For news, what it is, with its time and place when given
-- date: for an event, its date; for a signup, the last day to sign up, or null when the item doesn't give it. For a title, only a date the title itself has. Don't write in the text that a deadline is missing: the program says it isn't known
+- date: for an event, its date, only one the item's title has; for a signup, the last day to sign up, or null when the item doesn't give it. For a title, only a date the title itself has. Don't write in the text that a deadline is missing: the program says it isn't known
 - Never say whether the parents have answered, signed up or read something: nobody knows
 - To quote something inside a text value, use $quotes instead of straight double quotes, so the JSON doesn't break
 
@@ -203,6 +265,12 @@ def _ask(cfg: Config, items: list[Message], today: date, placeholders: ai_filter
                              timeout=min(MODEL_SECONDS, cfg.llm.timeout_seconds)).data
 
 
+def _with_kids_of(m: Message, others: list[Message]) -> str | None:
+    """The Kids `m` is for, and those of `others` about the same matter."""
+    kids = [k for x in (m, *others) for k in (x.kid_hint or "").split(KIDS_APART) if k]
+    return KIDS_APART.join(dict.fromkeys(kids)) or None
+
+
 def _day(value: Any) -> date | None:
     try:
         return date.fromisoformat(str(value)[:10])
@@ -210,28 +278,14 @@ def _day(value: Any) -> date | None:
         return None
 
 
-# How each month's name starts in Finnish, Swedish and English titles.
-_MONTHS = ("tammi|jan", "helmi|feb", "maalis|mar", "huhti|apr", "touko|ma[jy]", "kesä|jun",
-           "heinä|jul", "elo|aug", "syys|sep", "loka|o[ck]t", "marras|nov", "joulu|dec")
-
-
-def _in_title(day: date, title: str) -> bool:
-    """Whether `title` has the day and the month of `day` (8.10., 8.-9.10., 8. lokakuuta, October 8),
-    so the model didn't make the date up from another number, such as a time."""
-    d, month, name = f"0?{day.day}", f"0?{day.month}", _MONTHS[day.month - 1]
-    return re.search(rf"(?<![\d.]){d}\.?(?:\s*[-–]\s*\d+)?\s*[./]\s*{month}(?!\d)"
-                     rf"|(?<!\d){d}(?:\.|st|nd|rd|th)?\s*(?:{name})"
-                     rf"|\b(?:{name})\w*\s+{d}(?!\d)", title, re.IGNORECASE) is not None
-
-
 def _picked(reply: Any, items: list[Message], today: date, cfg: Config) -> list[Entry]:
-    """The model's picks that hold: each cites an item it was given, a title once, and is a sign-up
-    whose deadline isn't past or has a day still to come. The sign-ups come first, by their
+    """The model's picks that hold: each cites an item it was given, once, and is a sign-up
+    whose deadline isn't past or has a day still to come, which its title gives. The sign-ups come first, by their
     deadline and then without one, and then the events by their day."""
     by_id = {m.external_id: m for m in items}
     listed = reply.get("entries") if isinstance(reply, dict) else None
     out: list[Entry] = []
-    titles_used: set[str] = set()
+    used: set[str] = set()
     for got in listed if isinstance(listed, list) else []:
         got = got if isinstance(got, dict) else {}
         m, kind, text = by_id.get(str(got.get("ref"))), got.get("kind"), got.get("text")
@@ -239,21 +293,23 @@ def _picked(reply: Any, items: list[Message], today: date, cfg: Config) -> list[
             log.warning("Dropped an entry of the recent weeks that cites nothing given or says nothing")
             continue
         signup, day = kind == "signup", _day(got.get("date"))
-        if not _is_news(m):
-            if m.external_id in titles_used:
-                continue
-            if day is not None and not _in_title(day, m.subject or ""):
-                day = None
-        if (day is not None and day <= today) or (day is None and not signup):
+        if m.external_id in used:
             continue
-        if not _is_news(m):
-            titles_used.add(m.external_id)
-            if signup:  # the date in a title may be the event's, so the deadline isn't known
+        if signup:
+            if not _is_news(m):  # the date in a title may be the event's, so the deadline isn't known
                 day = None
+        elif day is None or not any(first <= day <= last for first, last in
+                                    title_days.days(m.subject or "", _sent(m, cfg))):
+            continue
+        if day is not None and day <= today:
+            continue
+        same = got.get("same")
+        others = [by_id[ref] for ref in map(str, same if isinstance(same, list) else []) if ref in by_id]
+        used.update(x.external_id for x in (m, *others))
         text = citations.keep_links(" ".join(text.split()), f"{m.subject or ''}\n{m.body}")
         if len(text) > TEXT_CHARS:
             text = text[:TEXT_CHARS].rstrip() + "…"
-        out.append(Entry(text, cfg.kid_called(m.kid_hint), _sent(m, cfg), held_back.link(m), day, signup))
+        out.append(Entry(text, cfg.kid_called(_with_kids_of(m, others)), _sent(m, cfg), held_back.link(m), day, signup))
     return sorted(out, key=lambda e: (not e.signup, e.day or date.max, -e.sent.toordinal()))
 
 
@@ -268,22 +324,29 @@ def gather(cfg: Config, started: datetime, tonight: list[Message],
             log.warning("The first Brief already took long, so it goes without its Recent Weeks")
         return late
 
+    today = started.date()
+
+    def matters(m: Message) -> bool:
+        return not _own(cfg, m) and may_matter(m.subject or "", _sent(m, cfg), today)
+
     try:
         if too_late(START_WITHIN):
             return None
-        found = wilma.older(cfg, since=started - timedelta(days=DAYS_BACK),
+        found = wilma.older(cfg, since=started - timedelta(days=DATED_DAYS_BACK),
                             before=started - timedelta(hours=max(FIRST_BRIEF_HOURS, cfg.wilma.lookback_hours)),
-                            known={m.external_id for m in tonight}, most_news=MAX_NEWS, news_seconds=NEWS_SECONDS)
-        items = [m for m in found if _is_news(m) or sent_widely(cfg, m)]
+                            known={m.external_id for m in tonight}, most_news=MAX_NEWS, news_seconds=NEWS_SECONDS,
+                            news_that=matters)
+        wide = {m.external_id for m in found if _is_news(m) or sent_widely(cfg, m)}
+        items = _one_per_matter([m for m in found if m.external_id in wide and matters(m)], cfg)
         if not items or too_late(ASK_WITHIN):
             return None
-        entries = _picked(_ask(cfg, items, started.date(), placeholders), items, started.date(), cfg)
-        log.info("Recent weeks: %d items read or listed, %d entries", len(found), len(entries))
+        entries = _picked(_ask(cfg, items, today, placeholders), items, today, cfg)
+        log.info("Recent weeks: %d items listed, %d may matter, %d entries", len(found), len(items), len(entries))
         if len(entries) < MIN_ENTRIES:
             return None
-        shown = {m.external_id for m in items}
         return RecentWeeks(entries, [OneKid(cfg.kid_called(m.kid_hint), _sent(m, cfg), held_back.link(m))
-                                     for m in found if m.external_id not in shown])  # the newest first
+                                     for m in found if m.external_id not in wide and not _own(cfg, m)
+                                     and _recent(_sent(m, cfg), today)])
     except Exception as e:  # noqa: BLE001 - the Brief goes out without the section
         # Only the kind of error: its text may quote Wilma's list, with the titles kept out above.
         log.warning("The first Brief goes without its Recent Weeks: %s", type(e).__name__)

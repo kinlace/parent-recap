@@ -329,7 +329,7 @@ EN = BriefText(
     school_hours="🕒 {kid}, {date}: {hours} (normally {usual})",
     school_time="{hour}:{minute:02}",
     recent_weeks="🗂️ From recent weeks",
-    recent_weeks_note="Only in this first Brief: what still matters from the four weeks before. Older messages were "
+    recent_weeks_note="Only in this first Brief: what still matters from the weeks before. Older messages were "
                       "not opened, because opening one marks it as read in Wilma, so only their title and date "
                       "are here. Open the original for the rest.",
     recent_weeks_no_deadline="deadline not known, check the original",
@@ -461,7 +461,7 @@ ZH = BriefText(
     school_hours="🕒 {kid} {date}：{hours}（平时 {usual}）",
     school_time="{hour}:{minute:02}",
     recent_weeks="🗂️ 近几周回顾",
-    recent_weeks_note="只在第一份日报里出现：之前四周里现在仍有用的内容。较早的消息没有打开过，因为一打开就会在 Wilma "
+    recent_weeks_note="只在第一份日报里出现：之前几周里现在仍有用的内容。较早的消息没有打开过，因为一打开就会在 Wilma "
                       "里变成已读，所以这里只有标题和日期。其余内容请看原文。",
     recent_weeks_no_deadline="截止日期不明，请看原文",
     recent_weeks_sent="{date} 发出",
@@ -607,7 +607,7 @@ FI = BriefText(
     school_hours="🕒 {kid} {date}: {hours} (yleensä {usual})",
     school_time="{hour}.{minute:02}",
     recent_weeks="🗂️ Viime viikoilta",
-    recent_weeks_note="Vain tässä ensimmäisessä koosteessa: mikä edeltäneiltä neljältä viikolta on vielä "
+    recent_weeks_note="Vain tässä ensimmäisessä koosteessa: mikä edeltäneiltä viikoilta on vielä "
                       "ajankohtaista. Vanhempia viestejä ei avattu, koska avattu viesti merkitään Wilmassa "
                       "luetuksi, joten niistä on tässä vain otsikko ja päivämäärä. Katso loput alkuperäisestä.",
     recent_weeks_no_deadline="määräaika ei tiedossa, tarkista alkuperäisestä",
