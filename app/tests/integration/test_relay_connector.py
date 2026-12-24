@@ -175,6 +175,7 @@ def test_one_call_at_a_time_another_gets_429_and_a_slow_or_failing_call_is_the_t
         status, _, body = await held  # past its 0.5 seconds
         result = json.loads(body)["result"]
         assert status == 200 and result["isError"] is True and "didn't answer within" in result["content"][0]["text"]
+        assert "computer is on" in result["content"][0]["text"]  # not the timeout of a computer that is off (#1356)
         release.set()
         await asyncio.sleep(0.1)
 

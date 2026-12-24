@@ -1880,8 +1880,8 @@ RELAY_NOTE = (
 # told it when it connected. On every tool, as a client may load only some; short, as each chat pays for it.
 RELAY_TOOL_NOTE = (
     "If a call gets no answer (a connection error or a timeout), tell the parent their computer is most "
-    "likely off, asleep or offline, or the relay turned off: opening the computer or turning the relay on "
-    "again helps, waiting doesn't.")
+    "likely off, asleep or offline, or the relay turned off: waiting doesn't help, opening the computer "
+    "does, and a relay turned on again has a new address to add here.")
 
 
 def tools(cfg: Config) -> list[dict[str, Any]]:
