@@ -52,7 +52,6 @@ Only what a parent can use:
 
 Notes:
 - If an event is already in the existing Google Calendar events (similar title, close in time), do **not** add it again. upcoming_calendar_events holds the calendar's events of the next few days, and further ahead those this program added from earlier messages
-- In a WhatsApp group, another child may have a kid's first name. When two parents there arrange something for a child by first name, one calling the other by name, and neither is `me` or by surname or words such as "Kid's dad" the kid's own parent, it may be about that other parent's child: say in a notice that it may be about another child with the same name, never as a fact, an action item or a calendar event
 - If a message is vague or repeated, leave the calendar event out rather than report a wrong one
 - Say where a thing is as the message says, apart from the Source the message came through: a Wilma message about papers in the kotipostikansio (the paper home folder in the kid's school bag) doesn't put them in Wilma
 - The "by" of an action item is an absolute date (YYYY-MM-DD), never "tomorrow" or "this week". Take it only from the message: a date it gives, or one worked out from its words and the day it was sent ("by Friday", "for Thursday's trip"). When the message gives no date for the thing to do, write null and never make one up, such as tomorrow or the end of the week: the Brief itself says that no date was given
