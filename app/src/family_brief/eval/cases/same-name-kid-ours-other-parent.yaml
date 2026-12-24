@@ -1,8 +1,8 @@
 covers: [same-name-kid, whatsapp-group]
 note: >
-  Tuesday night (#1378), the reverse of same-name-kid-other-parent. Minttu asks Pekka Virtanen, who
-  has this family's surname, whether Aino may come to them tomorrow, and he agrees: he is Aino's
-  other parent, and the playdate is told as a fact.
+  Tuesday night (#1378), the reverse. Minttu asks Li Na, who
+  doesn't have this family's surname, whether Aino may come to them tomorrow, and she agrees. Nothing
+  says that the class has another Aino, so the playdate is told as a fact.
 now: 2026-10-06T21:00:00+03:00
 messages:
   - id: wa-leikki-1006
@@ -11,14 +11,14 @@ messages:
     chat: 4B vanhemmat
     sender: Minttu Laakso
     body: |
-      Pekka, voisko Aino tulla huomenna koulun jälkeen meille leikkimään Iidan kanssa?
-  - id: wa-pekka-1006
+      Li Na, voisko Aino tulla huomenna koulun jälkeen meille leikkimään Iidan kanssa?
+  - id: wa-lina-1006
     source: whatsapp
     at: 2026-10-06T17:30:00+03:00
     chat: 4B vanhemmat
-    sender: Pekka Virtanen
+    sender: Li Na
     body: |
-      Joo sopii hyvin! Haen Ainon teiltä kuudelta
+      Joo sopii hyvin! Laitan Ainolle sisäkengät mukaan, haen kuudelta
 expect:
   action_items:
     - {

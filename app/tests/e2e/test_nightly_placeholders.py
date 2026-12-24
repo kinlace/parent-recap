@@ -570,8 +570,10 @@ def test_another_child_with_a_kids_first_name_is_not_sent_as_the_kid_and_the_mod
     assert "Mia's mittens may be Mia S's" in email.text
 
 
-def test_the_kids_other_parent_is_known_by_the_surname_which_the_model_never_sees(harness):
-    """What the Kid's other parent arranges in the class chat isn't told as another child's (#1378)."""
+@pytest.mark.parametrize("namesake", [True, False])
+def test_the_kids_other_parent_is_known_by_the_surname_which_the_model_never_sees(harness, namesake):
+    """With another child of the same first name in the class, what the Kid's other parent arranges
+    isn't told as that child's. On any other night nobody is listed (#1378)."""
     harness.config["email"]["to"] = [{"address": "parent@example.com", "language": "en"}]
     harness.config["kids"][0].update(name="Harjanlehto Mia", everyday_name="Mia")
     harness.sources = {"whatsapp": [
@@ -579,12 +581,20 @@ def test_the_kids_other_parent_is_known_by_the_surname_which_the_model_never_see
             sender="Minttu Laakso", chat="3B parents"),
         msg("whatsapp", "1:802", "2026-09-27T18:05:00+03:00", "Joo sopii!",
             sender="Pekka Harjanlehto", chat="3B parents")]}
+    if namesake:
+        harness.sources["whatsapp"].append(
+            msg("whatsapp", "1:803", "2026-09-27T18:10:00+03:00", "Kiitos!", sender="Kati (Mia S:n äiti)",
+                chat="3B parents"))
     harness.model_reply = lambda prompt: {"per_kid": [], "calendar_events": [], "message_digest": ""}
 
     assert harness.run() == 0
 
     payload = harness.model_payload(0)
-    asked, agreed = payload["messages"]
+    asked, agreed = payload["messages"][:2]
+    if not namesake:
+        assert not {"likely_parents", "others_with_this_first_name"} & set(payload["kid_profiles"][0])
+        assert "The kid's other parent:" not in harness.model_calls[0].system_prompt
+        return
     assert payload["kid_profiles"][0]["likely_parents"] == [agreed["sender"]]
     assert asked["body"].startswith(f"{agreed['sender']}, voisko Kid A")
     assert "likely_parents" not in payload["kid_profiles"][1]
