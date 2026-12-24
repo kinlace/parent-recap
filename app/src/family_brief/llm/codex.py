@@ -32,8 +32,13 @@ STATUS_SECONDS = 20
 # The sign-in, in Codex's home.
 AUTH = "auth.json"
 # What a run's own Codex home links to in the family's: the sign-in, the lock Codex holds while it
-# saves a renewed one, and the id that says it's the same installation, not a new one every evening.
-LINKED = (AUTH, "auth.lock", "installation_id")
+# saves a renewed one, the id that says it's the same installation, not a new one every evening, and
+# the .env Codex reads its environment from, where a family behind a proxy names it.
+LINKED = (AUTH, "auth.lock", "installation_id", ".env")
+# Keeps the sign-in in the linked file, whatever a computer's managed config or a later Codex's
+# default says: the system's store files it under the home's path, so one renewed into the store
+# from a temporary home would be lost, and the family's own Codex signed out.
+IN_FILE = ("-c", 'cli_auth_credentials_store="file"')
 
 
 def missing() -> str:
@@ -77,11 +82,11 @@ def _family_home() -> Path:
 
 
 @contextmanager
-def _own_home() -> Iterator[dict[str, str]]:
-    """The environment for a run with a Codex home of its own, so the family's AGENTS.md, which no
-    flag or setting leaves out, isn't in it (#1372). The sign-in is a link to the family's, never a
-    copy: OpenAI takes each refresh token once, so a renewal left in a copy would sign the family's
-    own Codex out. Codex saves a renewed sign-in through the link.
+def _own_home() -> Iterator[tuple[dict[str, str], tuple[str, ...]]]:
+    """The environment and extra arguments for a run with a Codex home of its own, so the family's
+    AGENTS.md, which no flag or setting leaves out, isn't in it (#1372). The sign-in is a link to the
+    family's, never a copy: OpenAI takes each refresh token once, so a renewal left in a copy would
+    sign the family's own Codex out. Codex saves a renewed sign-in through the link.
 
     The family's own home is used as it is when its sign-in isn't in a file, since the system's
     store files it under the home's path, and when the link can't be made: Windows lets only an
@@ -92,17 +97,19 @@ def _own_home() -> Iterator[dict[str, str]]:
     try:
         before = auth.stat().st_mtime_ns
     except OSError:
-        yield env
+        yield env, ()
         return
     own = Path(tempfile.mkdtemp(prefix="parent-recap-codex-home-"))
+    args: tuple[str, ...] = ()
     try:
         for name in LINKED:
             os.symlink(auth.with_name(name), own / name)
         env["CODEX_HOME"] = str(own)
+        args = IN_FILE
     except OSError as e:
         log.info("codex: can't link to its sign-in (%s), so it also reads the family's AGENTS.md", e)
     try:
-        yield env
+        yield env, args
     finally:
         _keep_renewed(own / AUTH, auth, before)
     # Not after a call that was stopped: npm's codex is a wrapper, and the program it started may
@@ -117,11 +124,12 @@ def _keep_renewed(own: Path, auth: Path, before: int) -> None:
     try:
         if own.is_symlink() or not own.is_file() or auth.stat().st_mtime_ns != before:
             return
+        auth = auth.resolve()  # theirs may be a link too, to another disk
         handle, beside = tempfile.mkstemp(prefix=".auth-", dir=auth.parent)  # only the user reads it
         try:
             with os.fdopen(handle, "wb") as f:
                 f.write(own.read_bytes())
-            os.replace(beside, os.path.realpath(auth))
+            os.replace(beside, auth)
         except OSError:
             os.unlink(beside)
             raise
@@ -160,7 +168,7 @@ class Codex:
         # codex exec has no separate system prompt, so the instructions go first in one message.
         text = (f"{system_prompt}\n\n---\n\n{prompt}\n\n"
                 "Output only the final JSON object. Don't run any commands, and don't read or write any files.")
-        with tempfile.TemporaryDirectory(prefix="parent-recap-codex-") as work, _own_home() as env:
+        with tempfile.TemporaryDirectory(prefix="parent-recap-codex-") as work, _own_home() as (env, args):
             out = Path(work) / "last_message.txt"
             # Isolated run: empty working dir, read-only sandbox, no web search, no saved session, and
             # none of the user's config (their MCP servers and tools stay out), AGENTS.md (_own_home)
@@ -171,7 +179,7 @@ class Codex:
                    "--sandbox", "read-only", "-c", 'approval_policy="never"',
                    "-c", 'web_search="disabled"', "-c", "skills.include_instructions=false",
                    "--disable", "shell_tool", "--disable", "unified_exec",
-                   "--disable", "apps", "--disable", "plugins", "--color", "never",
+                   "--disable", "apps", "--disable", "plugins", "--color", "never", *args,
                    "-C", work, "-o", str(out)]
             if self._model:
                 cmd += ["-m", self._model]

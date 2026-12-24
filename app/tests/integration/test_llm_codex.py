@@ -172,6 +172,15 @@ def codex_home(home, tmp_path, monkeypatch):
     return family
 
 
+@pytest.fixture
+def links(tmp_path):
+    """Skips a test on a Windows PC that won't make a link."""
+    try:
+        (tmp_path / "link").symlink_to("x")
+    except OSError:
+        pytest.skip("this OS won't make a symlink here")
+
+
 def during(process, act):
     """Has `act` done, with the run's own Codex home, while Codex runs."""
     def reply(_prompt):
@@ -180,7 +189,7 @@ def during(process, act):
     process.replies = reply
 
 
-def test_codex_runs_without_the_family_s_agents_md(codex, codex_home, process, tmp_path):
+def test_codex_runs_without_the_family_s_agents_md(codex, codex_home, links, process, tmp_path):
     seen = []
     during(process, lambda own: seen.append((own, sorted(p.name for p in own.iterdir()),
                                              (own / "auth.json").read_text())))
@@ -188,13 +197,26 @@ def test_codex_runs_without_the_family_s_agents_md(codex, codex_home, process, t
     codex.run("p", "s", timeout=60, budget=0)
 
     [(own, files, sign_in)] = seen
-    assert own != codex_home and files == ["auth.json", "auth.lock", "installation_id"]
+    assert own != codex_home and files == [".env", "auth.json", "auth.lock", "installation_id"]
     assert sign_in == "the sign-in"
     assert not list((tmp_path / "tmp").iterdir())
     assert sorted(p.name for p in codex_home.iterdir()) == ["AGENTS.md", "auth.json"]
+    # A sign-in renewed into the system's store would be filed under the temporary home, and lost.
+    assert 'cli_auth_credentials_store="file"' in process.calls[0].argv
 
 
-def test_the_family_s_codex_home_is_the_one_codex_home_names(codex, codex_home, process, monkeypatch, tmp_path):
+def test_a_proxy_in_the_family_s_codex_env_file_still_counts(codex, codex_home, links, process):
+    (codex_home / ".env").write_text("HTTPS_PROXY=http://proxy.example:8080")
+    seen = []
+    during(process, lambda own: seen.append((own / ".env").read_text()))
+
+    codex.run("p", "s", timeout=60, budget=0)
+
+    assert seen == ["HTTPS_PROXY=http://proxy.example:8080"]
+
+
+def test_the_family_s_codex_home_is_the_one_codex_home_names(codex, codex_home, links, process, monkeypatch,
+                                                             tmp_path):
     elsewhere = codex_home.rename(tmp_path / "elsewhere")
     monkeypatch.setenv("CODEX_HOME", str(elsewhere))
     during(process, lambda own: (own / "auth.json").write_text("renewed"))
@@ -210,7 +232,7 @@ def replace_link(own):
 
 
 @pytest.mark.parametrize("renew", [lambda own: (own / "auth.json").write_text("renewed"), replace_link])
-def test_a_sign_in_codex_renews_is_the_family_s_too(codex, codex_home, process, renew):
+def test_a_sign_in_codex_renews_is_the_family_s_too(codex, codex_home, links, process, renew):
     during(process, renew)
 
     codex.run("p", "s", timeout=60, budget=0)
@@ -220,7 +242,17 @@ def test_a_sign_in_codex_renews_is_the_family_s_too(codex, codex_home, process, 
     assert sorted(p.name for p in codex_home.iterdir()) == ["AGENTS.md", "auth.json"]
 
 
-def test_a_sign_in_the_family_made_meanwhile_is_kept(codex, codex_home, process):
+def test_a_sign_in_that_is_itself_a_link_stays_one(codex, codex_home, links, process, tmp_path):
+    kept = (codex_home / "auth.json").rename(tmp_path / "kept.json")
+    (codex_home / "auth.json").symlink_to(kept)
+    during(process, replace_link)
+
+    codex.run("p", "s", timeout=60, budget=0)
+
+    assert (codex_home / "auth.json").is_symlink() and kept.read_text() == "renewed"
+
+
+def test_a_sign_in_the_family_made_meanwhile_is_kept(codex, codex_home, links, process):
     def renew(own):
         replace_link(own)
         (codex_home / "auth.json").write_text("signed in again")
@@ -232,7 +264,7 @@ def test_a_sign_in_the_family_made_meanwhile_is_kept(codex, codex_home, process)
     assert (codex_home / "auth.json").read_text() == "signed in again"
 
 
-def test_codex_signing_out_in_a_run_leaves_the_family_signed_in(codex, codex_home, process):
+def test_codex_signing_out_in_a_run_leaves_the_family_signed_in(codex, codex_home, links, process):
     during(process, lambda own: (own / "auth.json").unlink())
 
     codex.run("p", "s", timeout=60, budget=0)
@@ -240,7 +272,7 @@ def test_codex_signing_out_in_a_run_leaves_the_family_signed_in(codex, codex_hom
     assert (codex_home / "auth.json").read_text() == "the sign-in"
 
 
-def test_a_stopped_codex_can_still_save_the_sign_in_it_was_renewing(codex, codex_home, process):
+def test_a_stopped_codex_can_still_save_the_sign_in_it_was_renewing(codex, codex_home, links, process):
     def hang(_prompt):
         raise subprocess.TimeoutExpired("codex", 60)
     process.replies = hang
@@ -259,6 +291,7 @@ def test_a_sign_in_in_the_system_s_store_is_used_from_the_family_s_own_home(code
 
     [call] = process.calls
     assert "CODEX_HOME" not in call.env
+    assert not any("cli_auth_credentials_store" in a for a in call.argv)
 
 
 def test_without_the_right_to_make_links_codex_runs_from_the_family_s_own_home(codex, codex_home, process,
@@ -271,6 +304,7 @@ def test_without_the_right_to_make_links_codex_runs_from_the_family_s_own_home(c
 
     [call] = process.calls
     assert "CODEX_HOME" not in call.env
+    assert not any("cli_auth_credentials_store" in a for a in call.argv)
     assert (codex_home / "auth.json").read_text() == "the sign-in"
 
 
