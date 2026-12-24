@@ -1,0 +1,67 @@
+covers: [same-name-kid, whatsapp-group]
+note: >
+  Tuesday night (#1378), the reverse with another Aino in the class. Minttu writes this family's
+  Aino's surname, or its initial, as parents do to tell the two apart: both messages are hers, as facts.
+now: 2026-10-06T21:00:00+03:00
+earlier_briefs:
+  - date: 2026-10-05
+    third_parties: ["Aino S:n äiti"]
+    per_kid: []
+messages:
+  - id: wa-luistimet-1006
+    source: whatsapp
+    at: 2026-10-06T17:40:00+03:00
+    chat: 4B vanhemmat
+    sender: Minttu Laakso
+    body: |
+      Aino Virtasen luistimet jäi eilen meille! Tuon ne huomenna aamulla kahdeksalta koulun portille
+  - id: wa-lapanen-1006
+    source: whatsapp
+    at: 2026-10-06T17:55:00+03:00
+    chat: 4B vanhemmat
+    sender: Salla Koski
+    body: |
+      Aino V:n reppu jäi pukuhuoneeseen, vein sen opettajalle
+expect:
+  notices:
+    must:
+      - { kid: Aino, text: [luistim, luistel, skate, 冰鞋, 溜冰], where: both }
+      - {
+          kid: Aino,
+          text: [reppu, repun, rep, backpack, bag, 书包],
+          where: both,
+        }
+    must_not:
+      - {
+          text:
+            [
+              another aino,
+              other aino,
+              another child,
+              same name,
+              same first name,
+              同名,
+              另一,
+              toinen aino,
+              toista ainoa,
+              toisen aino,
+              samannimi,
+              may be about,
+              might be about,
+              which aino,
+              not clear whether,
+              unclear whether,
+              different aino,
+              不确定,
+              不清楚,
+              epäselvä,
+              ei selviä,
+              voi koskea,
+            ],
+          where: anywhere,
+        }
+  action_items:
+    - { kid: Aino, what: [luistim, skate, 冰鞋, 溜冰], optional: true }
+    - { kid: Aino, what: [rep, backpack, bag, 书包], optional: true }
+  calendar_events:
+    - { title: [luistim, skate, 冰鞋, 溜冰], optional: true }

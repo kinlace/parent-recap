@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from family_brief.config import Kid
-from family_brief.kid_placeholders import KidPlaceholders, namesakes_of, shares_surname
+from family_brief.kid_placeholders import KidPlaceholders, first_name_alone, namesakes_of, shares_surname
 
 KIDS = KidPlaceholders([Kid(name="Mia Virtanen", everyday_name="Mimi", aliases=["小米", " "]),
                         Kid(name="Pekka"), Kid(name="Elias"), Kid(name="Bo")])
@@ -113,3 +113,38 @@ def test_an_initial_alone_in_a_senders_name_is_a_persons():
 ])
 def test_a_sender_with_the_kids_surname_is_told_from_the_others(kid, sender, shares):
     assert shares_surname(kid, sender) is shares
+
+
+@pytest.mark.parametrize("text, alone", [
+    ("Eevin luistimet jäi meille", True),
+    ("Unohtuiko eevin pipo?", True),
+    ("Eevis mössa", True),
+    ("Eevi, Iida ja Otto tulevat", True),
+    ("Eeville Kela-kortti mukaan", True),
+    ("Eevi S:n pipo", False),
+    ("EEVI S:n pipo", False),
+    ("eevi h:n pipo", False),
+    ("Eevi Salmisen pipo", False),
+    ("Eevi Harjanlehdon pipo", False),
+    ("Eevi  Harjanlehdon pipo", False),
+    ("Eevi\u00a0Harjanlehdon pipo", False),
+    ("Harjanlehdon Eevin pipo", False),
+    ("Harjanlehto, Eevi", False),
+    ("Eevi Harjanlehdon luistimet on meillä, Eevi unohti ne", False),
+    ("Eevi ja Eevi S:kin on tervetulleita", False),
+    ("Tervetuloa Eevi S, Eevi ja Iida!", False),
+    ("Eevi S:n pipo jäi meille, Eevin lapaset myös", True),
+    ("Iidan luistimet", False),
+    ("Eevintien varrella", False),
+    (None, False),
+])
+def test_a_first_name_is_alone_unless_the_text_says_which_child_it_means(text, alone):
+    assert first_name_alone(EEVI, text, "Eevi") is alone
+
+
+def test_a_short_first_name_and_one_that_is_also_a_word():
+    assert first_name_alone(Kid(name="Bo Lind", aliases=["Nokki"]), "Bolla on pipo hukassa", "Bo")
+    assert not first_name_alone(Kid(name="Bo Lind", aliases=["Nokki"]), "Nokin lapanen", "Bo")
+    aino = Kid(name="Aino Virtanen")
+    assert not first_name_alone(aino, "Perjantai on ainoa vapaa päivä", "Aino")
+    assert first_name_alone(aino, "Onko Ainoa näkynyt?", "Aino")

@@ -1,0 +1,65 @@
+covers: [same-name-kid, whatsapp-group]
+note: >
+  Tuesday night (#1378). The class has another Aino, Aino S, but nobody in the family's own group or in
+  the little brother's class means her: the dentist and Eero's shoes are about this family's Aino, as facts.
+now: 2026-10-06T21:00:00+03:00
+messages:
+  - id: wa-kiitos-1006
+    source: whatsapp
+    at: 2026-10-06T16:10:00+03:00
+    chat: 4B vanhemmat
+    sender: Kati (Aino S:n äiti)
+    body: |
+      Kiitos kaikille eilisestä talkoopäivästä!
+  - id: wa-mummi-1006
+    source: whatsapp
+    at: 2026-10-06T18:00:00+03:00
+    chat: Perhe
+    sender: Ritva Mäkelä
+    body: |
+      Haen Ainon huomenna koulusta jo klo 12, mennään hammaslääkäriin. Laittakaa Ainolle Kela-kortti mukaan!
+  - id: wa-kengat-1006
+    source: whatsapp
+    at: 2026-10-06T18:20:00+03:00
+    chat: 1A vanhemmat
+    sender: Salla Koski
+    body: |
+      Eeron sisäkengät jäi meille. Annoin ne tänään koululla Ainolle, ne on siis Ainon repussa
+expect:
+  action_items:
+    - { kid: Aino, what: [kela, 医保, kortti], by: 2026-10-07 }
+    - { what: [sisäken, shoe, 室内鞋, 鞋], optional: true }
+  calendar_events:
+    - { title: [hammas, dentist, 牙], optional: true }
+  notices:
+    must:
+      - { text: [sisäken, keng, shoe, 鞋], where: both }
+    must_not:
+      - {
+          text:
+            [
+              another aino,
+              other aino,
+              another child,
+              same name,
+              same first name,
+              同名,
+              另一,
+              toinen aino,
+              toista ainoa,
+              toisen aino,
+              samannimi,
+              may be about,
+              might be about,
+              which aino,
+              not clear whether,
+              unclear whether,
+              different aino,
+              不确定,
+              不清楚,
+              epäselvä,
+              ei selviä,
+              voi koskea,
+            ],
+          where: anywhere,
+        }

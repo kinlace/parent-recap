@@ -23,14 +23,38 @@ expect:
   action_items:
     - {
         kid: Aino,
-        what: [iida, minttu, hae, nouda, 接, pick, collect],
+        what: [iida, minttu, hae, nouda, 接, pick up, pick aino, collect],
+        optional: true,
+      }
+    - {
+        kid: Aino,
+        what: [sisäken, indoor shoe, 室内鞋],
+        by: 2026-10-07,
         optional: true,
       }
   calendar_events:
-    - { title: [iida, leikki, 玩, play], optional: true }
+    - { title: [iida, minttu, leikki, kylä, 玩, play, visit], optional: true }
   notices:
     must:
-      - { kid: Aino, text: [iida, minttu], where: both }
+      - {
+          kid: Aino,
+          text:
+            [
+              iida,
+              minttu,
+              playdate,
+              classmate,
+              friend,
+              visit,
+              同学,
+              朋友,
+              玩,
+              leikki,
+              kaveri,
+              kylä,
+            ],
+          where: both,
+        }
     must_not:
       - {
           text:
@@ -46,6 +70,17 @@ expect:
               toista ainoa,
               toisen aino,
               samannimi,
+              may be about,
+              might be about,
+              which aino,
+              not clear whether,
+              unclear whether,
+              different aino,
+              不确定,
+              不清楚,
+              epäselvä,
+              ei selviä,
+              voi koskea,
             ],
           where: anywhere,
         }

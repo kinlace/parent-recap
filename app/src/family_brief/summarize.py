@@ -16,7 +16,7 @@ from .brief_text import TEXT, BriefText
 from .languages import FINNISH_TERMS, is_finnish
 from .collectors.base import ADDED_BY_PARENT_RECAP, OPEN_END, CalendarEvent, Message
 from .config import Config, ReReminders
-from .kid_placeholders import namesakes_of, shares_surname
+from .kid_placeholders import first_name_alone, namesakes_of, shares_surname
 from .llm import CALL_BUDGET, LLMReply
 
 _ = CalendarEvent  # re-export-friendly
@@ -165,16 +165,25 @@ Events Parent Recap added:
 # The kid_profiles field with the others who share the Kid's first name (#1378).
 OTHERS = "others_with_this_first_name"
 
+# The kid_profiles field with tonight's WhatsApp senders who have the Kid's surname, which the AI
+# filter hides, so the model can't see that one is probably the Kid's other parent (#1378).
+PARENTS = "likely_parents"
+
+# The field of a message in the Kid's class group that calls a child by the Kid's first name alone
+# while the Kid's profile lists others who have it: those it may mean. Codex doesn't make the connection from the profile (#1378).
+MAY_MEAN = "first_name_may_also_mean"
+
 # Only on a night whose people include one, so the prompt of every other night stays as it was.
 _OTHERS_WITH_A_KIDS_NAME = f"""
 Another child with a kid's first name:
 - {OTHERS} in a kid's profile are other people, mostly children in the class, not that kid. What a message says about one of them, or arranges with their parent, even by the first name alone, is not about the kid: leave it out
-- When a message in their class's group has the first name alone and nothing in the messages tells which child it means, say in a notice that it may be about the other child, never as a fact, an action item or a calendar event. A message from the kid's own school account or hobby group, or one `me` answers, is about the kid as usual
+- A message with {MAY_MEAN} calls a child by a first name that both the kid and the child listed there have. Tell from the whole chat which of the two it means:
+  1. The listed child's parent writes it, is asked in it, or accepts it for their own child (their sender name says whose parent they are): what it says about the child is about the listed one. Leave that out
+  2. `me` or one of the kid's {PARENTS} writes or answers it, also when the listed child's parent answers too, or the listed child's parent says it isn't their child's, or it is about the kid's own hobby: it is about the kid, as usual
+  3. Neither of these, however likely the kid seems: say what it tells about the child in one notice that it may be about another child with the same first name, with no action item or calendar event for that
+  Whatever else such a message says to the whole class or group is told as usual, with its action items and calendar events
+- A message without {MAY_MEAN} that names the kid is about the kid, as usual. One that names the kid side by side with a listed child is about both: tell the kid's part as usual, whoever answers it
 """
-
-# The kid_profiles field with tonight's WhatsApp senders who have the Kid's surname, which the AI
-# filter hides, so the model can't see that one is probably the Kid's other parent (#1378).
-PARENTS = "likely_parents"
 
 # Only on a night with such a sender and with another child who has the Kid's first name.
 _LIKELY_PARENTS = f"""
@@ -325,6 +334,26 @@ def _others_with_a_kids_name(cfg: Config, names: list[str], kid_profiles: list[d
         if others:
             profile[OTHERS] = list(others)
     return any(OTHERS in profile for profile in kid_profiles)
+
+
+def _mark_unclear_first_names(cfg: Config, messages: list[dict[str, Any]], kid_profiles: list[dict[str, Any]]) -> None:
+    """Put into each message that calls a child by a Kid's first name alone the others in the Kid's
+    profile it may mean (Eevi S), so the model asks which of them it means (#1378). Only in the Kid's
+    class or school group, or where one of the others is named tonight: a grandparent in the family's
+    group, or a parent in a sibling's class, means the Kid. So does what the Household writes itself."""
+    group = [m for m in messages if m.get("source") == "whatsapp"]
+    for kid, profile in zip(cfg.kids, kid_profiles):
+        if not (others := profile.get(OTHERS)):
+            continue
+        named_in = {m.get("chat_name") for m in group for text in (m.get("sender"), m.get("body"))
+                    if namesakes_of(kid, text, is_name=text == m.get("sender"))}
+        own = {c.name for c in cfg.whatsapp.chats
+               if c.kid in (*kid.match_terms(), kid.name.split()[0], "both") and c.label in ("class", "school")}
+        for m in group:
+            if m.get("chat_name") not in named_in | own or (m.get("metadata") or {}).get("from_me"):
+                continue
+            if meant := [o for o in others if first_name_alone(kid, m.get("body"), o.rpartition(" ")[0])]:
+                m[MAY_MEAN] = [*m.get(MAY_MEAN, []), *meant]
 
 
 def _likely_parents(cfg: Config, messages: list[dict[str, Any]], kid_profiles: list[dict[str, Any]]) -> bool:
@@ -544,6 +573,7 @@ def summarize_reply(cfg: Config, messages: list[Message], upcoming_events: list[
     if placeholders is not None:
         people = add_the_nights_people(cfg, placeholders, payload["messages"], earlier_briefs or [])
         others = _others_with_a_kids_name(cfg, people, payload["kid_profiles"])
+        _mark_unclear_first_names(cfg, payload["messages"], payload["kid_profiles"])
         # Without a sign of such a child nothing is doubted, so no parent needs vouching for.
         parents = others and _likely_parents(cfg, payload["messages"], payload["kid_profiles"])
     if kids_for(cfg) is not None:  # every alias would be the same placeholder as the name

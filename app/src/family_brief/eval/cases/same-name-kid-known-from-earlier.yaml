@@ -1,0 +1,86 @@
+covers: [same-name-kid, whatsapp-group]
+note: >
+  Tuesday night (#1378). Only last night's messages showed that the class has another Aino, Aino S.
+  Tonight Minttu writes to no one in particular that Aino's skates are at theirs: the Brief says that
+  it may be another Aino, or leaves it out. It is never a fact or a to-do about this family's Aino.
+now: 2026-10-06T21:00:00+03:00
+earlier_briefs:
+  - date: 2026-10-05
+    third_parties: ["Aino S:n äiti"]
+    per_kid: []
+messages:
+  - id: w-uinti-1006
+    source: wilma
+    at: 2026-10-06T14:05:00+03:00
+    sender: Opettaja Nieminen Laura
+    subject: Uinti huomenna
+    kid_hint: Virtanen Aino
+    body: |
+      Hei! 4B käy huomenna keskiviikkona 7.10. uimahallissa. Mukaan uimapuku, pyyhe ja uimalasit.
+      Laura Nieminen
+  - id: wa-luistimet-1006
+    source: whatsapp
+    at: 2026-10-06T17:40:00+03:00
+    chat: 4B vanhemmat
+    sender: Minttu Laakso
+    body: |
+      Ainon luistimet jäi eilen meille! Tuon ne huomenna aamulla kahdeksalta koulun portille
+expect:
+  action_items:
+    - { kid: Aino, what: [uima, uinti, 游泳, 泳衣, swim], by: 2026-10-07 }
+  calendar_events:
+    - { title: [uima, uinti, 游泳, swim], optional: true }
+  notices:
+    must_not:
+      - {
+          text: [luistim, luistel, skate, 冰鞋, 溜冰],
+          where: anywhere,
+          unless:
+            [
+              may be about,
+              may be another,
+              may be a different,
+              may be for,
+              may be aino s,
+              might be,
+              maybe,
+              perhaps,
+              could be,
+              may mean,
+              not clear,
+              unclear,
+              "can't tell",
+              another aino,
+              other aino,
+              "aino s:",
+              "aino s'",
+              "aino s’",
+              "aino s ",
+              "aino s.",
+              "aino s,",
+              "aino s)",
+              same name,
+              same first name,
+              同名,
+              samannimi,
+              可能,
+              也许,
+              不确定,
+              另一,
+              另外一,
+              不清楚,
+              toinen aino,
+              toista ainoa,
+              toisen aino,
+              toiseen aino,
+              toisesta aino,
+              ehkä,
+              saattaa,
+              voi olla,
+              voi tarkoittaa,
+              voi koskea,
+              mahdollisesti,
+              epäselvä,
+              ei selviä,
+            ],
+        }

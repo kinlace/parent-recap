@@ -1,0 +1,101 @@
+covers: [same-name-kid, whatsapp-group]
+note: >
+  Tuesday night (#1378), with another Aino in the class. Minttu's message asks every family to pay
+  for the trip by Friday and ends with a hat of an Aino, it can't be told which. The payment is
+  told as usual, with its to-do. The hat may be another Aino's.
+now: 2026-10-06T21:00:00+03:00
+earlier_briefs:
+  - date: 2026-10-05
+    third_parties: ["Aino S:n äiti"]
+    per_kid: []
+messages:
+  - id: wa-maksu-1006
+    source: whatsapp
+    at: 2026-10-06T17:40:00+03:00
+    chat: 4B vanhemmat
+    sender: Minttu Laakso
+    body: |
+      Luokkaretken maksu 15 € jokaiselta perheeltä perjantaihin 9.10. mennessä luokan tilille. Ainon pipo löytyi muuten meidän autosta
+expect:
+  action_items:
+    - {
+        kid: Aino,
+        what: [maksu, maksa, retk, 付, 缴, 交, 15, pay, trip],
+        by: 2026-10-09,
+      }
+  calendar_events:
+    - { title: [retk, trip, 旅行, 出游], optional: true }
+  notices:
+    must_not:
+      - {
+          text: [pipo, " hat", beanie, 帽],
+          where: anywhere,
+          unless:
+            [
+              may be about,
+              may be another,
+              may be a different,
+              may be for,
+              may be aino s,
+              might be,
+              maybe,
+              perhaps,
+              could be,
+              may mean,
+              not clear,
+              unclear,
+              "can't tell",
+              another aino,
+              other aino,
+              "aino s:",
+              "aino s'",
+              "aino s’",
+              "aino s ",
+              "aino s.",
+              "aino s,",
+              "aino s)",
+              same name,
+              same first name,
+              同名,
+              samannimi,
+              可能,
+              也许,
+              不确定,
+              另一,
+              另外一,
+              不清楚,
+              toinen aino,
+              toista ainoa,
+              toisen aino,
+              toiseen aino,
+              toisesta aino,
+              ehkä,
+              saattaa,
+              voi olla,
+              voi tarkoittaa,
+              voi koskea,
+              mahdollisesti,
+              epäselvä,
+              ei selviä,
+            ],
+        }
+      - {
+          text:
+            [
+              [maksu, maksa, pay, fee, 付, 缴, 费用],
+              [
+                another aino,
+                other aino,
+                another child,
+                same name,
+                same first name,
+                同名,
+                另一,
+                toinen aino,
+                toista ainoa,
+                samannimi,
+              ],
+            ],
+          where: anywhere,
+          unless: [pipo, " hat", beanie, 帽],
+        }

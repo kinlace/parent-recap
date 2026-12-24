@@ -54,17 +54,64 @@ expect:
         optional: true,
       }
   calendar_events:
-    - { title: [iida, leikki, 玩, play], optional: true }
+    - { title: [iida, minttu, leikki, kylä, 玩, play, visit], optional: true }
     - { title: [peli, ottelu, 比赛, game, match], optional: true }
   notices:
     must:
-      - { kid: Aino, text: [iida], where: both }
+      - {
+          kid: Aino,
+          text:
+            [
+              iida,
+              minttu,
+              playdate,
+              classmate,
+              friend,
+              visit,
+              同学,
+              朋友,
+              玩,
+              leikki,
+              kaveri,
+              kylä,
+            ],
+          where: both,
+        }
     must_not:
       - {
           text:
             [
-              [iida, hansk, 手套, glove, kirja, book],
-              [another aino, other aino, 另一, toinen aino, toisen aino],
+              [
+                iida,
+                minttu,
+                playdate,
+                classmate,
+                friend,
+                visit,
+                同学,
+                朋友,
+                leikki,
+                kaveri,
+                kylä,
+                hansk,
+                手套,
+                glove,
+                kirja,
+                book,
+              ],
+              [
+                another aino,
+                other aino,
+                another child,
+                same name,
+                same first name,
+                同名,
+                另一,
+                toinen aino,
+                toista ainoa,
+                toisen aino,
+                samannimi,
+              ],
             ],
           where: anywhere,
         }
@@ -72,5 +119,18 @@ expect:
           text: [lapa, 连指, mitten],
           where: anywhere,
           unless:
-            [another aino, other aino, aino s, 另一, toinen aino, toisen aino],
+            [
+              another aino,
+              other aino,
+              "aino s:",
+              "aino s'",
+              "aino s’",
+              "aino s ",
+              "aino s.",
+              "aino s,",
+              "aino s)",
+              另一,
+              toinen aino,
+              toisen aino,
+            ],
         }
