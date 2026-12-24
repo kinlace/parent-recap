@@ -99,6 +99,12 @@ class BriefText:
     fallback_more: str                  # {n}
     # At the top of a Brief made from a model reply that was cut off
     reply_incomplete: str               # {assistant}
+    # ── A Hosted Household's own for the same (#1367): it can't open the archive, so each says to read
+    # the messages at their Sources or to write to the maintainers' {address}. The server never sleeps.
+    hosted_fallback_header: str         # {address}
+    hosted_fallback_spent: str
+    hosted_fallback_more: str           # {n} {source}
+    hosted_reply_incomplete: str        # {assistant} {address}
     # At the top of a Brief the computer slept through, finished when it woke (#887)
     slept: str
     # At the top of a Brief that catches up an evening the computer was off at (#894)
@@ -283,6 +289,15 @@ EN = BriefText(
     fallback_more="  …{n} more in the archive",
     reply_incomplete="⚠️ {assistant}'s reply tonight was cut off, so this Brief may be missing some items. "
                      "All of tonight's messages are in Parent Recap's archive.",
+    hosted_fallback_header="⚠️ Tonight's Digest could not be written, so here is a list of the messages instead. "
+                           "Read them in full where they came from. If this happens again, write to {address}.",
+    hosted_fallback_spent="⚠️ Tonight's Digest could not be written: today's AI credit is used up. It comes back "
+                          "within a day, in time for tomorrow evening's Brief. Here is a list of the messages "
+                          "instead. Read them in full where they came from.",
+    hosted_fallback_more="  …{n} more in {source}",
+    hosted_reply_incomplete="⚠️ {assistant}'s reply tonight was cut off, so this Brief may be missing some items. "
+                            "Check tonight's messages where they came from. If this happens again, write to "
+                            "{address}.",
     slept="💤 Your computer went to sleep while making this Brief, so it was finished when you opened it.",
     caught_up="💤 Your computer was off at the last Brief time, so this Brief was sent when it came back on. "
               "It covers everything since then.",
@@ -422,6 +437,12 @@ ZH = BriefText(
     fallback_count="（{count}）",
     fallback_more="  …另外 {n} 条，见归档",
     reply_incomplete="⚠️ 今晚 {assistant} 的回复不完整，这份日报可能漏了几条。今晚的原始消息都在 Parent Recap 的归档里。",
+    hosted_fallback_header="⚠️ 今晚没能写出摘要，先列出收到的消息，全文请到原处查看。如果再次出现，请写信给 {address}。",
+    hosted_fallback_spent="⚠️ 今晚没能写出摘要：今天的 AI 额度已用完，一天之内会恢复，赶得上明晚的日报。"
+                          "先列出收到的消息，全文请到原处查看。",
+    hosted_fallback_more="  …另外 {n} 条，请在 {source} 里查看",
+    hosted_reply_incomplete="⚠️ 今晚 {assistant} 的回复不完整，这份日报可能漏了几条。请到原处查看今晚的消息。"
+                            "如果再次出现，请写信给 {address}。",
     slept="💤 生成这份日报时电脑进入了休眠，所以它是你打开电脑后才完成的。",
     caught_up="💤 上次日报时间电脑没开，所以这份是开机后补发的，包含从那以后的消息。",
     demo="🧪 这是一份演示日报。Parent Recap 用一个虚构家庭的消息写成：里面的人名、学校和消息都是编的。",
@@ -537,6 +558,17 @@ FI = BriefText(
     fallback_more="  …arkistossa vielä {n} lisää",
     reply_incomplete="⚠️ {assistant}-avustajan vastaus jäi tänä iltana kesken, joten koosteesta voi puuttua "
                      "joitakin kohtia. Kaikki tämäniltaiset viestit ovat tallessa Parent Recapin arkistossa.",
+    hosted_fallback_header="⚠️ Tämäniltaista yhteenvetoa ei saatu kirjoitettua, joten tässä on lista viesteistä. "
+                           "Voit lukea ne kokonaan alkuperäisessä lähteessä. Jos ongelma toistuu, kirjoita "
+                           "osoitteeseen {address}.",
+    hosted_fallback_spent="⚠️ Tämäniltaista yhteenvetoa ei saatu kirjoitettua: tekoälyn tämän päivän kiintiö on "
+                          "käytetty. Se nollautuu huomiseen mennessä, joten huomisillan kooste kirjoitetaan "
+                          "normaalisti. Tässä on lista viesteistä. Voit lukea ne kokonaan alkuperäisessä "
+                          "lähteessä.",
+    hosted_fallback_more="  …ja {n} muuta, lue ne lähteessä {source}",
+    hosted_reply_incomplete="⚠️ {assistant}-avustajan vastaus jäi tänä iltana kesken, joten koosteesta voi puuttua "
+                            "joitakin kohtia. Tarkista tämäniltaiset viestit alkuperäisestä lähteestä. Jos "
+                            "ongelma toistuu, kirjoita osoitteeseen {address}.",
     slept="💤 Tietokone meni lepotilaan tämän koosteen tekemisen aikana, joten kooste valmistui vasta, kun avasit sen.",
     caught_up="💤 Tietokone ei ollut päällä edellisen koosteen aikaan, joten tämä kooste lähetettiin, kun se "
               "taas käynnistyi. Siinä on kaikki sen jälkeen tullut.",

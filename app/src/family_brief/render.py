@@ -663,15 +663,17 @@ def _format_imessage_body(brief: Brief, calendar_created: list[dict], date_str: 
     return "\n".join(parts)
 
 
-def _top_note(incomplete: bool, t: BriefText, assistant: str, translation_note: str = "",
+def _top_note(incomplete: bool, t: BriefText, assistant: str, hosted: bool, translation_note: str = "",
               slept: bool = False, caught_up: bool = False, update: BriefNote | None = None,
               demo: bool = False, unconfirmed: tuple[str, ...] = ()) -> str:
     """The notes at the top of the Brief: first, that it is a demo made from made-up messages
     (#1029); it catches up an evening the computer was off at; the evening's update installed a
     new version or failed (#916); the computer slept during the run, so it came late; its
     translation failed; the model's reply was cut off; or a Recipient hasn't confirmed their
-    address, so the gateway doesn't send them the Brief yet (#1183)."""
-    cut_off = t.reply_incomplete.format(assistant=assistant) if incomplete else ""
+    address, so the gateway doesn't send them the Brief yet (#1183). A `hosted` Household's cut-off
+    note doesn't name the archive, which it can't open (#1367)."""
+    says = t.hosted_reply_incomplete if hosted else t.reply_incomplete
+    cut_off = says.format(assistant=assistant, address=MAINTAINERS) if incomplete else ""
     waiting = t.unconfirmed.format(addresses=", ".join(unconfirmed)) if unconfirmed else ""
     notes = (t.demo if demo else "", t.caught_up if caught_up else "", _update_note(update, t),
              t.slept if slept else "", translation_note, cut_off, waiting)
@@ -803,7 +805,7 @@ class Night:
                            _coverage_note(self.coverage, self.t, self.hosted),
                            _calendar_note(self.calendar_problem, bool(self.ics_events), self.t, self.assistant,
                                           self.calendar_left, self.tz, self.hosted),
-                           _top_note(self.incomplete, self.t, self.assistant, slept=self.slept,
+                           _top_note(self.incomplete, self.t, self.assistant, self.hosted, slept=self.slept,
                                      caught_up=self.caught_up, update=self.update, demo=self.demo,
                                      unconfirmed=self.unconfirmed),
                            self.held_back, self.assistant)
@@ -901,7 +903,7 @@ def mail(night: Night, v: Version) -> Mail:
     coverage_note = _coverage_note(night.coverage, t, night.hosted)
     calendar_note = _calendar_note(night.calendar_problem, bool(night.ics_events), t, assistant,
                                    night.calendar_left, night.tz, night.hosted)
-    top_note = _top_note(night.incomplete, t, assistant, v.translation_note, night.slept,
+    top_note = _top_note(night.incomplete, t, assistant, night.hosted, v.translation_note, night.slept,
                          night.caught_up, night.update, night.demo, night.unconfirmed)
     attachments = [(name, payload, ics_action.MIME_TYPE) for name, payload in
                    ics_action.files(night.ics_events, night.tz, night.stamp, v.translated_event)]
@@ -940,7 +942,7 @@ def preview(night: Night) -> dict[str, str | None]:
     html = _daily_brief_html(night.brief, night.created, night.date, t, night.tz,
                              coverage=_coverage_note(night.coverage, t, night.hosted),
                              footer=t.written_by.format(assistant=assistant) if night.model_wrote else "",
-                             top_note=_top_note(night.incomplete, t, assistant, slept=night.slept,
+                             top_note=_top_note(night.incomplete, t, assistant, night.hosted, slept=night.slept,
                                                 caught_up=night.caught_up, update=night.update,
                                                 demo=night.demo),
                              held_back=night.held_back,
@@ -954,4 +956,5 @@ def nothing_to_show(night: Night) -> bool:
     Ahead, recent weeks, Personal Notes or Held-back Messages, and no warning."""
     return not (_shown_digest(night.brief, night.t) or night.brief.groups or _action_items(night.brief) or night.created
                 or night.brief.week or night.brief.school_hours or night.brief.personal
-                or night.brief.recent_weeks or night.held_back or _top_note(night.incomplete, night.t, night.assistant))
+                or night.brief.recent_weeks or night.held_back
+                or _top_note(night.incomplete, night.t, night.assistant, night.hosted))
