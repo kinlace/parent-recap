@@ -217,6 +217,9 @@ def test_an_agent_finds_the_gateway_signs_in_and_gets_the_local_connectors_own_a
             if request is INITIALIZE:  # the same, with what an unreachable connector means (#1267)
                 said = expected["result"]["instructions"]
                 expected["result"]["instructions"] = said + " " + agent_connector.RELAY_NOTE
+            if request["method"] == "tools/list":  # the same, with that in a sentence (#1356)
+                for tool in expected["result"]["tools"]:
+                    tool["description"] += " " + agent_connector.RELAY_TOOL_NOTE
             assert answer.json() == expected, request
         assert (await w.mcp(token, {"jsonrpc": "2.0", "method": "notifications/initialized"})).status == 202
         # The hosted service's own method isn't an agent's.
@@ -306,12 +309,35 @@ def test_the_instructions_say_an_unreachable_connector_means_the_computer_is_off
         said = (await w.mcp(token, INITIALIZE)).json()["result"]["instructions"]
         assert said.startswith(over_stdio)
         relayed = said[len(over_stdio):]
-        for words in ("can't be reached", "off, asleep or offline", "don't guess", "hosted Parent Recap",
+        for words in ("can't be reached", "off, asleep or offline", "relay was turned off", "new address",
+                      "don't guess", "hosted Parent Recap",
                       "Wilma", "not merged"):
             assert words in relayed, words
 
     run(world, scenario)
     assert "asleep" not in over_stdio  # over stdio the agent is on the same computer
+
+
+def test_each_tool_says_what_no_answer_means_over_the_relay_only(world, harness, capsys, monkeypatch):
+    """#1356: an agent whose call failed said the server was busy and suggested waiting."""
+    listing = {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+    client = Client(harness, capsys, monkeypatch)
+    before = client.session(listing)[1]["result"]["tools"]
+
+    async def scenario(w: World) -> None:
+        token = await w.sign_in()
+        await w.until_taken(token)
+        for _ in range(2):  # said once each time, however often the agent lists the tools
+            relayed = (await w.mcp(token, listing)).json()["result"]["tools"]
+            assert [t["name"] for t in relayed] == [t["name"] for t in before]
+            for tool in relayed:
+                for words in ("off, asleep or offline", "relay turned off", "waiting doesn't"):
+                    assert tool["description"].count(words) == 1, (tool["name"], words)
+
+    run(world, scenario)
+    after = client.session(listing)[1]["result"]["tools"]
+    assert after == before  # over stdio the agent is on the same computer
+    assert not any("asleep" in tool["description"] for tool in after)
 
 
 def test_no_request_or_answer_content_reaches_any_log_or_disk(world, harness, capsys, monkeypatch, caplog):

@@ -1868,11 +1868,20 @@ HOSTED_INSTRUCTIONS = (
 RELAY_NOTE = (
     "This connector runs on the family's own computer and reaches you through Parent Recap's relay, "
     "which keeps no copy of anything. If it can't be reached (a connection error or a timeout), the "
-    "family's computer is off, asleep or offline: tell the parent that, suggest trying again once the "
-    "computer is on and online, and don't guess an answer. A family that also has a hosted Parent "
-    "Recap can add the hosted Parent Recap connector as a second connector, which answers about the "
+    "family's computer is off, asleep or offline, or the relay was turned off: tell the parent that, "
+    "suggest trying again once the computer is on and online, and don't guess an answer. A relay turned "
+    "on again has a new address, which the parent adds here in place of the old one. A family that also has "
+    "a hosted Parent Recap can add the hosted Parent Recap connector as a second connector, which answers about the "
     "school Sources it reads (Wilma and MyClub) while this computer is off; the two are not merged, "
     "so say which one an answer came from.")
+
+# Ends each tool's description over the Agent Relay (#1356): Muse, whose calls failed with the computer
+# asleep and with the relay off, said the server was busy and suggested waiting, though RELAY_NOTE had
+# told it when it connected. On every tool, as a client may load only some; short, as each chat pays for it.
+RELAY_TOOL_NOTE = (
+    "If a call gets no answer (a connection error or a timeout), tell the parent their computer is most "
+    "likely off, asleep or offline, or the relay turned off: opening the computer or turning the relay on "
+    "again helps, waiting doesn't.")
 
 
 def tools(cfg: Config) -> list[dict[str, Any]]:
