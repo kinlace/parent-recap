@@ -111,24 +111,25 @@ def test_failing_model_sends_rule_based_fallback(harness, golden, language):
 
 
 # A Hosted Household can't open the archive, so its list of messages doesn't name it (#1367): the
-# header of a failed Digest, of one the day's credit ran out for, and the line for the messages left out.
+# header of a failed Digest, of one the day's credit ran out for, and the line for the messages left out,
+# which must read right for a single one too.
 HOSTED_FALLBACK = {
     "en": ("⚠️ Tonight's Digest could not be written, so here is a list of the messages instead. Read them in "
            "full where they came from. If this happens again, write to hello@parentrecap.com.",
            "⚠️ Tonight's Digest could not be written: today's AI credit is used up. It comes back within a day, "
            "in time for tomorrow evening's Brief. Here is a list of the messages instead. Read them in full "
            "where they came from.",
-           "  …2 more in Wilma"),
+           "  …1 more in Wilma"),
     "zh": ("⚠️ 今晚没能写出摘要，先列出收到的消息，全文请到原处查看。如果再次出现，请写信给 hello@parentrecap.com。",
            "⚠️ 今晚没能写出摘要：今天的 AI 额度已用完，一天之内会恢复，赶得上明晚的日报。先列出收到的消息，"
            "全文请到原处查看。",
-           "  …另外 2 条，请在 Wilma 里查看"),
+           "  …另外 1 条，请在 Wilma 里查看"),
     "fi": ("⚠️ Tämäniltaista yhteenvetoa ei saatu kirjoitettua, joten tässä on lista viesteistä. Voit lukea ne "
            "kokonaan alkuperäisessä lähteessä. Jos ongelma toistuu, kirjoita osoitteeseen hello@parentrecap.com.",
            "⚠️ Tämäniltaista yhteenvetoa ei saatu kirjoitettua: tekoälyn tämän päivän kiintiö on käytetty. Se "
            "nollautuu huomiseen mennessä, joten huomisillan kooste kirjoitetaan normaalisti. Tässä on lista "
            "viesteistä. Voit lukea ne kokonaan alkuperäisessä lähteessä.",
-           "  …ja 2 muuta, lue ne lähteessä Wilma"),
+           "  …lähteessä Wilma vielä 1 lisää"),
 }
 
 
@@ -138,7 +139,7 @@ def test_a_hosted_household_s_fallback_does_not_name_the_archive(harness, langua
     normal_night(harness, language)
     harness.config["hosted"] = True
     harness.sources["wilma"] = [
-        msg("wilma", f"message:{2000 + n}", "2026-09-27T12:00:00+03:00", f"Tiedote {n}", kid="Mia") for n in range(17)]
+        msg("wilma", f"message:{2000 + n}", "2026-09-27T12:00:00+03:00", f"Tiedote {n}", kid="Mia") for n in range(16)]
     harness.model_error = SPENT_MESSAGE if spent else "the gateway answered HTTP 529: Overloaded"
 
     assert harness.run() == 0
