@@ -24,7 +24,7 @@ def weeks_reply(*more: dict) -> dict:
     return {"entries": [
         entry("news:71", "event", "Parents' evening at 18 in the canteen", "2026-10-08"),
         entry("message:61", "signup", "Sign-up for the clubs"),
-        entry("news:71", "signup", "Optional subjects for next year", "2026-10-16"),
+        entry("news:73", "signup", "Optional subjects for next year", "2026-10-16"),
         *more]}
 
 
@@ -39,7 +39,14 @@ def weeks(harness):
         msg("wilma", "message:62", "2026-09-10T12:00:00+03:00", "SECRET BODY about Mia",
             sender="Opettaja Virtanen", subject=OWN_TITLE, kid="Mia"),
         msg("wilma", "news:71", "2026-09-14T00:00:00+03:00", "Vanhempainilta 8.10. klo 18 ruokalassa.",
+            sender="Rehtori Laine", subject="Vanhempainilta 8.10.", kid="Mia"),
+        msg("wilma", "news:73", "2026-09-14T00:00:00+03:00", "Valitse Wilmassa 16.10. mennessä.",
+            sender="Rehtori Laine", subject="Valinnaisaineet ensi vuodelle", kid="Mia"),
+        # Dates only in its text, so it is neither read nor picked.
+        msg("wilma", "news:74", "2026-09-12T00:00:00+03:00", "SECRET BODY: retki 9.10., juhla 4.12.",
             sender="Rehtori Laine", subject="Syksyn tiedote", kid="Mia"),
+        msg("wilma", "message:65", "2026-09-11T12:00:00+03:00", "SECRET BODY by a parent",
+            sender="Virtanen Maija (Virtanen Mia, 3B)", subject="Ilmoittautuminen leirille", kid="Mia"),
         msg("wilma", "message:63", "2026-08-20T12:00:00+03:00", "SECRET BODY, too old",
             sender="Rehtori Laine", subject="Viikkotiedote elokuu", kid="Mia"),
     ]}
@@ -67,14 +74,30 @@ def test_a_quiet_first_brief_has_what_still_matters_from_recent_weeks(weeks):
 def test_no_older_message_is_opened_and_a_personal_one_keeps_its_title(weeks):
     assert weeks.run(*FIRST) == 0
 
-    assert [a[:3] for a in reads(weeks)] == [["news", "read", "71"]]
+    assert sorted(a[:3] for a in reads(weeks)) == [["news", "read", "71"], ["news", "read", "73"]]
     [call] = weeks.model_calls
     payload = payload_of(call.prompt)
-    assert [t["title"] for t in payload["titles"]] == [CLASS_TITLE]  # the one from August is too old
-    assert payload["news"][0]["text"].startswith("Vanhempainilta")
+    # The one from August is too old, and a parent wrote the one about the camp.
+    assert [t["title"] for t in payload["titles"]] == [CLASS_TITLE]
+    assert {n["title"] for n in payload["news"]} == {"Vanhempainilta 8.10.", "Valinnaisaineet ensi vuodelle"}
     everything = call.prompt + weeks.sent[0].text + weeks.sent[0].html
     assert OWN_TITLE not in everything and "SECRET" not in everything
     assert "Mia · a message that may be about one kid only · sent Thu 10 Sep" in weeks.sent[0].text
+    assert weeks.sent[0].text.count("one kid only") == 1
+
+
+def test_an_entry_made_from_several_items_is_for_each_of_their_kids(weeks):
+    weeks.sources["wilma"].append(
+        msg("wilma", "message:66", "2026-09-13T12:00:00+03:00", "SECRET BODY for Leo's class", sender="Rehtori Laine",
+            subject="Tervetuloa vanhempainiltaan torstaina 8.10.", kid="Leo"))
+    evening, clubs, _ = weeks_reply()["entries"]
+    weeks.model_reply = {"entries": [{**evening, "same": ["message:66", "made up"]}, {**clubs, "same": "nothing"},
+                                     entry("message:66", "event", "The evening again", "2026-10-08")]}
+
+    assert weeks.run(*FIRST) == 0
+
+    assert "Mia, Leo · Parents' evening at 18" in weeks.sent[0].text
+    assert "The evening again" not in weeks.sent[0].text
 
 
 def test_what_the_first_brief_covers_is_not_in_it_again(weeks):
@@ -89,17 +112,18 @@ def test_what_the_first_brief_covers_is_not_in_it_again(weeks):
     assert weeks.run(*FIRST) == 0
 
     payload = payload_of(weeks.model_calls[1].prompt)
-    assert [i["id"].rsplit(":", 1)[1] for i in payload["titles"] + payload["news"]] == ["61", "71"]
+    assert [i["id"].rsplit(":", 1)[1] for i in payload["titles"] + payload["news"]] == ["61", "71", "73"]
     assert "Bring boots" in weeks.sent[0].text and "From recent weeks" in weeks.sent[0].text
 
 
 @pytest.mark.parametrize("dropped", [
-    entry("news:99", "signup", "Made up"), entry("news:71", "event", "Long gone", "2026-09-20"),
-    entry("news:71", "event", "Some day"), entry("message:61", "event", "Clubs start", "2026-10-05"),
+    entry("news:99", "signup", "Made up"), entry("news:73", "signup", "Long gone", "2026-09-20"),
+    entry("news:73", "event", "Some day"), entry("news:73", "event", "Only in its text", "2026-10-16"),
+    entry("news:71", "signup", "The same item again", "2026-10-06"), entry("message:61", "event", "Clubs start", "2026-10-05"),
     entry("message:61", "signup", ""), "not an object",
-], ids=["cites nothing", "past", "no date", "a date the title lacks", "no text", "malformed"])
-def test_with_fewer_than_three_entries_that_hold_it_is_left_out(weeks, dropped):
-    weeks.model_reply = {"entries": [*weeks_reply()["entries"][:2], dropped]}
+], ids=["cites nothing", "past", "no date", "a date only its text has", "cited twice", "a date the title lacks", "no text", "malformed"])
+def test_with_fewer_than_two_entries_that_hold_it_is_left_out(weeks, dropped):
+    weeks.model_reply = {"entries": [*weeks_reply()["entries"][:1], dropped]}
 
     assert weeks.run(*FIRST) == 0
 
