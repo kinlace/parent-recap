@@ -275,10 +275,11 @@ def third_parties(cfg: Config, messages: list[dict[str, Any]]) -> list[str]:
     the people who post in the WhatsApp groups, and the sender of a Wilma or any other message;
     and the people a message's text names after a label, such as the teacher of a Wilma exam
     ("Teacher: ...") or the holder of the account a class asks parents to pay to ("Saaja: ..."),
-    or before a family word, as a child is named in "Eetun äiti" or "小明妈妈"; and another child
-    with a Kid's first name, by their surname's initial in a sender's name or a text ("Eevi S").
-    The Household's Recipients are left out: an email from one of their addresses, and their own
-    WhatsApp posts (ADR 0013). Calendar attendees aren't in the events the program reads."""
+    or before a family word, as a child is named in "Eetun äiti" or "小明妈妈", in its sender's name
+    ("Minttu (Iidan äiti)") and subject too; and another child with a Kid's first name, by their
+    surname's initial in a sender's name or a text ("Eevi S"). The Household's Recipients are left
+    out: an email from one of their addresses, and their own WhatsApp posts (ADR 0013). Calendar
+    attendees aren't in the events the program reads."""
     own = {a.casefold() for a in (*(r.address for r in (*cfg.email.to, *cfg.email.weekend_to)),
                                   cfg.gmail.username) if a}
     names = []
@@ -290,7 +291,9 @@ def third_parties(cfg: Config, messages: list[dict[str, Any]]) -> list[str]:
                 names.append(f"{name} <{address}>")
         elif not (m.get("source") == "whatsapp" and (m.get("metadata") or {}).get("from_me")):
             names.append(sender)
-        names += [*ai_filter.labelled_people(m.get("body")), *ai_filter.named_children(m.get("body"))]
+        names += ai_filter.labelled_people(m.get("body"))
+        for text in (sender, m.get("subject"), m.get("body")):  # "Minttu (Iidan äiti)" is Minttu, and Iida
+            names += ai_filter.named_children(text)
         for kid in cfg.kids:
             names += [*namesakes_of(kid, sender, is_name=True), *namesakes_of(kid, m.get("subject")),
                       *namesakes_of(kid, m.get("body"))]
