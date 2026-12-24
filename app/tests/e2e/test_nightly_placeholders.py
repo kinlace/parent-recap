@@ -538,6 +538,38 @@ def test_with_the_kids_masked_a_kids_name_whose_stem_changes_goes_as_their_place
     assert "Hae Pekalle reppu (Pekka)" in email.text and "Pekan reppu jäi kouluun" in email.text
 
 
+def test_another_child_with_a_kids_first_name_is_not_sent_as_the_kid_and_the_model_is_told(harness):
+    """Last night a parent's name in the class chat said that the class has another Mia, Mia S.
+    Tonight she is a person of her own, and the Kid's profile says that she shares the first name
+    (#1378)."""
+    harness.config["email"]["to"] = [{"address": "parent@example.com", "language": "en"}]
+    harness.config["kids"][0].update(name="Mia Harjanlehto", everyday_name="Mia")
+    harness.write_archive("2026-09-26", {
+        "delivered": True,
+        "messages": [msg("whatsapp", "1:800", "2026-09-26T18:00:00+03:00", "Kiitos!",
+                         sender="Kati (Mia S:n äiti)", chat="3B parents").to_dict()],
+        "summary": {"per_kid": []}})
+    harness.sources = {"whatsapp": [
+        msg("whatsapp", "1:801", "2026-09-27T18:00:00+03:00", "Mia S:n pipo jäi meille, Mian lapaset myös.",
+            sender="Minttu", chat="3B parents")]}
+    harness.model_reply = lambda prompt: {
+        "per_kid": [{"kid": "Kid A", "action_items": [], "notices": [
+            {"text": f"Kid A's mittens may be {people_in(prompt)[-1]}'s", "refs": ["1:801"]}]}],
+        "calendar_events": [], "message_digest": ""}
+
+    assert harness.run() == 0
+
+    payload = harness.model_payload(0)
+    [message] = payload["messages"]
+    [other] = payload["kid_profiles"][0]["others_with_this_first_name"]
+    assert message["body"] == f"{other}:n pipo jäi meille, Kid A:n lapaset myös."
+    assert "others_with_this_first_name" not in payload["kid_profiles"][1]
+    assert "Mia" not in harness.model_prompt(0)
+    assert "Another child with a kid's first name:" in harness.model_calls[0].system_prompt
+    [email] = harness.sent
+    assert "Mia's mittens may be Mia S's" in email.text
+
+
 def test_without_the_switch_in_the_config_the_kids_go_as_kid_a_and_kid_b(harness):
     names_night(harness)
     harness.model_reply = [kids_masked_reply, json.loads]

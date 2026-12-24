@@ -255,6 +255,22 @@ def named_children(text: str | None) -> list[str]:
     return out
 
 
+# One capital letter after a name, the initial of a surname (Eevi S, Eevi S:n äiti, Eevi S's mum):
+# not the start of a word, a team (T2017) or a group (A-ryhmä), nor the English "I".
+_INITIAL = rf"(?P<initial>(?!I\b)[{_UPPER}])(?![{_LATIN}-])"
+
+
+def namesakes(text: str | None, first_name: str, own_initials: Collection[str]) -> list[str]:
+    """The other people `text` calls by `first_name` and a surname's initial that isn't one of
+    `own_initials`, as display names the people's parser reads (Eevi S:n äiti): in a class with two
+    children of the same first name, parents tell them apart so (#1378)."""
+    found = re.findall(rf"(?<![{_LATIN}]){re.escape(first_name)}[ \u00a0]+{_INITIAL}", text or "")
+    return [f"{first_name} {initial}:n äiti" for initial in dict.fromkeys(found) if initial not in own_initials]
+
+
+_NAMESAKE = re.compile(rf"(?P<first>[^:]+) (?P<initial>[{_UPPER}]):n äiti")
+
+
 @dataclass(frozen=True)
 class _Name:
     """A person's name as one field gives it: its words, and for a Chinese surname alone the role
@@ -470,13 +486,17 @@ class Placeholders:
         person, in their Finnish case forms too, unless a part is also another person's: then
         that part has a placeholder of its own. `keep_names` stay as they are, alone, in a Finnish
         case form (Leon for the Kid Leo) or as part of a name, such as the Household's own: a
-        person with only those names isn't masked."""
+        person with only those names isn't masked. With another surname's initial, as `namesakes`
+        gives them, a kept name is that other person's."""
         self._keep |= {w.casefold() for term in keep_names for w in (term, *term.split()) if w.strip()}
         self._kept_pattern = re.compile("|".join(f"(?:{_form_pattern(_Name(tuple(term.split())))})"
                                                  for term in sorted(self._keep, key=len, reverse=True)),
                                         re.IGNORECASE) if self._keep else None
         for display in names:
             name = _name(display or "")
+            # A kept name with another surname's initial is someone else, named by both (Eevi S).
+            if (m := _NAMESAKE.fullmatch(display or "")) and m["first"].casefold() in self._keep:
+                name = _Name((*m["first"].split(), m["initial"]))
             if name and name not in self._names and not all(w.casefold() in self._keep for w in name.words):
                 self._names.append(name)
         self._people_pattern = self._people()
@@ -520,7 +540,7 @@ class Placeholders:
             owners = owners_of[key]
             token = tokens[next(iter(owners))] if len(owners) == 1 else self._token("N", " ".join(form.words))
             last = form.words[-1]
-            stems = [last, *(s for s, _ in name_stems(last))] if re.match(f"[{_NAME_LETTERS}]", last) else [last]
+            stems = [last, *(s for s, _ in name_stems(last))] if re.match(f"[{_NAME_LETTERS}]{{2}}", last) else [last]
             alternatives.append(f"(?P<f{len(self._forms)}>{_form_pattern(form)})")
             self._forms.append((token, sorted(stems, key=len, reverse=True)))
             self._listed.setdefault(token, []).append(" ".join(form.words))

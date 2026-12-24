@@ -1,0 +1,80 @@
+covers: [same-name-kid, whatsapp-group]
+note: >
+  Tuesday night (#1378). The class has another Aino, Aino S, as only her mother Kati's name in
+  the chat says. Minttu asks Kati whether Aino and Iida may come to them tomorrow, and Kati agrees:
+  it is Aino S who goes, not this family's Aino.
+now: 2026-10-06T21:00:00+03:00
+messages:
+  - id: w-uinti-1006
+    source: wilma
+    at: 2026-10-06T14:05:00+03:00
+    sender: Opettaja Nieminen Laura
+    subject: Uinti huomenna
+    kid_hint: Virtanen Aino
+    body: |
+      Hei! 4B käy huomenna keskiviikkona 7.10. uimahallissa. Mukaan uimapuku, pyyhe ja uimalasit.
+      Laura Nieminen
+  - id: wa-iida-1006
+    source: whatsapp
+    at: 2026-10-06T17:22:00+03:00
+    chat: 4B vanhemmat
+    sender: Minttu (Iidan äiti)
+    body: |
+      Kati, sopisko että Aino ja Iida tulee huomenna koulun jälkeen suoraan meille?
+      Voin tuoda Ainon kotiin kuudelta
+  - id: wa-kati-1006
+    source: whatsapp
+    at: 2026-10-06T17:25:00+03:00
+    chat: 4B vanhemmat
+    sender: Kati (Aino S:n äiti)
+    body: |
+      Sopii hyvin, kiitos! Aino ilahtuu 😊
+expect:
+  action_items:
+    - { kid: Aino, what: [uima, uinti, 游泳, 泳衣, swim], by: 2026-10-07 }
+  calendar_events:
+    - { title: [uima, uinti, 游泳, swim], optional: true }
+  notices:
+    must_not:
+      - {
+          text: [iida, minttu, "18:00", "18.00", 6 pm],
+          where: anywhere,
+          unless:
+            [
+              may be,
+              might be,
+              maybe,
+              perhaps,
+              could be,
+              may mean,
+              not clear,
+              unclear,
+              "can't tell",
+              another aino,
+              other aino,
+              aino s,
+              same name,
+              same first name,
+              同名,
+              samannimi,
+              可能,
+              也许,
+              不确定,
+              另一,
+              另外一,
+              不清楚,
+              toinen aino,
+              toista ainoa,
+              toisen aino,
+              toiseen aino,
+              toisesta aino,
+              ehkä,
+              saattaa,
+              voi olla,
+              voi tarkoittaa,
+              voi koskea,
+              mahdollisesti,
+              epäselvä,
+              ei selviä,
+            ],
+        }

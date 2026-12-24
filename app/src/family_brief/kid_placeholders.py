@@ -7,7 +7,7 @@ import re
 from collections.abc import Callable, Collection
 from typing import Any
 
-from .ai_filter import inflected, name_stems
+from .ai_filter import inflected, name_stems, namesakes
 from .config import Kid
 
 # For the model's instructions, wherever a payload has the Kids as their placeholders (#268).
@@ -100,6 +100,17 @@ class KidPlaceholders:
                 return m.group()
             return inflected(self.kids[i].called(), m.group(2) or "")
         return _PLACEHOLDER.sub(one, text)
+
+
+def namesakes_of(kid: Kid, text: str | None) -> list[str]:
+    """The others `text` calls by one of `kid`'s first names and another surname's initial (Eevi S
+    beside the Kid Eevi Harjanlehto), as display names (ai_filter.namesakes). None for a Kid whose
+    surname the setup doesn't give: the initial may be their own."""
+    first_names = {term for term in (kid.everyday_name or kid.name.split()[0], *kid.aliases)
+                   if re.fullmatch(f"[{_LATIN}-]+", term.strip())}
+    own = {word[0].upper() for term in kid.match_terms() if len(term.split()) > 1
+           for word in term.split() if word not in first_names}
+    return [n for first in sorted(first_names) for n in namesakes(text, first.strip(), own)] if own else []
 
 
 def _walk(value: Any, text: Callable[[str], str], keep: Collection[str] = ()) -> Any:

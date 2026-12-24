@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from family_brief.config import Kid
-from family_brief.kid_placeholders import KidPlaceholders
+from family_brief.kid_placeholders import KidPlaceholders, namesakes_of
 
 KIDS = KidPlaceholders([Kid(name="Mia Virtanen", everyday_name="Mimi", aliases=["小米", " "]),
                         Kid(name="Pekka"), Kid(name="Elias"), Kid(name="Bo")])
@@ -64,3 +64,24 @@ def test_mask_all_and_restore_all_walk_lists_and_dicts():
 
     assert masked == {"a": ["Kid A", 1, None], "b": "Kid B", "name": "Mia"}
     assert KIDS.restore_all(["Kid A", {"x": "Kid B"}, 3]) == ["Mimi", {"x": "Pekka"}, 3]
+
+
+EEVI = Kid(name="Harjanlehto Eevi Maria", everyday_name="Eevi", aliases=["Eve", "小薇"])
+
+
+@pytest.mark.parametrize("text, others", [
+    ("Kati (Eevi S:n äiti)", ["Eevi S:n äiti"]),       # a parent's name in the class chat
+    ("Eevi S's hat, Eevi S. and Eve K", ["Eevi S:n äiti", "Eve K:n äiti"]),
+    ("Eevi H:n pipo ja Eevi M", []),                   # the Kid's own surname and second name
+    ("Eevi tulee. Eevi T2017, Eevi A-ryhmään", []),    # a team and a group are no surname
+    ("Can Eevi I mean tomorrow", []),
+    ("Reevi S, Eevi Sofia, eevi s", []),
+    ("小薇S", []),
+    (None, []),
+])
+def test_another_child_with_a_kids_first_name_is_known_by_their_surnames_initial(text, others):
+    assert namesakes_of(EEVI, text) == others
+
+
+def test_an_initial_may_be_the_kids_own_when_the_setup_has_no_surname():
+    assert namesakes_of(Kid(name="Eevi"), "Eevi S:n pipo") == []

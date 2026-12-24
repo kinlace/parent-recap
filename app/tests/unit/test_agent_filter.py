@@ -121,6 +121,14 @@ def test_a_child_named_before_a_family_word_is_a_classmate_wherever_the_batch_na
                      "classmate A ja classmate B voivat tulla klo 17, Harry myös"]
 
 
+def test_another_child_with_a_kids_first_name_and_an_initial_is_a_classmate():
+    post = {"source": "whatsapp", "sender": "Kati (Harry S:n äiti)", "chat_name": "5B parents",
+            "body": "Harry S:n pipo on hukassa, Harry myös etsii"}
+    agent = AgentFilter(KIDS, [post])
+
+    assert agent.text(post["body"]) == "classmate A:n pipo on hukassa, Harry myös etsii"
+
+
 def test_a_child_named_without_a_family_word_still_gets_through():
     post = {"source": "whatsapp", "sender": "Anna Vanhempi", "chat_name": "5B parents",
             "body": "Eetu forgot his hat at Harry's"}
