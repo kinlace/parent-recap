@@ -1,10 +1,14 @@
 """The Codex adapter of the llm package (ADR 0023): `codex exec` run isolated, found at the config's
 llm.codex_path, a busy model (at capacity, rate-limited, overloaded) tried again after a pause
-but one that can't work until someone acts (signed out, an expired token) not, and doctor's check
-of it. The process is fake_model.ModelProcess, and the pauses are on the `pauses` fixture's clock."""
+but one that can't work until someone acts (signed out, an expired token) not, the family's own
+AGENTS.md left out while their sign-in stays theirs, and doctor's check of it. The process is
+fake_model.ModelProcess, and the pauses are on the `pauses` fixture's clock."""
 from __future__ import annotations
 
 import logging
+import os
+import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -62,6 +66,7 @@ def test_codex_runs_the_configured_program_isolated_with_the_instructions_first(
     # The read-only sandbox still lets commands read any file, so no command tools at all.
     disabled = {call.argv[i + 1] for i, a in enumerate(call.argv) if a == "--disable"}
     assert {"shell_tool", "unified_exec", "apps", "plugins"} <= disabled
+    assert "skills.include_instructions=false" in call.argv
     assert call.argv[-1] == "-"  # the prompt on stdin
     assert not any(call.stdin in a for a in call.argv)
     assert call.stdin.startswith("the system prompt\n\n---\n\nthe night's messages")
@@ -150,6 +155,123 @@ def test_codex_check_says_signed_out_without_calling_it(codex, codex_path, proce
     assert (finding.level, finding.key) == ("fail", "codex") and "not signed in" in finding.detail
     [status] = process.calls
     assert status.argv == [codex_path, "login", "status"]
+
+
+# ── The family's own Codex home
+
+@pytest.fixture
+def codex_home(home, tmp_path, monkeypatch):
+    """The family's own ~/.codex, signed in and with instructions of theirs, and the system's
+    temporary folder, empty."""
+    family = home / ".codex"
+    family.mkdir()
+    (family / "auth.json").write_text("the sign-in")
+    (family / "AGENTS.md").write_text("Always answer in three lines.")
+    (tmp_path / "tmp").mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "tmp"))
+    return family
+
+
+def during(process, act):
+    """Has `act` done, with the run's own Codex home, while Codex runs."""
+    def reply(_prompt):
+        act(Path(process.calls[-1].env["CODEX_HOME"]))
+        return REPLY
+    process.replies = reply
+
+
+def test_codex_runs_without_the_family_s_agents_md(codex, codex_home, process, tmp_path):
+    seen = []
+    during(process, lambda own: seen.append((own, sorted(p.name for p in own.iterdir()),
+                                             (own / "auth.json").read_text())))
+
+    codex.run("p", "s", timeout=60, budget=0)
+
+    [(own, files, sign_in)] = seen
+    assert own != codex_home and files == ["auth.json", "auth.lock", "installation_id"]
+    assert sign_in == "the sign-in"
+    assert not list((tmp_path / "tmp").iterdir())
+    assert sorted(p.name for p in codex_home.iterdir()) == ["AGENTS.md", "auth.json"]
+
+
+def test_the_family_s_codex_home_is_the_one_codex_home_names(codex, codex_home, process, monkeypatch, tmp_path):
+    elsewhere = codex_home.rename(tmp_path / "elsewhere")
+    monkeypatch.setenv("CODEX_HOME", str(elsewhere))
+    during(process, lambda own: (own / "auth.json").write_text("renewed"))
+
+    codex.run("p", "s", timeout=60, budget=0)
+
+    assert (elsewhere / "auth.json").read_text() == "renewed"
+
+
+def replace_link(own):
+    (own / "auth.json").unlink()
+    (own / "auth.json").write_text("renewed")
+
+
+@pytest.mark.parametrize("renew", [lambda own: (own / "auth.json").write_text("renewed"), replace_link])
+def test_a_sign_in_codex_renews_is_the_family_s_too(codex, codex_home, process, renew):
+    during(process, renew)
+
+    codex.run("p", "s", timeout=60, budget=0)
+
+    assert (codex_home / "auth.json").read_text() == "renewed"
+    assert not (codex_home / "auth.json").is_symlink()
+    assert sorted(p.name for p in codex_home.iterdir()) == ["AGENTS.md", "auth.json"]
+
+
+def test_a_sign_in_the_family_made_meanwhile_is_kept(codex, codex_home, process):
+    def renew(own):
+        replace_link(own)
+        (codex_home / "auth.json").write_text("signed in again")
+        os.utime(codex_home / "auth.json", (1, 1))  # another time than before, on any disk
+    during(process, renew)
+
+    codex.run("p", "s", timeout=60, budget=0)
+
+    assert (codex_home / "auth.json").read_text() == "signed in again"
+
+
+def test_codex_signing_out_in_a_run_leaves_the_family_signed_in(codex, codex_home, process):
+    during(process, lambda own: (own / "auth.json").unlink())
+
+    codex.run("p", "s", timeout=60, budget=0)
+
+    assert (codex_home / "auth.json").read_text() == "the sign-in"
+
+
+def test_a_stopped_codex_can_still_save_the_sign_in_it_was_renewing(codex, codex_home, process):
+    def hang(_prompt):
+        raise subprocess.TimeoutExpired("codex", 60)
+    process.replies = hang
+
+    with pytest.raises(RuntimeError, match="timed out twice"):
+        codex.run("p", "s", timeout=60, budget=0)
+
+    (Path(process.calls[-1].env["CODEX_HOME"]) / "auth.json").write_text("renewed")
+    assert (codex_home / "auth.json").read_text() == "renewed"
+
+
+def test_a_sign_in_in_the_system_s_store_is_used_from_the_family_s_own_home(codex, codex_home, process):
+    (codex_home / "auth.json").unlink()
+
+    assert codex.run("p", "s", timeout=60, budget=0).data == REPLY
+
+    [call] = process.calls
+    assert "CODEX_HOME" not in call.env
+
+
+def test_without_the_right_to_make_links_codex_runs_from_the_family_s_own_home(codex, codex_home, process,
+                                                                                monkeypatch):
+    def refused(*_a, **_k):
+        raise OSError("A required privilege is not held by the client")  # Windows' WinError 1314
+    monkeypatch.setattr(os, "symlink", refused)
+
+    assert codex.run("p", "s", timeout=60, budget=0).data == REPLY
+
+    [call] = process.calls
+    assert "CODEX_HOME" not in call.env
+    assert (codex_home / "auth.json").read_text() == "the sign-in"
 
 
 # ── A busy model

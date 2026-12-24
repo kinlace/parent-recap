@@ -1,9 +1,13 @@
 """Codex: `codex exec`, signed in with a ChatGPT account."""
 from __future__ import annotations
 
+import logging
 import os
+import shutil
 import subprocess
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from .. import tools
@@ -11,6 +15,8 @@ from ..config import LLMConfig
 from ..system import profile
 from . import parse, retry
 from .backend import Finding, LLMReply
+
+log = logging.getLogger(__name__)
 
 # The desktop apps that ship codex, in the order they're tried, in /Applications or ~/Applications.
 CODEX_APPS = ("Codex.app", "ChatGPT.app")
@@ -23,6 +29,11 @@ CODEX_BUNDLED = tuple(os.path.join(folder, app, inside)
                       for inside in CODEX_IN_APP)
 # How long doctor waits for `codex login status`.
 STATUS_SECONDS = 20
+# The sign-in, in Codex's home.
+AUTH = "auth.json"
+# What a run's own Codex home links to in the family's: the sign-in, the lock Codex holds while it
+# saves a renewed one, and the id that says it's the same installation, not a new one every evening.
+LINKED = (AUTH, "auth.lock", "installation_id")
 
 
 def missing() -> str:
@@ -60,6 +71,64 @@ def _signed_out(codex: str) -> bool:
     return proc.returncode != 0
 
 
+def _family_home() -> Path:
+    """Where the family's own Codex keeps its sign-in, AGENTS.md and skills."""
+    return Path(os.path.abspath(os.environ.get("CODEX_HOME") or Path.home() / ".codex"))
+
+
+@contextmanager
+def _own_home() -> Iterator[dict[str, str]]:
+    """The environment for a run with a Codex home of its own, so the family's AGENTS.md, which no
+    flag or setting leaves out, isn't in it (#1372). The sign-in is a link to the family's, never a
+    copy: OpenAI takes each refresh token once, so a renewal left in a copy would sign the family's
+    own Codex out. Codex saves a renewed sign-in through the link.
+
+    The family's own home is used as it is when its sign-in isn't in a file, since the system's
+    store files it under the home's path, and when the link can't be made: Windows lets only an
+    administrator or a PC in developer mode make one. A hard link is no way round that, because
+    Codex won't save a renewed sign-in to one."""
+    env = dict(os.environ)
+    auth = _family_home() / AUTH
+    try:
+        before = auth.stat().st_mtime_ns
+    except OSError:
+        yield env
+        return
+    own = Path(tempfile.mkdtemp(prefix="parent-recap-codex-home-"))
+    try:
+        for name in LINKED:
+            os.symlink(auth.with_name(name), own / name)
+        env["CODEX_HOME"] = str(own)
+    except OSError as e:
+        log.info("codex: can't link to its sign-in (%s), so it also reads the family's AGENTS.md", e)
+    try:
+        yield env
+    finally:
+        _keep_renewed(own / AUTH, auth, before)
+    # Not after a call that was stopped: npm's codex is a wrapper, and the program it started may
+    # still be renewing the sign-in, which needs the link. The system clears its temporary folder.
+    shutil.rmtree(own, ignore_errors=True)
+
+
+def _keep_renewed(own: Path, auth: Path, before: int) -> None:
+    """Puts a sign-in renewed in the run's own home, in place of the link, where the family's is.
+    No Codex known does that (their own tests cover the link), but one that did would sign the
+    family out. A sign-in the family changed or removed meanwhile, which `before` tells, is newer."""
+    try:
+        if own.is_symlink() or not own.is_file() or auth.stat().st_mtime_ns != before:
+            return
+        handle, beside = tempfile.mkstemp(prefix=".auth-", dir=auth.parent)  # only the user reads it
+        try:
+            with os.fdopen(handle, "wb") as f:
+                f.write(own.read_bytes())
+            os.replace(beside, os.path.realpath(auth))
+        except OSError:
+            os.unlink(beside)
+            raise
+    except OSError as e:
+        log.warning("codex: its renewed sign-in couldn't be kept (%s)", e)
+
+
 class Codex:
     name = "codex"
     display_name = "Codex"
@@ -91,16 +160,16 @@ class Codex:
         # codex exec has no separate system prompt, so the instructions go first in one message.
         text = (f"{system_prompt}\n\n---\n\n{prompt}\n\n"
                 "Output only the final JSON object. Don't run any commands, and don't read or write any files.")
-        with tempfile.TemporaryDirectory(prefix="parent-recap-codex-") as work:
+        with tempfile.TemporaryDirectory(prefix="parent-recap-codex-") as work, _own_home() as env:
             out = Path(work) / "last_message.txt"
             # Isolated run: empty working dir, read-only sandbox, no web search, no saved session, and
-            # none of the user's config (their MCP servers and tools stay out). Auth still comes from
-            # ~/.codex, or the system's own store if they chose it (https://learn.chatgpt.com/docs/auth).
+            # none of the user's config (their MCP servers and tools stay out), AGENTS.md (_own_home)
+            # or skills: Codex finds those in ~/.agents too, so the list of them is off as well.
             # No shell, exec, apps or plugins either: the read-only sandbox still lets a command read
             # any file on the Mac, and approval_policy=never would run it without asking.
             cmd = [codex, "exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
                    "--sandbox", "read-only", "-c", 'approval_policy="never"',
-                   "-c", 'web_search="disabled"',
+                   "-c", 'web_search="disabled"', "-c", "skills.include_instructions=false",
                    "--disable", "shell_tool", "--disable", "unified_exec",
                    "--disable", "apps", "--disable", "plugins", "--color", "never",
                    "-C", work, "-o", str(out)]
@@ -108,7 +177,7 @@ class Codex:
                 cmd += ["-m", self._model]
             cmd.append("-")  # prompt on stdin: it is far too long for argv on busy days
             what = f"codex exec (prompt: {len(text.encode('utf-8'))} B)"
-            ran = retry.run_with_retry(cmd, timeout, what, budget, input=text)
+            ran = retry.run_with_retry(cmd, timeout, what, budget, input=text, env=env)
             proc = ran.proc
             result = out.read_text(encoding="utf-8") if out.exists() else ""
         if proc.returncode != 0 or not result.strip():
