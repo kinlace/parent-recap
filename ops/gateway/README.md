@@ -604,7 +604,7 @@ sudo admin relay                                                   # every relay
 sudo admin relay revoke k3f9x2abcd12.relay.parentrecap.com --all   # disconnect all its agents
 ```
 
-- **When the computer can't be reached.** The agent's connection fails at the gateway and nothing answers in its place (ADR 0062). The Agent Connector's instructions, which the agent gets each time it connects, say that this means the family's computer is off, asleep or offline, and that a family with a Hosted Household can also add the hosted connector for the school Sources; the two are not merged.
+- **When the computer can't be reached.** The agent's connection fails at the gateway and nothing answers in its place (ADR 0062). The Agent Connector's instructions, which the agent gets each time it connects, say that this means the family's computer is off, asleep or offline, or the relay was turned off (each tool's description repeats it), and that a family with a Hosted Household can also add the hosted connector for the school Sources; the two are not merged.
 
 **Turning it on** needs three things a maintainer sets up by hand, once:
 

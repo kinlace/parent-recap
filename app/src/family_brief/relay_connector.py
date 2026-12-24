@@ -246,8 +246,10 @@ class Endpoint:
             return (HTTPStatus.TOO_MANY_REQUESTS, {"Retry-After": str(max(1, round(self.wait_seconds)))},
                     _error(rid, -32000, "Another request is still being answered; try again in a moment."))
         except TimeoutError:
-            return HTTPStatus.OK, {}, _failed(request, f"Parent Recap didn't answer within {round(seconds)} "
-                                                       "seconds; try again, or ask for less, such as fewer days.")
+            # Says the computer is on, so an agent doesn't take it for RELAY_TOOL_NOTE's timeout.
+            return HTTPStatus.OK, {}, _failed(request, "The family's computer is on, but Parent Recap didn't answer "
+                                                       f"within {round(seconds)} seconds; try again, or ask for "
+                                                       "less, such as fewer days.")
         except Exception as e:  # noqa: BLE001 - the agent is told, and the endpoint keeps serving
             log.warning("The Agent Connector couldn't answer over the Agent Relay: %s", type(e).__name__)
             return HTTPStatus.OK, {}, _failed(request, "Parent Recap couldn't answer this; try again, "

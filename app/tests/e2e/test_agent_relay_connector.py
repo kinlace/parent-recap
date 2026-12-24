@@ -331,7 +331,7 @@ def test_each_tool_says_what_no_answer_means_over_the_relay_only(world, harness,
             relayed = (await w.mcp(token, listing)).json()["result"]["tools"]
             assert [t["name"] for t in relayed] == [t["name"] for t in before]
             for tool in relayed:
-                for words in ("off, asleep or offline", "relay turned off", "waiting doesn't"):
+                for words in ("off, asleep or offline", "relay turned off", "waiting doesn't", "new address"):
                     assert tool["description"].count(words) == 1, (tool["name"], words)
 
     run(world, scenario)
