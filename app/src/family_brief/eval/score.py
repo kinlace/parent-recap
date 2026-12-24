@@ -149,7 +149,9 @@ def score_case(expect: dict[str, Any], brief: Brief | None, tz: str,
     where = {"notices": notices, "action_items": action_texts, "digest": digest, "personal": personal,
              "both": notices + action_texts, "anywhere": notices + action_texts + digest + personal}
     cited = lambda r, refs: "cites" not in r or bool(set(r["cites"]) & set(refs))  # noqa: E731
+    excused = lambda r, text: "unless" in r and matches(r["unless"], text)  # noqa: E731
     said = lambda r: any(matches(r["text"], text) and _kid_ok(r.get("kid"), kid) and cited(r, refs)  # noqa: E731
+                         and not excused(r, text)
                          for kid, text, refs in where[r.get("where", "notices")])
     notice_counts = {
         "required": len(must),

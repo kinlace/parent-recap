@@ -440,7 +440,9 @@ which sit under no Kid, and `where: anywhere` the notices, action items and Dige
 line the parents must never read, such as one saying there is nothing new, goes there. A rule
 with `cites: [w-1]` matches only a notice or action item whose refs include one of those message
 ids, so a case can ask that the Brief points back to the message that told it; a Digest line
-cites nothing and never meets such a rule.
+cites nothing and never meets such a rule. A rule with `unless: [another aino]` passes over an
+entry that has one of those words too, so a case can forbid a fact and still allow the Brief to say
+that it isn't sure.
 
 ## Eval: trying another model
 

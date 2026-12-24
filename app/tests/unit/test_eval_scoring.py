@@ -126,6 +126,17 @@ def test_a_notice_rule_with_cites_matches_only_an_entry_citing_one_of_them():
                       night([], "**Eero**\n- Koulu alkaa ma 9.45 · Wilma"), TZ)["notices"]["found"] == 0
 
 
+def test_a_notice_rule_with_unless_passes_over_an_entry_that_has_one_of_those_words():
+    expect = {"notices": {"must_not": [{"text": ["Iida"], "where": "anywhere", "unless": ["another Aino"]}]}}
+    unsure = "This may be about another Aino: she goes to Iida's"
+    said = "Aino goes to Iida's"
+
+    assert score_case(expect, summary([kid("Aino", notices=[unsure])]), TZ)["notices"]["hits"] == 0
+    assert score_case(expect, summary([kid("Aino", notices=[said])]), TZ)["notices"]["hits"] == 1
+    # One entry that says so doesn't excuse another that states it as a fact.
+    assert score_case(expect, summary([kid("Aino", notices=[unsure, said])]), TZ)["notices"]["hits"] == 1
+
+
 def test_event_start_is_compared_as_local_wall_clock():
     expect = {"calendar_events": [{"title": ["turnaus", "锦标赛"], "start": "2026-10-25T10:00"},
                                   {"title": ["piano", "钢琴"], "start": "2026-10-27T17:00"}]}

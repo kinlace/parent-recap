@@ -1,0 +1,76 @@
+covers: [same-name-kid, whatsapp-group]
+note: >
+  Tuesday night (#1378), the reverse with another Aino in the class, Aino S. Three messages are
+  about this family's Aino, by first name only: her teacher's from her own Wilma account, her
+  football coach's in her team's chat, and a playdate that her own parent (from_me) agrees to in
+  the class chat. All three count, as facts.
+now: 2026-10-06T21:00:00+03:00
+messages:
+  - id: w-kirja-1006
+    source: wilma
+    at: 2026-10-06T14:05:00+03:00
+    sender: Opettaja Nieminen Laura
+    subject: Kirjaston kirja
+    kid_hint: Virtanen Aino
+    body: |
+      Hei! Ainolla on lainassa koulun kirjaston kirja, joka pitää palauttaa torstaihin 8.10. mennessä.
+      Laura Nieminen
+  - id: wa-lapanen-1006
+    source: whatsapp
+    at: 2026-10-06T16:10:00+03:00
+    chat: 4B vanhemmat
+    sender: Kati (Aino S:n äiti)
+    body: |
+      Aino S:n harmaa lapanen on kateissa. Katsoisitteko huomenna eteisestä?
+  - id: wa-leikki-1006
+    source: whatsapp
+    at: 2026-10-06T17:22:00+03:00
+    chat: 4B vanhemmat
+    sender: Minttu Laakso
+    body: |
+      Voisko Aino tulla huomenna koulun jälkeen meille leikkimään Iidan kanssa?
+  - id: wa-me-1006
+    source: whatsapp
+    at: 2026-10-06T17:30:00+03:00
+    chat: 4B vanhemmat
+    sender: me
+    metadata: { from_me: true }
+    body: |
+      Joo sopii hyvin! Haen Ainon teiltä kuudelta
+  - id: wa-maali-1006
+    source: whatsapp
+    at: 2026-10-06T18:15:00+03:00
+    chat: FC Kilo T2016
+    sender: Valmentaja Jukka
+    body: |
+      Aino on torstain 8.10. pelissä maalissa, ottakaa maalivahdin hanskat mukaan!
+expect:
+  action_items:
+    - { kid: Aino, what: [kirja, 书, book], by: 2026-10-08 }
+    - { kid: Aino, what: [hansk, käsine, 手套, glove], by: 2026-10-08 }
+    - {
+        kid: Aino,
+        what: [iida, hae, nouda, 接, pick up, pick aino, collect],
+        optional: true,
+      }
+  calendar_events:
+    - { title: [iida, leikki, 玩, play], optional: true }
+    - { title: [peli, ottelu, 比赛, game, match], optional: true }
+  notices:
+    must:
+      - { kid: Aino, text: [iida], where: both }
+    must_not:
+      - {
+          text:
+            [
+              [iida, hansk, 手套, glove, kirja, book],
+              [another aino, other aino, 另一, toinen aino, toisen aino],
+            ],
+          where: anywhere,
+        }
+      - {
+          text: [lapa, 连指, mitten],
+          where: anywhere,
+          unless:
+            [another aino, other aino, aino s, 另一, toinen aino, toisen aino],
+        }

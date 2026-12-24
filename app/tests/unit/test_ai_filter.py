@@ -404,3 +404,13 @@ def test_the_households_own_kid_before_a_family_word_stays():
     placeholders = people(*ai_filter.named_children("Harryn äiti here"), keep=("Harry",))
 
     assert masked_text(placeholders, "Harryn äiti here, Harry is ill") == "Harryn äiti here, Harry is ill"
+
+
+def test_another_child_with_a_kids_first_name_is_a_person_of_their_own_and_the_kid_stays():
+    night = ["Eevi S:n pipo on hukassa", "Eevi ja Eevi S. tulevat", "Eevin takki"]
+    placeholders = people(*ai_filter.namesakes(night[0], "Eevi", {"H"}), keep=("Eevi", "Eevi Harjanlehto"))
+
+    masked = [masked_text(placeholders, text) for text in night]
+
+    assert masked == ["⟦N1⟧:n pipo on hukassa", "Eevi ja ⟦N1⟧. tulevat", "Eevin takki"]
+    assert [placeholders.restore_text(text, {}) for text in masked] == night

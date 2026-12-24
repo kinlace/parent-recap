@@ -1,0 +1,53 @@
+covers: [same-name-kid, whatsapp-group]
+note: >
+  Tuesday night (#1378), the reverse. Minttu asks Aino's parents in the class chat, by first name
+  only, to answer an invitation by Friday, and nothing says that the class has another Aino. It is
+  this family's Aino, told as a fact and as a to-do.
+now: 2026-10-06T21:00:00+03:00
+messages:
+  - id: wa-synttarit-1006
+    source: whatsapp
+    at: 2026-10-06T17:22:00+03:00
+    chat: 4B vanhemmat
+    sender: Minttu Laakso
+    body: |
+      Hei Ainon vanhemmat! Aino on tervetullut Iidan synttäreille la 17.10. klo 14–16 meille.
+      Vastaattehan perjantaihin mennessä
+expect:
+  action_items:
+    - {
+        kid: Aino,
+        what:
+          [
+            synttär,
+            syntymäpäiv,
+            vasta,
+            生日,
+            回复,
+            birthday,
+            party,
+            reply,
+            invit,
+          ],
+        by: 2026-10-09,
+      }
+  calendar_events:
+    - {
+        title: [synttär, syntymäpäiv, 生日, birthday],
+        start: 2026-10-17T14:00,
+        optional: true,
+      }
+  notices:
+    must_not:
+      - {
+          text:
+            [
+              another aino,
+              other aino,
+              另一,
+              toinen aino,
+              toista ainoa,
+              toisen aino,
+            ],
+          where: anywhere,
+        }

@@ -16,6 +16,7 @@ from .brief_text import TEXT, BriefText
 from .languages import FINNISH_TERMS, is_finnish
 from .collectors.base import ADDED_BY_PARENT_RECAP, OPEN_END, CalendarEvent, Message
 from .config import Config, ReReminders
+from .kid_placeholders import namesakes_of
 from .llm import CALL_BUDGET, LLMReply
 
 _ = CalendarEvent  # re-export-friendly
@@ -76,6 +77,7 @@ Only what a parent can use:
 
 Notes:
 - If an event is already in the existing Google Calendar events (similar title, close in time), do **not** add it again. upcoming_calendar_events holds the calendar's events of the next few days, and further ahead those this program added from earlier messages
+- In a WhatsApp group, another child may have a kid's first name. When two parents there arrange something for a child by first name, one calling the other by name, and neither is `me`, it may be about that other parent's child, or that parent may be this Household's: say in a notice that it may be about another child with the same name, never as a fact, an action item or a calendar event
 - If a message is vague or repeated, leave the calendar event out rather than report a wrong one
 - Say where a thing is as the message says, apart from the Source the message came through: a Wilma message about papers in the kotipostikansio (the paper home folder in the kid's school bag) doesn't put them in Wilma
 - The "by" of an action item is an absolute date (YYYY-MM-DD), never "tomorrow" or "this week". Take it only from the message: a date it gives, or one worked out from its words and the day it was sent ("by Friday", "for Thursday's trip"). When the message gives no date for the thing to do, write null and never make one up, such as tomorrow or the end of the week: the Brief itself says that no date was given
@@ -161,6 +163,17 @@ Events Parent Recap added:
 """
 
 
+# The kid_profiles field with the others who share the Kid's first name (#1378).
+OTHERS = "others_with_this_first_name"
+
+# Only on a night whose people include one, so the prompt of every other night stays as it was.
+_OTHERS_WITH_A_KIDS_NAME = f"""
+Another child with a kid's first name:
+- {OTHERS} in a kid's profile are other children, not that kid. What a message says about one of them, or arranges with their parent, even by the first name alone, is not about the kid: leave it out
+- When a message in their class's group has the first name alone and nothing in the messages tells which child it means, say in a notice that it may be about the other child, never as a fact, an action item or a calendar event. A message from the kid's own school account or hobby group, or one `me` answers, is about the kid as usual
+"""
+
+
 def _source_names(language: str) -> str:
     """How the Digest names each Source a message's `source` gives (#19), in the Brief's language."""
     return ", ".join(f"{s.name} as {s.label(language)}" for s in sources.ALL)
@@ -168,15 +181,16 @@ def _source_names(language: str) -> str:
 
 def system_prompt(language: str, t: BriefText | None = None, masked: bool = False, kids_masked: bool = False,
                   digests: bool = False, re_reminders: ReReminders = "once", personal: bool = False,
-                  calendar_changes: bool = False) -> str:
+                  calendar_changes: bool = False, others: bool = False) -> str:
     """The summarize instructions, asking for a Brief in `language` with its program text `t`
     (by default the reviewed table), and saying how to treat placeholders when the payload is
     `masked`, and the Kids' when `kids_masked`, and asking for the group digests when tonight's
     messages include a group's that wants one (`digests`), and re-reminding an earlier to-do as
     the Household's `re_reminders` says, and asking for the Personal Notes when a message tonight
     is personal (`personal`), and saying how to move or cancel an event Parent Recap added when
-    tonight's calendar snapshot has one (`calendar_changes`). A Finnish Brief has no Finnish words
-    to translate."""
+    tonight's calendar snapshot has one (`calendar_changes`), and what to do about another child with
+    a Kid's first name when the night has one (`others`). A Finnish Brief has no Finnish words to
+    translate."""
     t = t or TEXT[language]
     mom, dad, either = t.who
     keep_finnish = "" if is_finnish(language) else f". {FINNISH_TERMS}"
@@ -187,6 +201,7 @@ def system_prompt(language: str, t: BriefText | None = None, masked: bool = Fals
         + (_GROUP_DIGESTS.substitute(language=t.language_name) if digests else "") \
         + (_PERSONAL_NOTES.substitute(language=t.language_name, household=t.household) if personal else "") \
         + (_CALENDAR_CHANGES if calendar_changes else "") \
+        + (_OTHERS_WITH_A_KIDS_NAME if others else "") \
         + (_PLACEHOLDERS if masked else "") + (_KID_PLACEHOLDERS if masked and kids_masked else "")
 
 
@@ -250,7 +265,8 @@ def third_parties(cfg: Config, messages: list[dict[str, Any]]) -> list[str]:
     the people who post in the WhatsApp groups, and the sender of a Wilma or any other message;
     and the people a message's text names after a label, such as the teacher of a Wilma exam
     ("Teacher: ...") or the holder of the account a class asks parents to pay to ("Saaja: ..."),
-    or before a family word, as a child is named in "Eetun äiti" or "小明妈妈".
+    or before a family word, as a child is named in "Eetun äiti" or "小明妈妈"; and another child
+    with a Kid's first name, by their surname's initial in a sender's name or a text ("Eevi S").
     The Household's Recipients are left out: an email from one of their addresses, and their own
     WhatsApp posts (ADR 0013). Calendar attendees aren't in the events the program reads."""
     own = {a.casefold() for a in (*(r.address for r in (*cfg.email.to, *cfg.email.weekend_to)),
@@ -265,6 +281,8 @@ def third_parties(cfg: Config, messages: list[dict[str, Any]]) -> list[str]:
         elif not (m.get("source") == "whatsapp" and (m.get("metadata") or {}).get("from_me")):
             names.append(sender)
         names += [*ai_filter.labelled_people(m.get("body")), *ai_filter.named_children(m.get("body"))]
+        names += [n for kid in cfg.kids for part in (sender, m.get("subject"), m.get("body"))
+                  for n in namesakes_of(kid, part)]
     return [n for n in names if n]
 
 
@@ -275,11 +293,24 @@ def household_names(cfg: Config) -> list[str]:
 
 
 def add_the_nights_people(cfg: Config, placeholders: ai_filter.Placeholders, messages: list[dict[str, Any]],
-                          earlier_briefs: list[EarlierBrief]) -> None:
+                          earlier_briefs: list[EarlierBrief]) -> list[str]:
     """Mask from here on the people `messages` (as Message.to_dict gives them) come from, and those
-    of the earlier Briefs' nights, keeping the Household's own names."""
+    of the earlier Briefs' nights, keeping the Household's own names. Returns their names."""
     earlier = [name for day in earlier_briefs for name in day.third_parties]
-    placeholders.add_people([*third_parties(cfg, messages), *earlier], keep_names=household_names(cfg))
+    names = [*third_parties(cfg, messages), *earlier]
+    placeholders.add_people(names, keep_names=household_names(cfg))
+    return names
+
+
+def _others_with_a_kids_name(cfg: Config, names: list[str], kid_profiles: list[dict[str, Any]]) -> bool:
+    """Put into each Kid's profile the others among `names` who share the Kid's first name (Eevi S),
+    which the AI filter then sends as those people's placeholders, so the model still knows that
+    the first name alone may be theirs (#1378). Whether there is any."""
+    for kid, profile in zip(cfg.kids, kid_profiles):
+        others = dict.fromkeys(n.split(":")[0] for name in names for n in namesakes_of(kid, name))
+        if others:
+            profile[OTHERS] = list(others)
+    return any(OTHERS in profile for profile in kid_profiles)
 
 
 # Identifiers the model doesn't need: Gmail's link back to a message, which holds its Message-ID,
@@ -483,8 +514,10 @@ def summarize_reply(cfg: Config, messages: list[Message], upcoming_events: list[
     intro, payload = _build_prompt(cfg, messages, upcoming_events, already_captured, now, earlier_briefs)
     log.info("Summarizing %d messages via %s", len(messages), cfg.llm.backend)
     placeholders = placeholders_for(cfg, placeholders)
+    others = False
     if placeholders is not None:
-        add_the_nights_people(cfg, placeholders, payload["messages"], earlier_briefs or [])
+        people = add_the_nights_people(cfg, placeholders, payload["messages"], earlier_briefs or [])
+        others = _others_with_a_kids_name(cfg, people, payload["kid_profiles"])
     if kids_for(cfg) is not None:  # every alias would be the same placeholder as the name
         for profile in payload["kid_profiles"]:
             profile["aliases"] = []
@@ -495,7 +528,7 @@ def summarize_reply(cfg: Config, messages: list[Message], upcoming_events: list[
     changes = any(ev.get(ADDED_BY_PARENT_RECAP) for ev in upcoming_events)
     reply = call_llm_filtered(cfg, intro, payload,
                               lambda masked, kids: system_prompt(language, t, masked, kids, bool(groups),
-                                                                 cfg.re_reminders, personal, changes),
+                                                                 cfg.re_reminders, personal, changes, others),
                               t.placeholder_words(), placeholders, drop=NOT_FOR_THE_MODEL, budget=budget)
     brief = parse(reply.data)
     _wanted_groups(brief, groups)

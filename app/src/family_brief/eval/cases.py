@@ -25,6 +25,8 @@ A folder holds `household.yaml` (the Config fields the prompt uses: `timezone`, 
         # and the Personal Notes, which `personal` alone looks at (#1226)
         # a rule with `languages: [en, zh]` is checked only on Briefs in those languages
         # a rule with `cites: [w-1]` matches only an entry whose refs include one of those ids
+        # a rule with `unless: [keywords]` passes over an entry with one of these too, such as a
+        # Brief's "may be another Aino" (#1378)
 
 Keyword lists are explained in `score.py`. An `optional` entry may appear or not without
 affecting the score; an optional event with a `start` only covers an event that starts then.
@@ -92,6 +94,7 @@ class NoticeRule(_Strict):
     where: Literal["notices", "action_items", "both", "digest", "personal", "anywhere"] = "notices"
     languages: list[str] | None = None
     cites: list[str] | None = None  # the entry's refs must include one of these message ids
+    unless: Spec | None = None  # an entry with one of these doesn't match
 
 
 class NoticeRules(_Strict):
