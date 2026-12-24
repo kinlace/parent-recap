@@ -565,7 +565,7 @@ FI = BriefText(
                           "käytetty. Se nollautuu huomiseen mennessä, joten huomisillan kooste kirjoitetaan "
                           "normaalisti. Tässä on lista viesteistä. Voit lukea ne kokonaan alkuperäisessä "
                           "lähteessä.",
-    hosted_fallback_more="  …ja {n} muuta, lue ne lähteessä {source}",
+    hosted_fallback_more="  …lähteessä {source} vielä {n} lisää",
     hosted_reply_incomplete="⚠️ {assistant}-avustajan vastaus jäi tänä iltana kesken, joten koosteesta voi puuttua "
                             "joitakin kohtia. Tarkista tämäniltaiset viestit alkuperäisestä lähteestä. Jos "
                             "ongelma toistuu, kirjoita osoitteeseen {address}.",
