@@ -141,6 +141,7 @@ def test_an_mcp_client_gets_its_households_tools_and_answers_run_as_that_househo
     for name, tool in tools.items():
         assert tool["annotations"] == {"readOnlyHint": True, "destructiveHint": False,
                                        "openWorldHint": name in ("refresh", "school_record", "open")}, name
+        assert "asleep" not in tool["description"], name  # only the Agent Relay's connector says so (#1356)
     assert recent["isError"] is False
     assert [m["subject"] for m in recent["structuredContent"]["messages"]] == ["Retki perjantaina"]
     assert "Uimakoulu" not in json.dumps(recent)

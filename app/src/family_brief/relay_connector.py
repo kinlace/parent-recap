@@ -21,8 +21,9 @@ A call that passes is answered by `agent_connector.handle` with the Household's 
 anew, as `parent-recap agent-connector` over stdio answers it: the same tools, the AI filter for
 agents (ADR 0056), the names switch and the local refresh rules (ADR 0055). The answer to
 `initialize` also tells the agent that an unreachable connector means the computer is off, asleep
-or offline, and that a family with a Hosted Household can add the hosted connector too
-(`agent_connector.RELAY_NOTE`, #1267). One call at a time;
+or offline, or the relay turned off, and that a family with a Hosted Household can add the hosted
+connector too (`agent_connector.RELAY_NOTE`, #1267); each tool's description repeats the first part
+in a sentence (`agent_connector.RELAY_TOOL_NOTE`, #1356). One call at a time;
 another waits a few seconds, then gets 429. A call gets 30 seconds, a refresh 90.
 
 Nothing here runs unless a caller starts it; the Agent Relay is off by default, and the resident
@@ -78,9 +79,14 @@ def local(load: Callable[[], Config]) -> Answer:
     def answer(request: dict[str, Any]) -> dict[str, Any] | None:
         cfg = load()
         out = agent_connector.handle(cfg, request, lambda: datetime.now(ZoneInfo(cfg.timezone)))
-        result = out.get("result") if out is not None and request.get("method") == "initialize" else None
-        if isinstance(result, dict) and isinstance(result.get("instructions"), str):
+        result = out.get("result") if out is not None else None
+        if not isinstance(result, dict):
+            return out
+        if request.get("method") == "initialize":
             result["instructions"] += " " + agent_connector.RELAY_NOTE
+        elif request.get("method") == "tools/list":  # copies: the tools are the local connector's own
+            result["tools"] = [{**tool, "description": f"{tool['description']} {agent_connector.RELAY_TOOL_NOTE}"}
+                               for tool in result["tools"]]
         return out
     return answer
 
