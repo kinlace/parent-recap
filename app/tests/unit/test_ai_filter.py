@@ -406,6 +406,29 @@ def test_the_households_own_kid_before_a_family_word_stays():
     assert masked_text(placeholders, "Harryn äiti here, Harry is ill") == "Harryn äiti here, Harry is ill"
 
 
+@pytest.mark.parametrize("sender, names", [
+    ("Minttu (Iida 3B)", ["Iida's mum"]),
+    ("Minttu (Iida, 3 B)", ["Iida's mum"]),
+    ("Minttu (3B Iida)", ["Iida's mum"]),
+    ("Minttu (Iida Korhonen 3B:n äiti)", ["Iida Korhonen's mum"]),
+    ("Minttu / Iida 3b ja Otto 1A", ["Iida's mum", "Otto's mum"]),
+    ("Minttu (小明 3B)", ["小明妈妈"]),
+    ("Minttu (Iidan äiti 3B), Kati (Eetus mamma, 3B)", []),    # named_children has them
+    ("Minttu (Luokka 3B), Anna (Year 3B), Ville (Eskari 1A)", []),
+    ("Class 3B parents | Kilonkoulu 3B | Opettaja 3B | 三年级 3B", []),
+    ("Coach Pekka P2017, FC Kilo 2017, Laura (Espoo 3)", []),   # a team's year, a place
+    ("Minttu (Iida)", []),                                     # may be anything, such as (Piano)
+    (None, []),
+])
+def test_a_child_with_a_class_in_a_senders_name_is_named(sender, names):
+    assert ai_filter.children_by_class(sender) == names
+
+
+@pytest.mark.parametrize("word, known", [("Annen", True), ("Susannen", False), ("Korhonen", True), ("Nieminen", False)])
+def test_a_case_form_of_someones_name_is_theirs(word, known):
+    assert ai_filter.names_already(word, ["Anne", "Laura Korhonen <laura@example.com>", "Kilon koulu"]) is known
+
+
 def test_another_child_with_a_kids_first_name_is_a_person_of_their_own_and_the_kid_stays():
     night = ["Eevi S:n pipo on hukassa", "Eevi ja Eevi S. tulevat", "Eevin takki"]
     placeholders = people(*ai_filter.namesakes(night[0], "Eevi", {"H"}), keep=("Eevi", "Eevi Harjanlehto"))

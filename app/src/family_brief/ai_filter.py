@@ -255,6 +255,40 @@ def named_children(text: str | None) -> list[str]:
     return out
 
 
+# A class with its letter, as a parent labels a child: 3B, 3 B, 10a. Not a number alone (Espoo 3),
+# nor a team (P2017) or a time.
+_CLASS = re.compile(r"(?<![\w.:])[1-9][0-9]?[ \u00a0]?[A-Za-z](?![\w.])")
+_CLASS_CHILD = re.compile(rf"[{_UPPER}][{_NAME_LETTERS}-]+(?:[ \u00a0]+[{_UPPER}][{_NAME_LETTERS}-]+)?|[{_CJK}]+")
+_BEFORE_FAMILY = re.compile(rf"[ \u00a0]+(?:{_FI_FAMILY}|{_EN_FAMILY}|{_SV_FAMILY})(?![{_NAME_LETTERS}])")
+# What else a sender's name has beside a class: Luokka 3B, Class 3B, Eskari 1B.
+_NOT_BESIDE_A_CLASS = frozenset("luokka lk class grade year room ryhmä klass klassen årskurs vuosi vuosiluokka "
+                                "eskari esikoulu".split())
+
+
+def children_by_class(sender: str | None) -> list[str]:
+    """The children a sender's display name gives with their class, as parents label themselves in
+    a school's chat (Minttu (Iida 3B), Minttu / Otto ja Iida 3B, 小明 3B), as display names the
+    people's parser reads (Iida's mum, 小明妈妈). Only in the part of the name that has the class."""
+    text = sender or ""
+    parts = [m.group()[1:-1] for m in _BRACKETED.finditer(text)] + re.split(r"[/|]", _BRACKETED.sub("/", text))
+    out: dict[str, None] = {}
+    for part in parts:
+        if not _CLASS.search(part):
+            continue
+        for m in _CLASS_CHILD.finditer(labels := _CLASS.sub("/", part)):
+            name = m.group()
+            if _BEFORE_FAMILY.match(labels, m.end()):  # Iidan äiti 3B: named_children has Iida
+                continue
+            words = [w.casefold() for w in name.split()]
+            if re.match(f"[{_CJK}]", name):
+                if 2 <= len(name) <= 3 and name not in _CJK_NOT_A_CHILD and not _NOT_IN_A_CJK_CHILD & set(name) \
+                        and not name.endswith(_CJK_ROLES + _CJK_ORGANISATIONS):
+                    out[f"{name}妈妈"] = None
+            elif not any(w in _NOT_BESIDE_A_CLASS | _NOT_A_CHILD | _ROLES or _organisation(w) for w in words):
+                out[f"{name}'s mum"] = None
+    return list(out)
+
+
 # One capital letter after a name, the initial of a surname (Eevi S, Eevi S:n äiti, Eevi S's mum):
 # not the start of a word, a team (T2017) or a group (A-ryhmä), nor the English "I".
 _INITIAL = rf"(?!I\b)[{_UPPER}](?![{_LATIN}-])"
@@ -399,6 +433,13 @@ def _form_pattern(form: _Name) -> str:
             + f"(?i:{body})"
             + (rf"(?:(?![{_LATIN}])|(?=s\s+{_SV_FAMILY}(?![{_LATIN}])))" if latin.match(last[-1]) else "")
             + (f"(?={re.escape(form.before)})" if form.before else ""))
+
+
+def names_already(word: str, displays: Iterable[str]) -> bool:
+    """Whether `word` is a name of someone among `displays`, in any case form: Annen, from Anne."""
+    people = [name for display in displays if (name := _name(display or ""))]
+    return any(re.fullmatch(_form_pattern(_Name((part,))), word) for name in people for part in name.words
+               if re.match(f"[{_NAME_LETTERS}]{{3}}", part))
 
 
 # The endings that take the weak grade of a kk, pp or tt before a name's last vowel (Pekan, Antille).
