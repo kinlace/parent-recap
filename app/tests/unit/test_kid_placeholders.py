@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 
 from family_brief.config import Kid
-from family_brief.kid_placeholders import KidPlaceholders, first_name_alone, namesakes_of, shares_surname
+from family_brief.kid_placeholders import KidPlaceholders, first_name_alone, namesakes_of, shares_surname, surnames_beside
 
 KIDS = KidPlaceholders([Kid(name="Mia Virtanen", everyday_name="Mimi", aliases=["小米", " "]),
                         Kid(name="Pekka"), Kid(name="Elias"), Kid(name="Bo")])
@@ -59,6 +59,46 @@ def test_only_26_kids_get_a_letter():
     assert KidPlaceholders.placeholder(25) == "Kid Z"
 
 
+@pytest.mark.parametrize("name", ["Harjanlehto Eevi Maria", "Eevi Maria Harjanlehto"])
+@pytest.mark.parametrize("text, masked", [
+    ("Eevi Harjanlehdon luistimet", "Kid A:n luistimet"),
+    ("Harjanlehdon Eeville", "Kid A:lle"),
+    ("Harjanlehto, Eevi", "Kid A"),
+    ("Harjanlehto Eevi Maria", "Kid A"),
+    ("Eevi Maria Harjanlehto", "Kid A"),
+    ("Eevi H:n reppu, eevi h:lle", "Kid A:n reppu, Kid A:lle"),
+    ("Eevi H's hat", "Kid A's hat"),
+    ("Koot: Eevi H, Iida M", "Koot: Kid A H, Iida M"),      # may be a size
+    ("Eevi S:n pipo, Eevi Salmisen", "Kid A S:n pipo, Kid A Salmisen"),   # another's, masked before the Kids
+    ("Eevi, Iida ja Eevi", "Kid A, Iida ja Kid A"),
+    ("Maria, Eevi ja Otto", "Maria, Kid A ja Otto"),        # a second name is another child's here
+    ("Eevi M:n pipo", "Kid A M:n pipo"),
+])
+def test_the_kids_own_surname_and_initial_go_with_the_first_name(name, text, masked):
+    assert KidPlaceholders([Kid(name=name, everyday_name="Eevi")]).mask(text) == masked
+
+
+@pytest.mark.parametrize("name, text, masked", [
+    ("Aino Ranta", "Viekö joku Ainon rannalle klo 12?", "Viekö joku Kid A:n rannalle klo 12?"),
+    ("Aino Lahti", "Vien Ainon Lahteen lauantaina", "Vien Kid A:n Lahteen lauantaina"),
+    ("Emma Su", "Haen Emman su klo 15", "Haen Kid A:n su klo 15"),
+])
+def test_a_word_like_the_kids_surname_stays(name, text, masked):
+    assert KidPlaceholders([Kid(name=name, everyday_name=name.split()[0])]).mask(text) == masked
+
+
+def test_without_an_everyday_name_no_word_is_taken_for_the_surname():
+    kids = KidPlaceholders([Kid(name="Virtanen Aino"), Kid(name="Virtanen Otto")])
+
+    assert kids.mask("Otto Virtanen on kipeä") != "Kid A on kipeä"
+
+
+def test_siblings_with_one_surname_stay_two():
+    kids = KidPlaceholders([Kid(name="Virtanen Mia", everyday_name="Mia"), Kid(name="Virtanen Otto", everyday_name="Otto")])
+
+    assert kids.mask("Mia Virtanen ja Otto Virtasen reppu, Mia ja Otto V:n") == "Kid A ja Kid B:n reppu, Kid A ja Kid B:n"
+
+
 def test_mask_all_and_restore_all_walk_lists_and_dicts():
     masked = KIDS.mask_all({"a": ["Mia", 1, None], "b": "Pekka", "name": "Mia"}, keep=["name"])
 
@@ -94,6 +134,30 @@ def test_each_part_of_a_double_surname_has_an_initial_of_the_kids_own():
     kid = Kid(name="Harjanlehto-Salo Eevi", everyday_name="Eevi")
 
     assert namesakes_of(kid, "Eevi H:n, Eevi S:n ja Eevi K:n piirustus") == ["Eevi K:n äiti"]
+
+
+@pytest.mark.parametrize("text, surnames", [
+    ("Eevi Korhosen pipo jäi meille", ["Korhonen"]),
+    ("Löytyikö Korhosen Eevin pipo?", ["Korhonen"]),
+    ("Kiitos Eevi Korhoselle ja Eevi Mäki-Korhosellekin!", ["Korhonen", "Mäki-Korhonen"]),
+    ("Eve Virtasella on synttärit", ["Virtanen"]),
+    ("Ennen Eevin treenejä, Toinen Eevin lapanen, Huomisen Eevin peli, Hänen Eevinsä", []),   # ordinary words
+    ("Eevi Ennen peliä, Eevi Punainen", []),
+    ("Laura Nieminen Eevi lähtee klo 12", []),
+    ("Eevi Monday? Eevi Sofia, Eevi Kiitos", []),
+    ("Eevi Suomesta, Eevi Espooseen", []),              # places
+    ("Eevi korhonen, Reevi Korhonen, Eevi\nKorhonen", []),
+    ("Eevi Harjanlehdon pipo", []),
+    (None, []),
+])
+def test_a_surname_beside_a_kids_first_name_is_found(text, surnames):
+    assert surnames_beside(EEVI, text) == surnames
+
+
+@pytest.mark.parametrize("kid", [Kid(name="Korhonen Eevi", everyday_name="Eevi"), Kid(name="Eevi Mäki-Korhonen"),
+                                 Kid(name="Eevi Mäki", aliases=["Eevi Korhonen"])])
+def test_a_surname_that_may_be_the_kids_own_is_no_one_elses(kid):
+    assert surnames_beside(kid, "Eevi Korhosen pipo") == []
 
 
 def test_an_initial_alone_in_a_senders_name_is_a_persons():

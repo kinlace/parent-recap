@@ -631,6 +631,34 @@ def test_a_child_named_in_a_senders_name_or_a_subject_is_masked_there_and_in_eve
     assert messages["1:902"]["sender"].endswith("(Kid A:n äiti)")
 
 
+def test_a_same_named_childs_whole_surname_and_a_child_with_a_class_never_reach_the_model(harness):
+    """"Mia Korhonen" goes without the surname, and "Minttu (Iida 3B)" names Minttu's child too (#1382)."""
+    harness.config["kids"][0].update(name="Harjanlehto Mia", everyday_name="Mia")
+    harness.sources = {"whatsapp": [
+        msg("whatsapp", "1:911", "2026-09-27T18:00:00+03:00", "Mia Korhosen pipo jäi meille. Iida toi sen.",
+            sender="Laura", chat="3B parents"),
+        msg("whatsapp", "1:912", "2026-09-27T18:05:00+03:00", "Kiitos! Mia tulee bussilla.",
+            sender="Minttu (Iida 3B)", chat="3B parents"),
+        msg("whatsapp", "1:913", "2026-09-27T18:10:00+03:00", "Mia Annen kyydissä, Annelle kiitos.",
+            sender="Anne (Iidan äiti 3B)", chat="3B parents")]}
+    harness.model_reply = lambda prompt: {"per_kid": [], "calendar_events": [], "message_digest": ""}
+
+    assert harness.run() == 0
+
+    prompt = harness.model_prompt(0)
+    for name in ("Korho", "Iida", "Minttu"):
+        assert name not in prompt
+    messages = {m["external_id"]: m for m in harness.model_payload(0)["messages"]}
+    minttu, iida = people_in(messages["1:912"]["sender"])
+    assert messages["1:912"]["sender"] == f"{minttu} ({iida} 3B)"
+    korhonen, again = people_in(messages["1:911"]["body"])
+    assert messages["1:911"]["body"] == f"Kid A {korhonen}:n pipo jäi meille. {iida} toi sen."
+    assert again == iida and len({korhonen, iida, minttu}) == 3
+    assert messages["1:912"]["body"] == "Kiitos! Kid A tulee bussilla."
+    anne, same_iida = people_in(messages["1:913"]["sender"])  # one Anne and one Iida
+    assert messages["1:913"]["body"] == f"Kid A {anne}:n kyydissä, {anne}:lle kiitos." and same_iida == iida
+
+
 @pytest.mark.parametrize("namesake", [True, False])
 def test_the_kids_other_parent_is_known_by_the_surname_which_the_model_never_sees(harness, namesake):
     """With another child of the same first name in the class, what the Kid's other parent arranges

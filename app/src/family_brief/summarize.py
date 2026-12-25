@@ -16,7 +16,7 @@ from .brief_text import TEXT, BriefText
 from .languages import FINNISH_TERMS, is_finnish
 from .collectors.base import ADDED_BY_PARENT_RECAP, OPEN_END, CalendarEvent, Message
 from .config import Config, ReReminders
-from .kid_placeholders import first_name_alone, namesakes_of, shares_surname
+from .kid_placeholders import first_name_alone, namesakes_of, shares_surname, surnames_beside
 from .llm import CALL_BUDGET, LLMReply
 
 _ = CalendarEvent  # re-export-friendly
@@ -286,12 +286,14 @@ def third_parties(cfg: Config, messages: list[dict[str, Any]]) -> list[str]:
     ("Teacher: ...") or the holder of the account a class asks parents to pay to ("Saaja: ..."),
     or before a family word, as a child is named in "Eetun äiti" or "小明妈妈", in its sender's name
     ("Minttu (Iidan äiti)") and subject too; and another child with a Kid's first name, by their
-    surname's initial in a sender's name or a text ("Eevi S"). The Household's Recipients are left
+    surname's initial in a sender's name or a text ("Eevi S"), and the surname a text has
+    beside a Kid's first name ("Eevi Korhosen"); and the child a sender's name gives with a class ("Minttu (Iida 3B)"). The Household's Recipients are left
     out: an email from one of their addresses, and their own WhatsApp posts (ADR 0013). Calendar
     attendees aren't in the events the program reads."""
     own = {a.casefold() for a in (*(r.address for r in (*cfg.email.to, *cfg.email.weekend_to)),
                                   cfg.gmail.username) if a}
-    names = []
+    names: list[str] = []
+    beside: list[str] = []
     for m in messages:
         sender = m.get("sender") or ""
         if m.get("source") == "gmail":
@@ -306,6 +308,10 @@ def third_parties(cfg: Config, messages: list[dict[str, Any]]) -> list[str]:
         for kid in cfg.kids:
             names += [*namesakes_of(kid, sender, is_name=True), *namesakes_of(kid, m.get("subject")),
                       *namesakes_of(kid, m.get("body"))]
+            beside += [n for text in (m.get("subject"), m.get("body")) for n in surnames_beside(kid, text)]
+        names += ai_filter.children_by_class(sender)
+    # Eevi Annen kyydissä is in the car of Anne, who may be a sender: no surname Annen then.
+    names += [n for n in dict.fromkeys(beside) if not ai_filter.names_already(n, names)]
     return [n for n in names if n]
 
 

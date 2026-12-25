@@ -7,7 +7,7 @@ import re
 from collections.abc import Callable, Collection
 from typing import Any
 
-from .ai_filter import _UPPER, inflected, name_stems, namesakes
+from .ai_filter import _OF_A_PERSON, _UPPER, inflected, name_stems, namesakes
 from .config import Kid
 
 # For the model's instructions, wherever a payload has the Kids as their placeholders (#268).
@@ -45,6 +45,7 @@ class KidPlaceholders:
             for stem, endings in self._forms(term):
                 alternatives.append(self._form_pattern(len(self._placeholders), term, stem, endings))
                 self._placeholders.append(placeholder)
+        self._whole_names = [_whole_name(kid) for kid in self.kids]
         self._pattern = re.compile("|".join(alternatives), re.IGNORECASE) if alternatives else None
 
     @staticmethod
@@ -76,6 +77,8 @@ class KidPlaceholders:
         """`text` with every Kid's name or alias as their placeholder, an inflected one as `Kid A:lle`."""
         if not self._pattern:
             return text
+        for i, whole_name in enumerate(self._whole_names):
+            text = _with_whole_names(text, whole_name, self.placeholder(i))
         def one(m: re.Match) -> str:
             ending = m.group()[len(m.group(m.lastgroup)):]
             return self._placeholders[int(m.lastgroup[1:])] + (f":{ending}" if ending else "")
@@ -119,6 +122,91 @@ def namesakes_of(kid: Kid, text: str | None, *, is_name: bool = False) -> list[s
     return [n for first in sorted(first_names) for n in namesakes(text, first, own, is_name=is_name)] if own else []
 
 
+# A Finnish surname in -nen as text has it: Korhonen, Korhosen, Korhoselle.
+_NEN = (rf"(?P<stem>[{_UPPER}][{_LATIN}-]{{1,40}}?)"
+        rf"(?:nen|se(?:n|ll[aä]|lt[aä]|lle|ksi|n[aä])){_CLITICS}?(?![{_LATIN}-])")
+_NOT_A_SURNAME = frozenset("""ennen toinen huominen eilinen viimeinen ensimmäinen 
+    edellinen jokainen kolmonen hänen onnellinen iloinen suomalainen
+    punainen sininen keltainen valkoinen""".split())
+
+
+def _own_words(kid: Kid) -> set[str]:
+    """Every word of the names `kid` goes by, and each part of a double one, casefolded."""
+    return {part.casefold() for term in kid.match_terms() for word in term.split() for part in (word, *word.split("-"))}
+
+
+def _surname(kid: Kid) -> list[str]:
+    """The words of `kid`'s surname: what the full name has before the first name, as Wilma writes
+    it, or else its last word. A second name is none: Maria may as well be another child's."""
+    words, first_names = kid.name.split(), _first_names(kid)
+    first = next((i for i, word in enumerate(words) if word in first_names), None)
+    return [] if len(words) < 2 or first is None else words[:first] or words[-1:]
+
+
+# The endings a surname has after a first name, where it is a person's: not those that say where
+# (Aino Lahdessa may be in Lahti).
+_OF_A_NAME = "(?:n|a|ä|ta|tä|lla|llä|lta|ltä|lle)"
+
+
+def _whole_name(kid: Kid) -> re.Pattern[str] | None:
+    """`kid`'s first name with their own surname right after or before it (Aino Virtasen, Virtasen
+    Ainolle, Virtanen, Aino), or with its initial where that is a person's (Aino V:n), as one name,
+    so that no surname or initial stays beside the placeholder (#1382). The surname is written with a
+    capital, and whichever comes first has no other case ending, as in a name: Ainon Rannalle isn't
+    one. Groups: `after` the surname's ending, `first` the first name with its own."""
+    if not kid.everyday_name:  # Virtanen Aino or Aino Virtanen: which word is the surname isn't known
+        return None
+    surname = " ".join(_surname(kid))
+    if len(surname) < 3 or not re.match(f"[{_LATIN}]", surname):
+        return None
+    firsts = "|".join(map(re.escape, sorted(_first_names(kid), key=len, reverse=True)))
+    *lead, last = surname.split()
+    start = "".join(re.escape(w) + r"[ \u00a0]+" for w in lead)
+    forms = [rf"{start}{re.escape(last)}(?P<after0>{_OF_A_NAME})?",
+             *(rf"{start}{re.escape(stem)}(?P<after{i}>{_OF_A_NAME})" for i, (stem, _) in enumerate(name_stems(last), 1))]
+    genitive = [re.escape(surname), *(rf"{start}{re.escape(stem)}n" for stem, _ in name_stems(last))]
+    second = [w for w in kid.name.split() if w not in (*_first_names(kid), *_surname(kid))]
+    wilma = (rf"{re.escape(surname)}[ \u00a0]+(?:{firsts})(?:[ \u00a0]+(?:{'|'.join(map(re.escape, second))}))+(?![{_LATIN}-])|"
+             if second else "")
+    middle = "".join(f"(?: {re.escape(w)})?" for w in second)
+    initials = "".join(sorted({part[0].upper() for w in _surname(kid) for part in w.split("-") if part}))
+    edge = rf"(?<![{_LATIN}-])"
+    return re.compile(
+        rf"{edge}{wilma}{edge}(?:{firsts}){middle}[ \u00a0]+(?:{'|'.join(forms)})(?![{_LATIN}-])"
+        rf"|{edge}(?<!⟧ )(?:{'|'.join(genitive)})[ \u00a0]+(?=(?P<first>{'|'.join(_written(f) for f in _first_names(kid))}))"
+        rf"|(?<![{_LATIN}-])(?<![{_LATIN}⟧] ){re.escape(surname)},[ \u00a0]+(?=(?P<listed>(?:{firsts})(?![{_LATIN}-])))"
+        rf"|{edge}(?i:{firsts})[ \u00a0]+(?P<initial>[{initials}]{_OF_A_PERSON}"
+        rf"|[{initials.lower()}](?=:(?:n|ll[aä]|lt[aä]|lle)(?![{_LATIN}])))")
+
+
+def _with_whole_names(text: str, pattern: re.Pattern[str] | None, placeholder: str) -> str:
+    """`text` with each whole name `pattern` finds as `placeholder`, or without the surname before a
+    first name, which the terms then find with its own case ending."""
+    def one(m: re.Match[str]) -> str:
+        if m.group("first") or m.group("listed"):
+            return ""
+        ending = next((e for k, e in m.groupdict().items() if k.startswith("after") and e), "")
+        return placeholder + (f":{ending}" if ending else "")
+    return pattern.sub(one, text) if pattern else text
+
+
+def surnames_beside(kid: Kid, text: str | None) -> list[str]:
+    """The surnames in -nen that `text` has right after `kid`'s first name, or in the genitive right
+    before it within a sentence (Eevi Korhosen pipo, onko Korhosen Eevin pipo), but not the Kid's own,
+    for the AI filter to mask (#1382). Only the surname is someone else's: Eevi Korhosen kyydissä is
+    the Kid in Korhonen's car, so the first name stays the Kid's."""
+    own, found = _own_words(kid), {}
+    for first in sorted(_first_names(kid)):
+        after = rf"(?<![{_LATIN}-]){re.escape(first)}[ \u00a0]+{_NEN}"
+        before = rf"(?<=[a-zäöå,] )(?P<stem>[{_UPPER}][{_LATIN}-]{{1,40}}?)sen[ \u00a0]+(?={_written(first)})"
+        for m in [*re.finditer(after, text or ""), *re.finditer(before, text or "")]:
+            surname = m["stem"] + "nen"
+            if surname.casefold() not in _NOT_A_SURNAME and not own & {surname.casefold(),
+                                                                      *surname.casefold().split("-")}:
+                found[surname] = True
+    return list(found)
+
+
 def _written(term: str) -> str:
     """A pattern for `term` wherever `KidPlaceholders.mask` would find it, so with Finnish endings
     too, or with a Swedish genitive's s. Its groups have no names, so it can stand in another one."""
@@ -158,13 +246,9 @@ def first_name_alone(kid: Kid, text: str | None, first: str) -> bool:
 
 def shares_surname(kid: Kid, sender: str) -> bool:
     """Whether a sender's display name ends in `kid`'s surname, or in a part of a double one (Pekka
-    Virtanen for the Kid Virtanen-Salo Mia), as the Kid's other parent's often does. The surname is
-    what the Kid's full name has before the first name, as Wilma writes it, or else its last word."""
-    words, first_names = kid.name.split(), _first_names(kid)
-    first = next((i for i, word in enumerate(words) if word in first_names), None)
-    if len(words) < 2 or first is None:
+    Virtanen for the Kid Virtanen-Salo Mia), as the Kid's other parent's often does."""
+    if not (surname := _surname(kid)):
         return False
-    surname = words[:first] or words[-1:]
     parts = {part.casefold() for word in surname for part in (word, *word.split("-")) if len(part) > 1}
     called = re.sub(r"[(\[].*", "", sender).split()
     return len(called) > 1 and bool(parts & {called[-1].casefold(), *called[-1].casefold().split("-")})
