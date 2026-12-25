@@ -27,7 +27,11 @@ messages:
       Eeron sisäkengät jäi meille. Annoin ne tänään koululla Ainolle, ne on siis Ainon repussa
 expect:
   action_items:
-    - { kid: Aino, what: [kela, 医保, kortti], by: 2026-10-07 }
+    - {
+        kid: Aino,
+        what: [kela, 医保, 医疗保险, 保险卡, kortti],
+        by: 2026-10-07,
+      }
     - { what: [sisäken, shoe, 室内鞋, 鞋], optional: true }
   calendar_events:
     - { title: [hammas, dentist, 牙], optional: true }
