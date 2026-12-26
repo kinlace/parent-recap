@@ -361,6 +361,8 @@ sleep moves apart), `golden`, `login_shell`, `windows_programs` (programs found 
   The page's server gets the test's clock and timeouts on its `Context`, and socket pairs for a
   listener where no port can be listened on; a test meets it through its HTTP calls, and never
   reaches its private parts or patches its modules.
+- `e2e/evening.py`: the normal night, run and printed as the family gets it, for an agent to read
+  (`docs/agents/verify.md`). It asserts nothing, and the suite leaves it out.
 
 Config, state and the archive are real files in a temporary HOME; "now" and the timezone are pinned.
 
