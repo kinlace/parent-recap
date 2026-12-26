@@ -138,6 +138,13 @@ async def served(relay: Any, mac: Mac, acme: FakeAcme) -> dict[str, Any]:
     return json.loads(body)
 
 
+async def connected_again(relay: Any, mac: Mac, before: Any) -> None:
+    """Until the gateway holds another connection of the Mac's than `before`. It hears that the
+    old one ended only after the Mac opened the next, so until then a request can still go to the
+    old one and be reset."""
+    await until(lambda: relay.by_host.get(mac.process.host) not in (None, before))
+
+
 def run(scenario: Callable[[], Awaitable[None]]) -> None:
     asyncio.run(asyncio.wait_for(scenario(), 60))
 
@@ -197,11 +204,13 @@ def test_a_connection_gone_silent_as_after_wifi_loss_is_dropped_and_made_again(t
         mac = Mac(tmp_path, acme, lambda: cable.url)
         await served(relay, mac, acme)
 
+        before = relay.by_host[mac.process.host]
         cable.cut()  # nothing passes and nothing closes: only the Mac's pings go unanswered
         cut_at = time.monotonic()
 
         await until(lambda: len(cable.connections) == 2)
         assert time.monotonic() - cut_at >= relay_process.DEAD_AFTER - relay_process.TICK
+        await connected_again(relay, mac, before)
         await served(relay, mac, acme)
         await mac.stop()
         await relay.stop()
@@ -236,9 +245,11 @@ def test_after_the_mac_wakes_it_connects_again_at_once(tmp_path, acme, clocks, m
         mac = Mac(tmp_path, acme, lambda: cable.url)
         await served(relay, mac, acme)
 
+        before = relay.by_host[mac.process.host]
         clocks.sleep(3600)  # the lid was closed for an hour
 
         await until(lambda: len(cable.connections) == 2, 2)
+        await connected_again(relay, mac, before)
         await served(relay, mac, acme)
         await mac.stop()
         await relay.stop()
