@@ -12,6 +12,9 @@ Default five-role vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `
 
 Single-context: one `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
+- Product promises, non-goals and settled trade-offs: read `docs/PRODUCT.md` before changing what a family sees or receives, or choosing between ways to do it.
+- Threat model: read `docs/threat-model.md` before adding a defence, or touching secrets, logs, updates or what leaves the computer.
+
 Before publishing a spec or tickets, record in `docs/adr/` (via `/domain-modeling`) every decision in them that clears that skill's ADR bar and has no ADR yet.
 
 ### Landing changes
