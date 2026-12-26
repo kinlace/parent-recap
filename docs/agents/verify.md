@@ -18,7 +18,7 @@ from nights import normal_night
 def test_scratch(harness):
     normal_night(harness, "en")  # then change harness.config, .sources or .model_reply
     show(harness)
-    show(harness, day=1)         # the next evening; show(harness, "--if-missed", day=0.9) catches up
+    show(harness, day=1)         # the next evening
 ```
 
 The model is fake: it answers `harness.model_reply`, every evening, until you set another. So a wrong Brief may only be your reply; what the model would be told is `harness.model_prompt()`. `app/tests/README.md` ("Fixtures") has the rest of the harness, `app/tests/e2e/nights.py` the normal night.
@@ -28,7 +28,7 @@ The model is fake: it answers `harness.model_reply`, every evening, until you se
 Aim each move that can touch your change at it, and add one that only your change suggests.
 
 - **The same evening twice**: `show` it twice. The second sends nothing ([#776](https://github.com/kinlace/parent-recap/issues/776)).
-- **A run cut off halfway**: make a late step raise, such as `family_brief.actions.archive.write` with `monkeypatch`, then run `--if-missed` and the next evening. No Brief comes twice, and the next evening misses nothing it would have told ([#776](https://github.com/kinlace/parent-recap/issues/776)).
+- **A run cut off halfway**: after an evening that ran (`day=-1`), make a late step raise, such as `family_brief.actions.archive.write` with `monkeypatch`, then `show(harness, "--if-missed", day=0.4)` (a missed evening is caught up for 10 hours only) and the next evening. No Brief comes twice, and the next evening is as after a run that wasn't cut off ([#776](https://github.com/kinlace/parent-recap/issues/776)).
 - **A Source whose sign-in fails**: `harness.sources["gmail"] = RuntimeError("[AUTHENTICATIONFAILED]")`. The Brief says so; with nothing else new and a reply that says nothing, it does from the second evening ([#1343](https://github.com/kinlace/parent-recap/issues/1343)).
 - **A message with no date**: a to-do with `"by": None`. No date is made up, that evening or later ([#1361](https://github.com/kinlace/parent-recap/issues/1361)).
 - **Two children with the same first name**: give the Kid a full `name` and an `everyday_name`, and a class chat a sender such as `Kati (Mia S:n äiti)`. The prompt tells the two apart ([#1378](https://github.com/kinlace/parent-recap/issues/1378)).
@@ -36,4 +36,4 @@ Aim each move that can touch your change at it, and add one that only your chang
 
 ## 3. Report
 
-Say which commands and evenings you ran and what you saw, quoting the Brief, email or calendar word for word where it matters. If a run fails to start, report that with its error; don't work around it. Fix what your change broke; a bug that was there before gets its own issue. Last, end the PR description with one line, exactly `Verify: ran, found nothing` or `Verify: ran, found <one sentence>`.
+Say which commands and evenings you ran and what you saw, quoting the Brief, email or calendar word for word where it matters, and which moves you left out and why. If a run fails to start, report that with its error; don't work around it. Fix what your change broke; a bug that was there before gets its own issue. Last, end the PR description with one line, exactly `Verify: ran, found nothing` or `Verify: ran, found <one sentence>`.
