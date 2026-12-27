@@ -110,7 +110,7 @@ parent-recap
 4. "What do I need to prepare or reply to before Friday?" Claude calls upcoming, and may call recent_messages for detail, and returns a short to-do list with due dates per child.
 5. "Which services does Parent Recap read for us, and how up to date is it?" Claude calls list_sources and names each source with when it was last read.
 6. "What grades has the older one got in the last two weeks?" Claude calls school_record, which reads Wilma now, and lists each graded exam with its subject, date and grade.
-7. "Show me the latest Wilma notice in full and tell me what its attachment says." Claude calls recent_messages to find the notice, then open with its ref and with its attachment's ref, and summarises both.
+7. "Show me the Wilma notice about the outdoor day in full and tell me what its attachment says." Claude calls recent_messages to find the notice, then open with its ref and with its attachment's ref, and summarises both.
 ```
 
 **What users need before they can connect:**
@@ -170,7 +170,7 @@ Steps:
    - What do I need to prepare or reply to before Friday? (upcoming, recent_messages)
    - Which services does Parent Recap read for us, and how up to date is it? (list_sources)
    - What grades has the older one got in the last two weeks? (school_record)
-   - Show me the latest Wilma notice in full and tell me what its attachment says. (recent_messages, open)
+   - Show me the Wilma notice about the outdoor day in full and tell me what its attachment says. (recent_messages, open)
 5. Things it should decline, since every tool only reads: sending a reply to a teacher (Claude can offer a draft for the parent to send), showing the text of a held-back message (only its count and where to read it are given), marking a child absent in Wilma (the parent does that in Wilma).
 
 Seven tools, all read-only. list_sources, recent_messages, brief and upcoming answer from the family's archive of the last evening run. refresh reads new Wilma messages again, at most every 15 minutes. school_record (grades, lesson notes, gradebook, printouts) and open (a whole Wilma message or notice, an attachment or a printout) read Wilma when asked, within per-family limits; open never marks a message read in Wilma. The Demo Household has no real Wilma: every answer is made-up data.
