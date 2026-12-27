@@ -13,6 +13,7 @@ pip is the harness's process fake."""
 from __future__ import annotations
 
 import asyncio
+import datetime
 import json
 import socket
 import ssl
@@ -63,7 +64,9 @@ class Gateway:
         fed = {} if grants is None else {"grants": lambda: self.feed, "grants_every": 0.05}
         self.relay = self.call(gateway(tmp_path, keys, revoke=self.revoke, **fed))
         self.url = "http://%s:%d" % self.relay.connect_address
-        self.acme = FakeAcme().start()
+        # Its certificates are dated from the harness's held clock, but OpenSSL checks them by the
+        # real one: with the usual 90 days they ran out for good on 26 December 2026.
+        self.acme = FakeAcme(lifetime=datetime.timedelta(days=3650)).start()
         self.acme.validate_at = self.relay.sni_address
 
     def call(self, coro: Coroutine[Any, Any, Any]) -> Any:
