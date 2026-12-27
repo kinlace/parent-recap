@@ -82,7 +82,7 @@
             },
             {
               "description": "A whole Wilma notice and its attachment",
-              "prompt": "Show me the latest Wilma notice in full and tell me what its attachment says.",
+              "prompt": "Show me the Wilma notice about the outdoor day in full and tell me what its attachment says.",
               "tools_triggered": "recent_messages, open",
               "expected_behavior": "Calls recent_messages with source Wilma to find the notice, then open with its ref, then open with the ref of its attachment, and summarises the notice and the attachment. Invents nothing that isn't in them."
             }
