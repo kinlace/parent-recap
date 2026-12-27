@@ -3,7 +3,7 @@ refused without root; the tasks that run the shared program as the sign-up servi
 the same arguments and safeguards as the scripts they replaced; the Gateway Keys listed, made and
 turned off or on through Bifrost's admin API, which is faked here, with no key's value printed but
 by `key new`; a Household found from a Recipient's address; and the nightly check (#745), with
-the Households' status, systemd and Email Delivery's SMTP faked: nothing wrong mails nothing, and
+the Households' status, systemd and Email Delivery's SMTP faked: nothing wrong is mailed too, and
 each kind of problem is in the mail, which holds only what the status prints; and the mail of a
 new Household (`signed-up`, #814), with only its label, note and evening time."""
 from __future__ import annotations
@@ -1027,14 +1027,43 @@ def mail(server) -> str:
     return msg.get_content()
 
 
-def test_nothing_wrong_mails_nothing(server, capsys):
+def all_well(server) -> bool:
+    [(msg, _to)] = server.smtp.sent
+    return msg["Subject"] == "Parent Recap server: all well (2026-11-04)"
+
+
+def test_nothing_wrong_is_mailed_too_so_no_mail_means_the_check_didn_t_run(server, capsys):
     server.status = status_of(OK)
     assert server.admin("check", "--mail") == 0
-    assert server.smtp.sent == []
+    assert all_well(server)
+    assert "nothing wrong" in mail(server) and OK.user not in mail(server)
     assert "nothing wrong" in capsys.readouterr().out
     # It ran the Households' status as the service's user, as `admin households` does.
     assert ["sudo", "-u", "parent-recap-signup", "-H", "--",
             "/usr/local/lib/parent-recap/bin/parent-recap", "signup", "status"] in server.checked
+
+
+@pytest.mark.parametrize("households, code", [((OK,), 0), ((OK, FAILED), 1)])
+def test_the_mail_counts_the_households(server, households, code):
+    count = f"{len(households)} of 25 Households: {code} failed, 0 overdue, 0 unknown"
+    server.status = (code, "".join(line(h) + "\n" for h in households) + f"\n{count}\n")
+    assert server.admin("check", "--mail") == 0
+    assert count in mail(server)
+
+
+@pytest.mark.parametrize("created, named", [
+    ("2026-11-04T13:29:00+00:00", True),
+    ("2026-11-03T22:30:00+00:00", True),  # made after its evening time: its first run is today's
+    ("2026-11-02T13:29:00+00:00", False)])
+def test_a_household_just_made_is_named_with_how_its_run_went(server, created, named):
+    server.store.mkdir(parents=True, exist_ok=True)
+    (server.store / "households.json").write_text(json.dumps(
+        [{"user": OK.user, "evening": "21:00", "created": created, "note": "public"}]))
+    server.status = status_of(OK)
+    assert server.admin("check", "--mail") == 0
+    assert all_well(server)
+    assert (f"New Households:\n{line(OK)}" in mail(server)) is named
+    assert (OK.user in mail(server)) is named
 
 
 @pytest.mark.parametrize("household", [FAILED, OVERDUE, UNKNOWN])
@@ -1052,7 +1081,8 @@ def test_the_demo_household_s_line_is_never_in_the_mail(server):
     code, out = status_of(OK)
     server.status = (code, f"{demo}\n{out}")
     assert server.admin("check", "--mail") == 0
-    assert server.smtp.sent == []
+    assert all_well(server) and "ph-0de00000" not in mail(server)
+    server.smtp.sent.clear()
 
     code, out = status_of(OK, FAILED)
     server.status = (code, f"{demo}\n{out}")
@@ -1078,7 +1108,8 @@ def test_a_pending_reboot_is_in_the_mail(server):
 
 def test_the_agent_relay_is_checked_only_once_it_is_turned_on(server):
     server.down = {"agent-relay"}
-    assert server.admin("check", "--mail") == 0 and server.smtp.sent == []
+    assert server.admin("check", "--mail") == 0 and all_well(server)
+    server.smtp.sent.clear()
     server.enabled = server.enabled | {"agent-relay"}
     assert server.admin("check", "--mail") == 0
     assert "Not running: agent-relay" in mail(server)
@@ -1110,7 +1141,7 @@ def test_without_the_sign_up_service_no_household_is_checked(server):
     server.enabled.discard("parent-recap-signup")
     server.status = (2, "")
     assert server.admin("check", "--mail") == 0
-    assert server.smtp.sent == []
+    assert all_well(server)
     assert not any("signup" in argv for argv in server.checked)
 
 
@@ -1119,13 +1150,13 @@ def test_a_service_not_enabled_isn_t_said_to_be_down(server):
     server.enabled.discard("caddy")
     server.down = {"caddy"}
     assert server.admin("check", "--mail") == 0
-    assert server.smtp.sent == []
+    assert all_well(server)
 
 
 SECRETS_UNIT = "parent-recap-secrets.socket"
 
 
-def test_a_decrypt_service_that_answers_is_said_to_and_mails_nothing(server, capsys):
+def test_a_decrypt_service_that_answers_is_said_to_and_all_is_well(server, capsys):
     server.status = status_of(OK)
     server.enabled.add(SECRETS_UNIT)
 
@@ -1133,7 +1164,7 @@ def test_a_decrypt_service_that_answers_is_said_to_and_mails_nothing(server, cap
 
     assert server.pinged == [server.paths.secrets_socket]
     assert "✅ the decrypt service answers" in capsys.readouterr().out
-    assert server.smtp.sent == []
+    assert all_well(server)
 
 
 def test_a_decrypt_service_that_doesn_t_answer_is_in_the_mail(server, capsys):
@@ -1203,7 +1234,7 @@ def an_egress(server, address: str = "http://egress.example.ts.net:8888") -> Non
     server.paths.wilma_egress_env.write_text(f"WILMA_EGRESS_PROXY={address}\n")
 
 
-def test_an_egress_that_answers_is_said_to_and_mails_nothing(server, capsys):
+def test_an_egress_that_answers_is_said_to_and_all_is_well(server, capsys):
     server.status = status_of(OK)
     an_egress(server)
 
@@ -1212,7 +1243,7 @@ def test_an_egress_that_answers_is_said_to_and_mails_nothing(server, capsys):
     assert server.egress_tried == [("egress.example.ts.net", 8888)]
     out = capsys.readouterr().out
     assert "✅ the Finnish egress for Wilma answers" in out and "nothing wrong" in out
-    assert server.smtp.sent == []
+    assert all_well(server)
 
 
 def test_an_egress_that_doesn_t_answer_is_in_the_mail_without_its_address(server, capsys):
@@ -1248,7 +1279,7 @@ def test_without_an_egress_nothing_is_said_of_one(server, capsys, settings):
     assert server.admin("check", "--mail") == 0
 
     assert server.egress_tried == [] and "egress" not in capsys.readouterr().out
-    assert server.smtp.sent == []
+    assert all_well(server)
 
 
 def test_a_household_with_a_cause_named_is_in_the_mail_with_it(server):

@@ -267,12 +267,10 @@ def test_a_key_made_on_request_shows_who_holds_it_once_named_and_nothing_before(
 # ── The nightly check (#1130)
 
 def mailed(server: Server) -> str | None:
-    """The nightly check's mail, or None when it sent none."""
+    """What the nightly check's mail says is wrong, or None when it says all is well (#1393)."""
     assert server.admin("check", "--mail") == 0
-    if not server.smtp.sent:
-        return None
     [(msg, _)] = server.smtp.sent
-    return msg.get_content()
+    return None if ": all well (" in msg["Subject"] else msg.get_content()
 
 
 def test_the_check_mails_a_household_whose_last_two_reports_say_whatsapp_isn_t_connected(server):

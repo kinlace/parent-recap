@@ -18,8 +18,9 @@ maintainers how it went; `autodeploy pause` stops it.
 
 `check --mail` is the nightly check (#745), which parent-recap-check.timer runs after the evening
 runs: the Households' status, the gateway's services and a pending reboot, mailed to the
-maintainers from the Brief's address through Email Delivery, as the relay sends, only when
-something is wrong. The mail holds only the status lines of the Households marked ❌, ⚠️ or ❓,
+maintainers from the Brief's address through Email Delivery, as the relay sends, also when
+nothing is wrong, so no mail means the check didn't run (#1393). The mail holds only the count of
+the Households, the status lines of those marked ❌, ⚠️ or ❓ and of those just made,
 the services' names, the reboot, the decrypt service for the Households' secrets (ADR 0061)
 when it doesn't answer, the Finnish egress for Wilma (ADR 0046) when it doesn't
 answer, never its address, and the labels `admin reports` gives the Households whose last two Run
@@ -73,7 +74,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 from pathlib import Path
@@ -2118,10 +2119,11 @@ def _check(paths: Paths, run: Callable[[list[str], dict], tuple[int, str]], mail
            answers: Callable[[str, int], bool] | None = None,
            fetch: Callable[..., dict] | None = None,
            ping: Callable[[Path], bool] | None = None) -> int:
-    """Prints what is wrong, or that nothing is; with `mail`, mails it to the maintainers when
-    something is, and fails only when that mail couldn't go. Without, 1 when something is. When
-    the server has a Finnish egress for Wilma, it first says whether that answers."""
-    found = _problems(paths, run)
+    """Prints what is wrong, or that nothing is; with `mail`, mails either to the maintainers, so a
+    morning without a mail means the check didn't run (#1393), and fails only when that mail
+    couldn't go. Without, 1 when something is. When the server has a Finnish egress for Wilma, it
+    first says whether that answers."""
+    found, status = _problems(paths, run)
     not_connected = _not_connected(paths, fetch)
     if not_connected:
         found.append(not_connected)
@@ -2131,19 +2133,44 @@ def _check(paths: Paths, run: Callable[[list[str], dict], tuple[int, str]], mail
     decrypt = _decrypt_service(paths, run, ping or _ping)
     if decrypt:
         found.append(decrypt)
-    if not found:
-        print("nothing wrong")
-        return 0
     host = _env(paths.signup_env).get("GATEWAY_HOST")
-    text = (f"The nightly check{f' on {host}' if host else ''} found:\n\n"
-            + "\n\n".join(found)
-            + "\n\nSSH in and run sudo admin households for every Household's status; "
-              'ops/gateway/README.md "The nightly check" says what each means.\n')
+    where = f"The nightly check{f' on {host}' if host else ''} found"
+    also = _summary(status) + _new_households(paths, status, today)
+    if found:
+        subject = f"Parent Recap server: something is wrong ({today})"
+        text = (f"{where}:\n\n" + "\n\n".join([*found, *also])
+                + "\n\nSSH in and run sudo admin households for every Household's status; "
+                  'ops/gateway/README.md "The nightly check" says what each means.\n')
+    else:
+        subject = f"Parent Recap server: all well ({today})"
+        text = "\n\n".join([f"{where} nothing wrong.", *also]) + "\n"
     print(text, end="")
     if not mail:
-        return 1
-    _mail(paths, f"Parent Recap server: something is wrong ({today})", text, smtp)
+        return 1 if found else 0
+    _mail(paths, subject, text, smtp)
     return 0
+
+
+SUMMARY_LINE = re.compile(r"[0-9]+ of [0-9]+ Households: [0-9a-z, ]+")
+NEW_DAYS = 2  # so a Household made after its evening time is still new on its first evening
+
+
+def _summary(status: str) -> list[str]:
+    """`signup status`'s own count of the Households, when it gave one."""
+    return [said for said in status.splitlines() if SUMMARY_LINE.fullmatch(said)][-1:]
+
+
+def _new_households(paths: Paths, status: str, today: str) -> list[str]:
+    """The status lines of the Households made in the last days, well or not, so nobody has to
+    sign in to the server to see how a new one's first evening went."""
+    since = (date.fromisoformat(today) - timedelta(days=NEW_DAYS - 1)).isoformat()
+    try:
+        listed = json.loads((paths.store / "households.json").read_text(encoding="utf-8"))
+        new = {str(h["user"]) for h in listed if str(h.get("created") or "")[:10] >= since}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+        return []
+    lines = _status_lines(status, lambda said: any(label in new for label in LABEL.findall(said)))
+    return ["New Households:\n" + "\n".join(lines)] if lines else []
 
 
 def _signed_up(paths: Paths, label: str, smtp: Callable[..., Any] | None) -> int:
@@ -2192,13 +2219,17 @@ def _count(env: dict[str, str], name: str, default: int) -> int:
     return int(given) if given.isdigit() else default
 
 
-def _problems(paths: Paths, run: Callable[[list[str], dict], tuple[int, str]]) -> list[str]:
-    """What is wrong, one paragraph each: the Households marked, the services down, a reboot."""
-    found = []
+def _problems(paths: Paths,
+              run: Callable[[list[str], dict], tuple[int, str]]) -> tuple[list[str], str]:
+    """What is wrong, one paragraph each: the Households marked, the services down, a reboot. And
+    the Households' status it read, empty when it couldn't."""
+    found, status = [], ""
     enabled = [u for u in CHECKED if run(["systemctl", "is-enabled", "--quiet", u], {})[0] == 0]
     if SERVICE in enabled:
         code, out = run(_as_service(paths, [], "signup", "status"), _clean_env())
         marked = _marked(out)
+        if code == 0 or marked:
+            status = out
         if code == 1 and marked:
             found.append("Households marked in their status:\n" + "\n".join(marked))
         elif code != 0:
@@ -2211,7 +2242,7 @@ def _problems(paths: Paths, run: Callable[[list[str], dict], tuple[int, str]]) -
     if paths.reboot_required.exists():
         # As `signup status` says it (REBOOT_PENDING in family_brief/signup/status.py).
         found.append("Reboot pending: the server waits for a reboot to apply updates")
-    return found
+    return found, status
 
 
 def _not_connected(paths: Paths, fetch: Callable[..., dict] | None) -> str | None:

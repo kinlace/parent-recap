@@ -118,8 +118,8 @@ fi
 
 # ── The nightly check (README "The nightly check", #745)
 # `admin check --mail` at 23:00 Finnish time, after the evening runs: it mails
-# the maintainers, from the Brief's address, only when something is wrong. Their
-# address is the server's, never the repo's: MAINTAINERS_ADDRESS sets or changes
+# the maintainers, from the Brief's address, what is wrong or that nothing is
+# (#1393). Their address is the server's, never the repo's: MAINTAINERS_ADDRESS sets or changes
 # it; the first run asks for it.
 maintainers=/etc/brief-relay/maintainers.env
 install -d -m 0700 /etc/brief-relay
