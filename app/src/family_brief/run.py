@@ -248,7 +248,7 @@ def _read_back_to(cfg: Config, read: _Read) -> dict[str, datetime]:
             for source, source_cfg in _windows(cfg) if source in gave}
 
 
-NETWORK_WAIT = 5 * 60 # a Mac's Wi-Fi can take minutes to come back after a wake (#1207)
+NETWORK_WAIT = 5 * 60  # a Mac's Wi-Fi can take minutes to come back after a wake (#1207)
 
 
 def wait_for_network(timeout_seconds: int = NETWORK_WAIT, probe_host: str = "api.anthropic.com") -> None:
@@ -974,7 +974,7 @@ def _run(cfg: Config, options: Options, io: IO, caught_up: bool,
         _update_told(cfg, options, night.update)
         # Its Messages count as seen only once the archive, which later evenings' reminders come
         # from, is written: until then the next run tells them again rather than lose one (#1402).
-        state.save_unseen(_read_back_to(cfg, read))
+        state.save_before_archive(_read_back_to(cfg, read), behind=_behind(read.coverage))
     else:
         # Nobody saw tonight's Brief: leave its Messages unseen so tomorrow's Brief picks them up.
         log.warning("Brief not delivered; its messages will be collected again next run")

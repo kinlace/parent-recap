@@ -150,18 +150,19 @@ class State:
             if datetime.fromisoformat(v["created_at"]) > cutoff
         }
 
-    def save_unseen(self, read_back_to: Mapping[str, datetime]) -> None:
+    def save_before_archive(self, read_back_to: Mapping[str, datetime], behind: Iterable[str]) -> None:
         """Save all but the seen marks made since loading, which stay in memory for a later save(),
         so a run that gets no further has the next one collect those Messages again.
         `read_back_to` is how far back each Source that gave some was read: the next lookback
-        reaches there too, though the Source was caught up since, or never."""
+        reaches there too, though the Source was caught up since, or never. The `behind` Sources
+        keep the time they were last caught up, as in mark_caught_up_now."""
         marked = self._data
         self._data = {**marked, "seen_message_ids": copy.deepcopy(self._loaded_seen)}
-        behind = dict(marked.get("source_caught_up_at", {}))
+        pinned = {**marked.get("source_caught_up_at", {}), **{s: self._caught_up_iso(s) for s in behind}}
         for source, at in read_back_to.items():
             caught_up_at = self.caught_up_at(source)
-            behind[source] = (min(at, caught_up_at) if caught_up_at else at).isoformat()
-        self._data["source_caught_up_at"] = behind
+            pinned[source] = (min(at, caught_up_at) if caught_up_at else at).isoformat()
+        self._data["source_caught_up_at"] = pinned
         try:
             self.save()
         finally:

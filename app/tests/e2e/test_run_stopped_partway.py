@@ -121,7 +121,7 @@ def run_on_monday(h: Any) -> None:
 
 @pytest.mark.parametrize("fails", [disk_full, stop], ids=["disk-full", "killed"])
 @pytest.mark.parametrize("first_evening", [False, True], ids=["running-nightly", "first-evening"])
-def test_a_to_do_whose_archive_was_not_written_is_told_again_on_the_eve_of_its_day(harness, fails, first_evening):
+def test_an_action_item_whose_archive_was_not_written_is_told_again_on_the_eve_of_its_day(harness, fails, first_evening):
     normal_night(harness, "en")
     if not first_evening:
         caught_up_last_night(harness)
@@ -160,6 +160,21 @@ def test_the_next_evening_reads_back_as_far_as_the_one_without_an_archive_did(ha
     run_on_monday(harness)
 
     assert payload_message_ids(harness) == sorted([*NORMAL_NIGHT_IDS, "1001"])
+
+
+def test_a_source_that_failed_on_the_evening_without_an_archive_stays_behind(harness):
+    normal_night(harness, "en")
+    caught_up_last_night(harness)
+    wilma, harness.sources["wilma"] = harness.sources["wilma"], RuntimeError("Wilma is down")
+    run_without_archive(harness)
+    harness.sources["wilma"] = wilma
+
+    with time_machine.travel(NOW + timedelta(days=1), tick=False):
+        assert harness.run("--sources", "gmail") == 0  # by hand, so Wilma isn't read
+    with time_machine.travel(NOW + timedelta(days=2), tick=False):
+        assert harness.run() == 0
+
+    assert "message:55" in payload_message_ids(harness)
 
 
 def test_a_message_seen_before_the_evening_without_an_archive_stays_seen(harness):
