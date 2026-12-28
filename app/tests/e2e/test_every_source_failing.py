@@ -496,10 +496,11 @@ def test_on_quiet_nights_the_second_evening_tells_it_and_its_news_comes_when_it_
 
 
 # ── Known bugs the table found, each to be fixed in an issue of its own
+# The run that found them couldn't open issues, so a reason without a number gives the title its issue is to have.
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "render.problem takes the \"login\" in the host name login.socialschools.eu for a refused password (found "
-    "in #1400, its issue still to be opened)"))
+    "render.problem takes the \"login\" in the host name login.socialschools.eu for a refused password. Found in "
+    "#1400; its issue: \"Social Schools' sign-in page timing out is told as a refused password\""))
 def test_social_schools_sign_in_page_timing_out_is_not_told_as_a_refused_password(evenings, harness):
     evenings.run(0, dict.fromkeys(CASES, "ab"))
     fails = Fails(answers("socialschools", socialschools.AUTHORIZE, requests.ReadTimeout("read timed out")),
@@ -513,7 +514,8 @@ def test_social_schools_sign_in_page_timing_out_is_not_told_as_a_refused_passwor
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
     "linked_device.records fails on the whole store when one line stops in the middle of a letter, and nothing "
-    "ever prunes that line (found in #1400, its issue still to be opened)"))
+    "ever prunes that line. Found in #1400; its issue: \"One WhatsApp line cut in the middle of a letter stops "
+    "WhatsApp for good\""))
 def test_whatsapp_s_later_messages_come_though_the_linked_device_was_stopped_writing_one(evenings):
     evenings.run(0, dict.fromkeys(CASES, "ab"))
     with linked_device.store().open("ab") as store:
