@@ -101,9 +101,9 @@ PREFIX = "/join/"
 NOT_FOUND = b"Not found"  # as the Caddyfile's `respond "Not found" 404`
 HEALTH = "/health"  # for gateway-setup.sh's check on localhost; Caddy sends only /join/ here
 MAX_BODY = 16 * 1024
-# The Households' evening jobs, one slot each in turn, so ten runs don't all start at once on a
-# server the gateway shares (ADR 0029).
-SLOTS = tuple(f"21:{minute:02d}" for minute in range(0, 60, 5))
+# The minutes of the hour a family picks (page.HOURS) that its evening job may start at, one slot
+# each in turn, so ten runs don't all start at once on a server the gateway shares (ADR 0029).
+SLOT_MINUTES = range(0, 60, 5)
 HOUSEHOLD_SECONDS = 600  # `signup household` signs in to Wilma and installs the evening jobs
 FIRST_BRIEF_SECONDS = 900  # as long as the setup page gives its first Brief
 PENDING_MINUTES = 30  # how long the checked answers wait for the MyClub step
@@ -293,7 +293,7 @@ class Service:
             key = _key(code, token)
             typed = page.Typed(fields.get("town", "").strip(), fields.get("username", "").strip(),
                                _recipients(fields, language), _kids(fields), _name(fields),
-                               fields.get("wilma", ""))
+                               fields.get("wilma", ""), fields.get("hour", page.DEFAULT_HOUR))
             password = fields.get("password", "")
             # "Show the Wilma sites": the form again, with the town's list or why there's none,
             # with no script on the page (#1072).
@@ -315,6 +315,8 @@ class Service:
             if not typed.recipients or any(not EMAIL.fullmatch(r.address)
                                            for r in typed.recipients):
                 return again("invalid-recipients", HTTPStatus.BAD_REQUEST)
+            if typed.hour not in page.HOURS:
+                return again("invalid-hour", HTTPStatus.BAD_REQUEST)
             # What the family asks to be called, for the maintainers only: never an address, as
             # `admin households` prints it (#814).
             if not typed.name or "@" in typed.name:
@@ -330,7 +332,7 @@ class Service:
                 self._pending[key] = _Pending(language, expires, {
                     "language": language, "recipients": recipients,
                     "kids": [{"name": name} for name in typed.kids],
-                }, note, token)
+                }, note, token, typed.hour)
                 return HTTPStatus.OK, page.myclub(language, typed.kids, wilma=False, token=token)
             tenant, town = picked
             checked, students = setup_wilma.check(tenant, typed.username, password)
@@ -350,7 +352,7 @@ class Service:
                 "wilma": {"tenant": {"url": tenant["url"], "name": tenant["name"]},
                           "username": typed.username, "password": password,
                           "students": students},
-            }, note, token)
+            }, note, token, typed.hour)
             return HTTPStatus.OK, page.myclub(language, self._pending[key].kids(), token=token)
 
     def _make(self, code: str, key: str, invite: Invite,
@@ -436,7 +438,7 @@ class Service:
         gets it back when it isn't made."""
         language, kids = pending.language, pending.kids()
         name = user_name()
-        evening = _evening(self.store.households())
+        evening = _evening(self.store.households(), pending.hour)
         answers = {**pending.answers, "evening": evening, "myclub": links}
         try:
             self._create(name, answers, progress)
@@ -517,6 +519,7 @@ class _Pending:
     answers: dict[str, Any]
     note: str = ""  # the Invite Link's with the family's name, for the Household's record
     token: str = ""  # which sign-up it is on a link with seats (#864); none on a one-seat link
+    hour: str = page.DEFAULT_HOUR  # the one the family picked for its Brief (#1410)
     unmatched: list[str] = field(default_factory=list)  # Eepos students who are none of the Kids
     evaka_unmatched: list[str] = field(default_factory=list)  # eVaka children who are none of them
 
@@ -642,10 +645,11 @@ def _evaka(kids: list[str], city_typed: str, username: str,
                   [c.called() for c, kid in checked["children"] if not kid])
 
 
-def _evening(households: list[HouseholdRecord]) -> str:
-    """The slot fewest Households' Briefs come at, the earliest of those."""
+def _evening(households: list[HouseholdRecord], hour: str) -> str:
+    """The slot of `hour` fewest Households' Briefs come at, the earliest of those."""
     taken = [h.evening for h in households]
-    return min(SLOTS, key=lambda slot: (taken.count(slot), SLOTS.index(slot)))
+    # min() takes the first of equals, and the slots are in order.
+    return min((f"{hour}:{minute:02d}" for minute in SLOT_MINUTES), key=taken.count)
 
 
 def _junk_prone(address: str) -> bool:

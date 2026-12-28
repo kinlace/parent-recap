@@ -26,7 +26,7 @@ NAMES = {"fi": "Suomi", "en": "English", "zh": "中文", "ar": "العربية",
 TEXT = {
     "en": {
         "title": "Sign up for Parent Recap",
-        "intro": "Parent Recap reads your children's Wilma every evening and emails you a short "
+        "intro": "Parent Recap reads your children's Wilma every day and emails you a short "
                  "Brief of what matters. Sign in to Wilma once here, and we do the rest.",
         "name": "What should we call you?",
         "name_hint": "A name for your family, such as the Virtanens or Mia's mum. Only the people who run Parent "
@@ -57,6 +57,10 @@ TEXT = {
         "address": "Email address",
         "language": "Language",
         "another": "Another address (optional)",
+        "hour": "When should the Brief come?",
+        "hour_hint": "Every day at about this time. Before dinner gives you something to talk "
+                     "about at the table. A message that comes later waits for the next day's "
+                     "Brief, even one about tomorrow.",
         "no_wilma": "We don't have Wilma",
         "no_wilma_hint": "If your children's school doesn't use Wilma, leave the Wilma fields "
                          "empty and write each child's name here. The Brief then reads their "
@@ -123,6 +127,7 @@ TEXT = {
         "need-myclub": "Without Wilma, give a MyClub calendar link, an Eepos sign-in or an eVaka "
                        "sign-in, so the Brief has something to read.",
         "invalid-recipients": "Give at least one email address, written as name@example.com.",
+        "invalid-hour": "Pick a time from the list.",
         "not-a-myclub-link": "{kid}: that isn't a MyClub calendar link. Copy the calendar's "
                              "subscription link in MyClub, or leave it empty.",
         "link-failed": "{kid}: the MyClub link didn't open. Check it, or leave it empty to skip "
@@ -172,8 +177,8 @@ TEXT = {
         "closed": "This link no longer signs families up for Parent Recap: its places are taken "
                   "or it has expired. Write to us at {address} and we'll tell you how to join.",
         "done": "You're signed up",
-        "sent": "Your first Brief has just been sent by email. From now on a Brief comes each "
-                "evening at {time} when there's something new.",
+        "sent": "Your first Brief has just been sent by email. From now on a Brief comes every "
+                "day at {time} when there's something new.",
         "junk": "Hotmail and Outlook.com may put the first Brief in Junk. If it's there, mark it "
                 "\"Not junk\" once.",
         "eepos_unmatched": "On Eepos, {names} didn't match any of your children's names, so their "
@@ -183,7 +188,7 @@ TEXT = {
     },
     "fi": {
         "title": "Ota Parent Recap käyttöön",
-        "intro": "Parent Recap lukee lastesi Wilman joka ilta ja lähettää sinulle sähköpostilla "
+        "intro": "Parent Recap lukee lastesi Wilman joka päivä ja lähettää sinulle sähköpostilla "
                  "lyhyen koosteen siitä, mikä on tärkeää. Kirjaudu Wilmaan tässä kerran, niin me "
                  "hoidamme loput.",
         "name": "Millä nimellä voimme kutsua teitä?",
@@ -217,6 +222,10 @@ TEXT = {
         "address": "Sähköpostiosoite",
         "language": "Kieli",
         "another": "Toinen osoite (vapaaehtoinen)",
+        "hour": "Mihin aikaan haluat koosteen?",
+        "hour_hint": "Kooste tulee joka päivä suunnilleen tähän aikaan. Jos se tulee ennen "
+                     "päivällistä, teillä on siitä puhuttavaa ruokapöydässä. Myöhemmin tullut "
+                     "viesti jää seuraavan päivän koosteeseen, vaikka se koskisi huomista.",
         "no_wilma": "Meillä ei ole Wilmaa",
         "no_wilma_hint": "Jos lastesi koulu ei käytä Wilmaa, jätä Wilman kentät tyhjiksi ja "
                          "kirjoita tähän jokaisen lapsen nimi. Kooste lukee silloin seurojen "
@@ -289,6 +298,7 @@ TEXT = {
         "need-myclub": "Ilman Wilmaa anna MyClub-kalenterin linkki tai kirjaudu Eepokseen tai "
                        "eVakaan, jotta koosteella on jotain luettavaa.",
         "invalid-recipients": "Anna vähintään yksi sähköpostiosoite muodossa nimi@esimerkki.fi.",
+        "invalid-hour": "Valitse aika listasta.",
         "not-a-myclub-link": "{kid}: tämä ei ole MyClub-kalenterin linkki. Kopioi kalenterin "
                              "tilauslinkki MyClubista tai jätä kenttä tyhjäksi.",
         "link-failed": "{kid}: MyClub-linkki ei auennut. Tarkista se tai jätä kenttä tyhjäksi, "
@@ -342,7 +352,7 @@ TEXT = {
                   "kerromme, miten pääset mukaan.",
         "done": "Olet mukana",
         "sent": "Ensimmäinen kooste lähetettiin juuri sähköpostiisi. Tästä eteenpäin kooste tulee "
-                "joka ilta kello {time}, kun on jotain uutta.",
+                "joka päivä kello {time}, kun on jotain uutta.",
         "junk": "Hotmail ja Outlook.com voivat laittaa ensimmäisen koosteen roskapostiin. Jos se "
                 "on siellä, merkitse se kerran \"Ei roskapostia\".",
         "eepos_unmatched": "Eepoksen oppilasta {names} ei tunnistettu kenenkään lapsesi nimestä, "
@@ -352,7 +362,7 @@ TEXT = {
     },
     "zh": {
         "title": "开始使用 Parent Recap",
-        "intro": "Parent Recap 每天晚上读取孩子的 Wilma，把重要的内容整理成一份简短的摘要发到你的邮箱。"
+        "intro": "Parent Recap 每天读取孩子的 Wilma，把重要的内容整理成一份简短的日报发到你的邮箱。"
                  "在这里登录一次 Wilma，其余的交给我们。",
         "name": "我们怎么称呼你？",
         "name_hint": "你家的称呼，例如「王家」或「小雨妈妈」。只有 Parent Recap 的维护者能看到，用来知道是谁开通的。",
@@ -368,34 +378,37 @@ TEXT = {
         "username": "Wilma 用户名",
         "password": "Wilma 密码",
         "password_hint": "和 Wilma 网站或 App 上的相同。它只保存在我们的服务器上，用来替你读取 Wilma。",
-        "recipients": "谁收到摘要",
-        "recipients_hint": "确认每个邮箱地址，以及它阅读摘要用的语言。你可以再添加一个。",
-        "languages_hint": "芬兰语、英语和中文的摘要措辞我们都检查过。其他语言是尽力而为：AI 会尽量用这些语言写好摘要，"
+        "recipients": "谁收到日报",
+        "recipients_hint": "确认每个邮箱地址，以及它阅读日报用的语言。你可以再添加一个。",
+        "languages_hint": "芬兰语、英语和中文的日报措辞我们都检查过。其他语言是尽力而为：AI 会尽量用这些语言写好日报，"
                           "但没有人检查，所以可能会有错误。",
         "reviewed": "已检查",
         "best_effort": "尽力而为",
         "address": "邮箱地址",
         "language": "语言",
         "another": "另一个地址（可选）",
+        "hour": "希望什么时候收到日报？",
+        "hour_hint": "每天大约在这个时间发送。选在晚饭前，饭桌上就能和孩子聊聊当天的事。"
+                     "之后才来的消息要等到第二天的日报，哪怕说的就是第二天的事。",
         "no_wilma": "我们没有 Wilma",
         "no_wilma_hint": "如果孩子的学校不用 Wilma，把上面 Wilma 的几栏留空，在这里写下每个孩子的名字。"
-                         "摘要会读取孩子俱乐部的 MyClub 日历、音乐学校的 Eepos 或幼儿园的 eVaka，下一步填写。",
+                         "日报会读取孩子俱乐部的 MyClub 日历、音乐学校的 Eepos 或幼儿园的 eVaka，下一步填写。",
         "kid": "孩子的名字",
         "myclub_needed": "MyClub",
         "next": "下一步：填写 eVaka、Eepos 和 MyClub（如果你家在用）。",
         "submit": "继续",
         "myclub": "MyClub（可选）",
         "myclub_hint": "如果孩子的俱乐部用 MyClub，把孩子在 MyClub 里的日历链接粘贴到这里（以 webcal:// "
-                       "或 https:// 开头），训练和比赛也会出现在摘要里。不用 MyClub？留空，直接点“完成”。",
+                       "或 https:// 开头），训练和比赛也会出现在日报里。不用 MyClub？留空，直接点“完成”。",
         "myclub_needed_hint": "如果孩子的俱乐部用 MyClub，把孩子在 MyClub 里的日历链接粘贴到这里（以 "
-                              "webcal:// 或 https:// 开头），训练和比赛也会出现在摘要里。不需要就留空。",
+                              "webcal:// 或 https:// 开头），训练和比赛也会出现在日报里。不需要就留空。",
         "myclub_done": "完成",
         "another_club": "再加一个俱乐部",
         "another_club_link": "{kid}：另一个俱乐部的链接",
         "eepos": "Eepos（可选）",
         "eepos_needed": "Eepos",
         "eepos_hint": "如果孩子在使用 Eepos 的音乐或艺术学校上课，用你的 Eepos 用户名和密码登录，"
-                      "课程、音乐会和假期也会出现在摘要里。不需要就留空。",
+                      "课程、音乐会和假期也会出现在日报里。不需要就留空。",
         "eepos_school": "学校",
         "eepos_school_hint": "登录 Eepos 时浏览器地址栏里的网址，例如 espoo.eepos.fi（不是学校官网）。"
                              "直接粘贴整个网址也可以。",
@@ -405,7 +418,7 @@ TEXT = {
         "evaka": "eVaka（可选）",
         "evaka_needed": "eVaka",
         "evaka_hint": "如果孩子上的公立幼儿园用 eVaka（Espoo、Tampere、Turku、Oulu 等城市都在用），"
-                      "用你在 eVaka 的邮箱和密码登录，幼儿园的出游、闭园日、预约截止时间和消息也会出现在摘要里。"
+                      "用你在 eVaka 的邮箱和密码登录，幼儿园的出游、闭园日、预约截止时间和消息也会出现在日报里。"
                       "不需要就留空。",
         "evaka_city": "城市",
         "evaka_city_hint": "从列表里选择你的城市。不在列表里的，填它的 eVaka 网址，例如 evaka.example.fi。",
@@ -418,15 +431,16 @@ TEXT = {
         "updates": "这个页面会自动更新。请保持它打开，直到它显示开通成功；中途手机屏幕熄灭也没关系。",
         "queued": "另一个家庭正在开通。等他们完成后才轮到你，所以你的步骤都还没有开始。",
         "step_setup": "为你准备 Parent Recap",
-        "step_brief": "撰写并发送第一份摘要",
+        "step_brief": "撰写并发送第一份日报",
         "wrong-password": "Wilma 没有接受这个用户名和密码。请检查后再试一次。",
         "no-kids": "这个 Wilma 账号下没有孩子。请用家长（监护人）的账号登录。",
         "sign-in-failed": "现在连不上 Wilma，所以什么都没有保存。请过一会儿再试。",
         "invalid-name": "请填写一个我们可以称呼你的名字，例如「王家」。不能是邮箱地址。",
         "invalid-town": "请从列表里选择你的城市。",
         "invalid-sign-in": "请填写 Wilma 用户名和密码；没有 Wilma 的话，填写孩子的名字。",
-        "need-myclub": "没有 Wilma 时，请填一个 MyClub 日历链接，或者登录 Eepos 或 eVaka，这样摘要才有内容可读。",
+        "need-myclub": "没有 Wilma 时，请填一个 MyClub 日历链接，或者登录 Eepos 或 eVaka，这样日报才有内容可读。",
         "invalid-recipients": "请至少填写一个邮箱地址，格式如 name@example.com。",
+        "invalid-hour": "请从列表里选择一个时间。",
         "not-a-myclub-link": "{kid}：这不是 MyClub 日历链接。请在 MyClub 里复制日历的订阅链接，或者留空。",
         "link-failed": "{kid}：这个 MyClub 链接打不开。请检查一下，或者留空跳过 MyClub。",
         "not-a-calendar": "{kid}：链接能打开，但里面没有日历。请在 MyClub 里复制日历的订阅链接，或者留空。",
@@ -455,10 +469,10 @@ TEXT = {
         "closed_title": "这个链接已停止开通",
         "closed": "这个链接已经不能再开通 Parent Recap：名额已满或链接已过期。请写信到 {address}，我们会告诉你怎样加入。",
         "done": "开通成功",
-        "sent": "第一份摘要刚刚已经发到你的邮箱。之后每天晚上 {time}，有新消息时就会发一份摘要。",
-        "junk": "Hotmail 和 Outlook.com 可能会把第一份摘要放进垃圾邮件。如果在那里找到它，请把它标记为“非垃圾邮件”一次。",
-        "eepos_unmatched": "Eepos 上的 {names} 和孩子的名字对不上，所以他们的课程会作为全家的日程出现在摘要里。",
-        "evaka_unmatched": "eVaka 上的 {names} 和孩子的名字对不上，所以幼儿园的日程会作为全家的日程出现在摘要里。",
+        "sent": "第一份日报刚刚已经发到你的邮箱。之后每天 {time}，有新消息时就会发一份日报。",
+        "junk": "Hotmail 和 Outlook.com 可能会把第一份日报放进垃圾邮件。如果在那里找到它，请把它标记为“非垃圾邮件”一次。",
+        "eepos_unmatched": "Eepos 上的 {names} 和孩子的名字对不上，所以他们的课程会作为全家的日程出现在日报里。",
+        "evaka_unmatched": "eVaka 上的 {names} 和孩子的名字对不上，所以幼儿园的日程会作为全家的日程出现在日报里。",
     },
 }
 # The best-effort languages' text, translated by AI from the English (#1339), each with `ai_note`,
@@ -521,6 +535,9 @@ NO_WILMA_STEPS = ("step_setup", "step_myclub", "step_brief")  # a Household with
 MAX_KIDS = 6  # the names a family without Wilma may give
 MAX_CLUBS = 4  # the MyClub links one Kid may give, one per club (#810)
 MAX_NAME = 60  # what the family asks to be called (#814)
+# The hours the family may have its Brief in, and the one a form that names none gets (#1410).
+HOURS = ("16", "17", "18", "19", "20", "21")
+DEFAULT_HOUR = "21"
 REFRESH_SECONDS = 3
 
 
@@ -542,6 +559,7 @@ class Typed:
     kids: list[str] = field(default_factory=list)  # the names given in place of Wilma
     name: str = ""  # what the family asks to be called (#814)
     wilma: str = ""  # the URL of the Wilma site picked in the town's list (#1072)
+    hour: str = DEFAULT_HOUR  # when its Brief should come, of HOURS (#1410)
 
 
 @dataclass
@@ -561,8 +579,8 @@ class Site:
 
 def form(language: str, typed: Typed, towns: list[str], error: str | None = None,
          sites: list[Site] | None = None, picked: str = "") -> str:
-    """The first step: what to call the family, the Wilma sign-in and the Recipients. The town
-    field offers each of `towns`, and under it the town's Wilma `sites` are listed to pick from,
+    """The first step: what to call the family, the Wilma sign-in, the Recipients and when
+    the Brief should come. The town field offers each of `towns`, and under it the town's Wilma `sites` are listed to pick from,
     `picked` the one checked, since a town may have several (#1072)."""
     t = TEXT[language]
     # The first row is the family's own address, never "another": a form that starts empty
@@ -576,6 +594,9 @@ def form(language: str, typed: Typed, towns: list[str], error: str | None = None
     kids = "".join(f"""<label for="k{i}">{escape(t['kid'])}</label>
 <input id="k{i}" name="k{i}" autocomplete="off" value="{escape(name)}">
 """ for i, name in enumerate(names))
+    picked_hour = typed.hour if typed.hour in HOURS else DEFAULT_HOUR
+    hours = "".join(f"<option value=\"{hour}\"{' selected' if hour == picked_hour else ''}>"
+                    f"{hour}:00</option>" for hour in HOURS)
     return _page(language, t["title"], f"""
 <p>{escape(t['intro'])}</p>
 {f'<p class="error" role="alert">{escape(t[error])}</p>' if error else ''}
@@ -606,6 +627,9 @@ def form(language: str, typed: Typed, towns: list[str], error: str | None = None
 <p class="hint">{escape(t['recipients_hint'])}</p>
 <p class="hint">{escape(t['languages_hint'])}</p>
 {recipients}
+<h2><label for="hour">{escape(t['hour'])}</label></h2>
+<select id="hour" name="hour">{hours}</select>
+<p class="hint">{escape(t['hour_hint'])}</p>
 <p>{escape(t['next'])}</p>
 <button type="submit">{escape(t['submit'])}</button>
 </form>""")

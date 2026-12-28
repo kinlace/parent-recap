@@ -2189,7 +2189,7 @@ def _signed_up(paths: Paths, label: str, smtp: Callable[..., Any] | None) -> int
     host = env.get("GATEWAY_HOST")
     text = (f"A Household signed up{f' on {host}' if host else ''}:\n\n"
             f"{f'{label} ({note})' if note else label}\n"
-            f"Its Brief comes each evening at {evening}, Helsinki time.\n\n"
+            f"Its Brief comes every day at {evening}, Helsinki time.\n\n"
             "SSH in and run sudo admin households for its status.\n")
     subject = f"Parent Recap: a new Household, {label}"
     # The sign-ups go one at a time and each is listed before this runs, so only the one that
