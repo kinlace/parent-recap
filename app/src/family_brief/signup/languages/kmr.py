@@ -28,6 +28,7 @@ TEXT = {
     "no_wilma_hint": "Heke dibistana zarokên te Wilma bi kar nayîne, qadên Wilmayê vala bihêle û navê her zarokî li vir binivîse. Wê demê kurte salnameyên MyClub ên klûbên wan, Eeposa dibistana muzîkê an eVakaya kreşê dixwîne, ku tu paşê zêde dikî.",
     "kid": "Navê zarokê",
     "myclub_needed": "MyClub",
+    "next": "Gava din: eVaka, Eepos û MyClub, heke malbata te wan bi kar tîne.",
     "submit": "Bidomîne",
     "myclub": "MyClub (ne mecbûrî)",
     "myclub_hint": "Heke klûba zarokê MyClub bi kar tîne, girêdana salnameya zarokê ya ji MyClub li vir bixe (bi webcal:// an https:// dest pê dike), û perwerde û lîstik jî tên nav kurteyê. MyClub bi kar naynî? Wan vala bihêle û Temam bitikîne.",

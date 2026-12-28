@@ -28,6 +28,7 @@ TEXT = {
     "no_wilma_hint": "Nếu trường của con bạn không dùng Wilma, hãy để trống các ô Wilma và viết tên từng con ở đây. Khi đó bản tóm tắt sẽ đọc lịch MyClub của câu lạc bộ, Eepos của trường nhạc hoặc eVaka của nhà trẻ, mà bạn thêm ở bước sau.",
     "kid": "Tên của con",
     "myclub_needed": "MyClub",
+    "next": "Bước tiếp theo: eVaka, Eepos và MyClub, nếu gia đình bạn dùng.",
     "submit": "Tiếp tục",
     "myclub": "MyClub (không bắt buộc)",
     "myclub_hint": "Nếu câu lạc bộ của con dùng MyClub, hãy dán đường link lịch của con từ MyClub (bắt đầu bằng webcal:// hoặc https://), thì các buổi tập và trận đấu cũng có trong bản tóm tắt. Không dùng MyClub? Để trống và bấm Xong.",

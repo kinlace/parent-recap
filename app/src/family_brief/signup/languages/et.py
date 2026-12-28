@@ -28,6 +28,7 @@ TEXT = {
     "no_wilma_hint": "Kui teie laste kool Wilmat ei kasuta, jätke Wilma väljad tühjaks ja kirjutage siia iga lapse nimi. Siis loeb kokkuvõte nende huviringide MyClubi kalendreid, muusikakooli Eepost või lasteaia eVakat, mille lisate järgmisena.",
     "kid": "Lapse nimi",
     "myclub_needed": "MyClub",
+    "next": "Järgmisena: eVaka, Eepos ja MyClub, kui teie pere neid kasutab.",
     "submit": "Jätka",
     "myclub": "MyClub (valikuline)",
     "myclub_hint": "Kui lapse klubi kasutab MyClubi, kleepige siia lapse kalendri link MyClubist (see algab webcal:// või https://), ja tema trennid ning mängud tulevad ka kokkuvõttesse. Ei kasuta MyClubi? Jätke väljad tühjaks ja vajutage „Valmis“.",

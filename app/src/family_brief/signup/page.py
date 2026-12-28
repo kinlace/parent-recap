@@ -64,6 +64,7 @@ TEXT = {
                          "eVaka, which you add next.",
         "kid": "Child's name",
         "myclub_needed": "MyClub",
+        "next": "Next: eVaka, Eepos and MyClub, if your family uses them.",
         "submit": "Continue",
         "myclub": "MyClub (optional)",
         "myclub_hint": "If a child's club uses MyClub, paste the child's calendar link from MyClub "
@@ -223,6 +224,7 @@ TEXT = {
                          "jotka lisäät seuraavaksi.",
         "kid": "Lapsen nimi",
         "myclub_needed": "MyClub",
+        "next": "Seuraavaksi: eVaka, Eepos ja MyClub, jos perheenne käyttää niitä.",
         "submit": "Jatka",
         "myclub": "MyClub (vapaaehtoinen)",
         "myclub_hint": "Jos lapsen seura käyttää MyClubia, liitä lapsen kalenterin linkki "
@@ -380,6 +382,7 @@ TEXT = {
                          "摘要会读取孩子俱乐部的 MyClub 日历、音乐学校的 Eepos 或幼儿园的 eVaka，下一步填写。",
         "kid": "孩子的名字",
         "myclub_needed": "MyClub",
+        "next": "下一步：填写 eVaka、Eepos 和 MyClub（如果你家在用）。",
         "submit": "继续",
         "myclub": "MyClub（可选）",
         "myclub_hint": "如果孩子的俱乐部用 MyClub，把孩子在 MyClub 里的日历链接粘贴到这里（以 webcal:// "
@@ -603,6 +606,7 @@ def form(language: str, typed: Typed, towns: list[str], error: str | None = None
 <p class="hint">{escape(t['recipients_hint'])}</p>
 <p class="hint">{escape(t['languages_hint'])}</p>
 {recipients}
+<p>{escape(t['next'])}</p>
 <button type="submit">{escape(t['submit'])}</button>
 </form>""")
 

@@ -310,6 +310,25 @@ def test_the_page_is_in_the_language_the_family_picks(signup, language):
         assert not any(note in html for note in notes)
 
 
+@pytest.mark.parametrize("language", PAGE_LANGUAGES)
+def test_the_first_page_says_right_above_its_button_what_the_next_one_asks_for(signup, language):
+    """A parent without Wilma looked for the eVaka password's field on the first page, whose only
+    word of the next one had scrolled out of view (#1411)."""
+    code = signup.invite()
+    line = (f'<p>{said(language, "next")}</p>\n'
+            f'<button type="submit">{said(language, "submit")}</button>')
+
+    empty = text(request(signup.url, f"/join/{code}?lang={language}"))
+    with_wilma = text(sign_in(signup, code, lang=language, name=""))
+    without_wilma = text(sign_in(signup, code, lang=language, name="", town="", username="",
+                                 password="", k0="Mia"))
+
+    assert 'value="mia.parent"' in with_wilma and 'value="Mia"' in without_wilma
+    for html in (empty, with_wilma, without_wilma):
+        assert html.count(line) == 1
+    assert all(name in said(language, "next") for name in ("eVaka", "Eepos", "MyClub"))
+
+
 @pytest.mark.parametrize("lang", ["xx", "../en", "RU", ""])
 def test_a_language_the_page_isn_t_in_falls_back_to_the_link_s(signup, lang):
     code = signup.invite(Recipient("parent@example.com", "fi"), language="zh")

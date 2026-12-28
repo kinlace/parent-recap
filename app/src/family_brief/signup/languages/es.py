@@ -28,6 +28,7 @@ TEXT = {
     "no_wilma_hint": "Si el colegio de tus hijos no usa Wilma, deja vacíos los campos de Wilma y escribe aquí el nombre de cada hijo. El resumen leerá entonces los calendarios de MyClub de sus clubes, el Eepos de su escuela de música o el eVaka de su guardería, que añades a continuación.",
     "kid": "Nombre del niño o la niña",
     "myclub_needed": "MyClub",
+    "next": "A continuación: eVaka, Eepos y MyClub, si tu familia los usa.",
     "submit": "Continuar",
     "myclub": "MyClub (opcional)",
     "myclub_hint": "Si el club de tu hijo usa MyClub, pega el enlace de su calendario de MyClub (empieza por webcal:// o https://) y sus entrenamientos y partidos también aparecerán en el resumen. ¿No usas MyClub? Déjalos vacíos y pulsa Listo.",

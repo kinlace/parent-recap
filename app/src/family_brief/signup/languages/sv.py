@@ -28,6 +28,7 @@ TEXT = {
     "no_wilma_hint": "Om dina barns skola inte använder Wilma, lämna Wilma-fälten tomma och skriv varje barns namn här. Sammanfattningen läser då klubbarnas MyClub-kalendrar, musikskolans Eepos eller daghemmets eVaka, som du lägger till i nästa steg.",
     "kid": "Barnets namn",
     "myclub_needed": "MyClub",
+    "next": "Nästa steg: eVaka, Eepos och MyClub, om familjen använder dem.",
     "submit": "Fortsätt",
     "myclub": "MyClub (valfritt)",
     "myclub_hint": "Om barnets klubb använder MyClub, klistra in barnets kalenderlänk från MyClub (den börjar med webcal:// eller https://), så kommer träningar och matcher också med i sammanfattningen. Använder ni inte MyClub? Lämna fälten tomma och tryck på Klar.",
