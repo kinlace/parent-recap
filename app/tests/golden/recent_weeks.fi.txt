@@ -15,7 +15,7 @@ Vain tässä ensimmäisessä koosteessa: mikä edeltäneiltä viikoilta on viel�
 • …ja 2 muuta
 • Leo · viesti, joka voi koskea vain yhtä lasta · lähetetty pe 18.9. · https://espoo.inschool.fi/!7731905/messages/4320
 
-📥 Luettu tänä iltana: Gmail 2 viestiä · MyClub 1 tapahtuma · Wilma 1 viesti · WhatsApp 2 viestiä
+📥 Luettu tänään: Gmail 2 viestiä · MyClub 1 tapahtuma · Wilma 1 viesti · WhatsApp 2 viestiä
 
 Parent Recap, joka toimii omalla tietokoneellasi
 Muuta asetuksia: https://github.com/kinlace/parent-recap/blob/stable/README.fi.md#change-settings

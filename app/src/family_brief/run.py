@@ -279,9 +279,10 @@ def _nothing_could_be_read(cfg: Config, coverage: dict[str, dict]) -> bool:
 @dataclass
 class _Read:
     """What tonight's run read: the Sources' Messages and events, whether one of those events is
-    tomorrow, what each Source gave (`coverage`), and the earlier Briefs' points, some perhaps due
-    soon. `started` is when the run started, in the Household's zone: the Brief is for that
-    evening even when a computer that slept finishes it the next day (#887)."""
+    tomorrow and not told today already, what each Source gave (`coverage`), and the earlier
+    Briefs' points, some perhaps due soon. `started` is when the run started, in the Household's
+    zone: the Brief is for that evening even when a computer that slept finishes it the next day
+    (#887)."""
     started: datetime
     messages: list[Message]
     direct_events: list[CalendarEvent]
@@ -324,27 +325,23 @@ def _read(cfg: Config, options: Options, io: IO, state: State, started: datetime
     _not_connected(cfg, coverage)
     today = started.strftime("%Y-%m-%d")
     earlier = io.recent_points(cfg, today)
-    tomorrow = started.date() + timedelta(days=1)
+    # What today's Brief told already: a sign-up's first Brief may come minutes before that day's
+    # evening run, which would send tomorrow's events and the week again as a second Brief (#1410).
+    told = state.told_on(started.date()) if not options.first and not options.dry_run else None
     read = _Read(started, messages, direct_events, coverage, earlier,
                  archive.has_re_reminder(earlier, today, cfg.re_reminders),
-                 any(e.start.date() == tomorrow for e in direct_events))
-    read.week_days = week_ahead.week_after(started.date())
-    if (cfg.hosted and not options.first and not options.dry_run
-            and _delivered_on(cfg, state, started.date())):
-        # Told already: a sign-up's first Brief on a Sunday may come before that day's evening
-        # run, which would send the same week again as a second Brief (#1410).
-        read.week_days = []
+                 bool(_tomorrows(direct_events, started) - (told or set())))
+    read.week_days = week_ahead.week_after(started.date()) if told is None else []
     if read.week_days:
         read.week_nights = io.earlier_nights(cfg, today)
         read.week = _week(cfg, read, Brief(), [])
     return read
 
 
-def _delivered_on(cfg: Config, state: State, day: date) -> bool:
-    """Whether a Brief reached a Recipient on `day`, in the Household's zone."""
-    zone = ZoneInfo(cfg.timezone)
-    return any((at := state.delivered_at(r.address)) and at.astimezone(zone).date() == day
-               for r in cfg.email.to)
+def _tomorrows(events: list[CalendarEvent], started: datetime) -> set[str]:
+    """The hashes of the Sources' `events` on the day after the run `started`."""
+    tomorrow = started.date() + timedelta(days=1)
+    return {calendar_action.event_hash(e) for e in events if e.start.date() == tomorrow}
 
 
 def _not_connected(cfg: Config, coverage: dict[str, dict]) -> None:
@@ -983,6 +980,9 @@ def _run(cfg: Config, options: Options, io: IO, caught_up: bool,
     # second Brief (#776). The failure still shows in the log and last-run.json.
     state.mark_run_now()
     if delivered:
+        if cfg.hosted:  # tomorrow's events only once the model wrote of them, not the raw list
+            state.mark_told(started.date(), _tomorrows(read.direct_events, started)
+                            if written.asked_model and written.notes.error is None else ())
         _update_told(cfg, options, night.update)
         # Its Messages count as seen only once the archive, which later evenings' reminders come
         # from, is written: until then the next run tells them again rather than lose one (#1402).

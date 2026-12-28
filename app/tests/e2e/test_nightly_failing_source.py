@@ -154,7 +154,7 @@ def test_a_night_with_a_brief_is_unchanged_and_counts_as_an_evening(harness):
     message = msg("wilma", "message:501","2026-09-27T09:00:00+03:00", "Trip on Thursday", sender="Teacher", subject="Trip")
     [email] = evening(harness, 0, gmail=FAILED_LOGIN, wilma=[message])
     assert "Trip on Thursday" in email.text
-    assert "⚠️ Gmail not read (login failed). Tonight's Brief may be incomplete." in email.text
+    assert "⚠️ Gmail not read (login failed). Today's Brief may be incomplete." in email.text
 
     assert len(evening(harness, 1, gmail=FAILED_LOGIN)) == 1
 

@@ -368,5 +368,5 @@ if [ "$signup" = yes ]; then
   echo "the sign-up service is up on Parent Recap $version; mint an Invite Link with: sudo admin invite --help"
   up 8083 || { echo "the hosted Agent Connector did not answer on /health; see: journalctl -u parent-recap-agents" >&2; exit 1; }
   echo "the hosted Agent Connector is up on /mcp"
-  echo "every Hosted Household runs $version from its next run: run your own Household's now, before 21:00 (README \"Hosted Households\")"
+  echo "every Hosted Household runs $version from its next run: run your own Household's now, before the first Brief of the day (they come from 16:00) (README \"Hosted Households\")"
 fi

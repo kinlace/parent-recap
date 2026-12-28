@@ -1,6 +1,6 @@
 👨‍👩‍👧‍👦 Parent Recap Sun 27 Sep
 
-⚠️ No Source could be read tonight, so there is no Digest. Their messages will be in the first Brief after they can be read again.
+⚠️ No Source could be read today, so there is no Digest. Their messages will be in the first Brief after they can be read again.
 • Gmail: login failed. Tell Claude “re-authorize Gmail” to fix it.
 • MyClub: MyClub fetch failed for Mia: example.myclub.fi: OSError. If the Mac was offline, this fixes itself. If it happens again, tell Claude “check Parent Recap”.
 • Wilma: wilma: request timed out. If the Mac was offline, this fixes itself. If it happens again, tell Claude “check Parent Recap”.

@@ -193,11 +193,11 @@ NEEDS_PAIRING = {"count": 0, "error": "needs a new pairing", "since": "2026-09-2
 
 
 @pytest.mark.parametrize("language, line", [
-    ("en", "⚠️ WhatsApp not read since Fri 25 Sep 14:05 (needs a new pairing). Tonight's Brief may be "
+    ("en", "⚠️ WhatsApp not read since Fri 25 Sep 14:05 (needs a new pairing). Today's Brief may be "
            "incomplete."),
     ("zh", "⚠️ WhatsApp 自 9月25日 周五 14:05 起没读到（需要重新关联设备），今天的日报可能缺这一块。"),
     ("fi", "⚠️ WhatsApp on jäänyt lukematta pe 25.9. klo 14.05 lähtien (laite on linkitettävä uudelleen). "
-           "Tämäniltaisesta koosteesta voi puuttua jotain."),
+           "Tämänpäiväisesta koosteesta voi puuttua jotain."),
 ])
 def test_a_linked_device_that_needs_a_new_pairing_is_not_read_since_then(language, line):
     reply, sources = the_normal_night(language)
@@ -210,10 +210,10 @@ def test_a_linked_device_that_needs_a_new_pairing_is_not_read_since_then(languag
 
 
 @pytest.mark.parametrize("language, lines", [
-    ("en", "📥 Read tonight: MyClub 1 event · Wilma 2 messages\n"
+    ("en", "📥 Read today: MyClub 1 event · Wilma 2 messages\n"
            "WhatsApp, Calendar links and Gmail aren't read in the hosted version."),
-    ("zh", "📥 今晚读取：MyClub 1 个日程 · Wilma 2 条\n托管版不读取 WhatsApp，日历链接 和 Gmail。"),
-    ("fi", "📥 Luettu tänä iltana: MyClub 1 tapahtuma · Wilma 2 viestiä\n"
+    ("zh", "📥 今天读取：MyClub 1 个日程 · Wilma 2 条\n托管版不读取 WhatsApp，日历链接 和 Gmail。"),
+    ("fi", "📥 Luettu tänään: MyClub 1 tapahtuma · Wilma 2 viestiä\n"
            "WhatsApp, Kalenterilinkit ja Gmail eivät ole mukana ylläpidetyssä versiossa."),
 ])
 def test_a_hosted_household_s_coverage_line_names_every_source_it_can_t_have(system, language,
@@ -258,7 +258,7 @@ def test_a_family_s_own_computer_names_no_source_as_unread_in_the_hosted_version
 
     [mail] = mails(render.brief(night, [render.Version(t, [PARENT], night.brief)], []))
 
-    assert without_unread_note(mail.text).endswith("📥 Read tonight: MyClub 1 event · Wilma 2 messages")
+    assert without_unread_note(mail.text).endswith("📥 Read today: MyClub 1 event · Wilma 2 messages")
 
 
 def test_one_never_paired_since_an_unknown_time_is_not_read_for_that_reason():
@@ -269,7 +269,7 @@ def test_one_never_paired_since_an_unknown_time_is_not_read_for_that_reason():
     [mail] = mails(render.brief(night, [render.Version(t, [PARENT], night.brief)], []))
 
     assert without_unread_note(mail.text).endswith(
-        "\n⚠️ WhatsApp not read (needs a new pairing). Tonight's Brief may be incomplete.")
+        "\n⚠️ WhatsApp not read (needs a new pairing). Today's Brief may be incomplete.")
 
 
 def test_a_night_nothing_could_be_read_says_to_pair_again():
@@ -472,12 +472,12 @@ def test_a_hosted_household_s_calendar_warning_sends_it_to_the_maintainers(langu
 
 
 HOSTED_CUT_OFF = {
-    "en": "⚠️ Claude's reply tonight was cut off, so this Brief may be missing some items. Check tonight's "
+    "en": "⚠️ Claude's reply today was cut off, so this Brief may be missing some items. Check today's "
           "messages where they came from. If this happens again, write to hello@parentrecap.com.",
-    "zh": "⚠️ 今晚 Claude 的回复不完整，这份日报可能漏了几条。请到原处查看今晚的消息。如果再次出现，"
+    "zh": "⚠️ 今天 Claude 的回复不完整，这份日报可能漏了几条。请到原处查看今天的消息。如果再次出现，"
           "请写信给 hello@parentrecap.com。",
-    "fi": "⚠️ Claude-avustajan vastaus jäi tänä iltana kesken, joten koosteesta voi puuttua joitakin kohtia. "
-          "Tarkista tämäniltaiset viestit alkuperäisestä lähteestä. Jos ongelma toistuu, kirjoita osoitteeseen "
+    "fi": "⚠️ Claude-avustajan vastaus jäi tänään kesken, joten koosteesta voi puuttua joitakin kohtia. "
+          "Tarkista tämänpäiväiset viestit alkuperäisestä lähteestä. Jos ongelma toistuu, kirjoita osoitteeseen "
           "hello@parentrecap.com.",
 }
 
@@ -504,9 +504,9 @@ def test_night_no_source_could_be_read_reaches_imessage_in_the_brief_language():
     out = render.nothing_read(NOTHING_READ, DATE, "Claude", zh, [(en, [PARTNER])], PARENT, ["+358401234567"])
 
     [mail, imessage] = out
-    assert mail.to == [PARTNER] and "No Source could be read tonight" in mail.text
+    assert mail.to == [PARTNER] and "No Source could be read today" in mail.text
     assert imessage == render.IMessage(["+358401234567"], imessage.text)
-    assert "今晚所有信息源都没读到" in imessage.text
+    assert "今天所有信息源都没读到" in imessage.text
 
 
 def test_night_in_two_languages(golden):

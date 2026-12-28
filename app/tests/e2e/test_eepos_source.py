@@ -53,7 +53,7 @@ def test_tomorrow_s_eepos_lessons_are_in_the_brief_and_counted(harness):
     [email] = harness.sent
     assert "Mon 28.9. 17:00 piano lesson at Ahertajantie" in email.text
     assert "Virtanen Mia, Viulu" in email.text
-    assert coverage(harness) == ("📥 Read tonight: Gmail 0 messages · MyClub 0 events · Wilma 0 messages · "
+    assert coverage(harness) == ("📥 Read today: Gmail 0 messages · MyClub 0 events · Wilma 0 messages · "
                                  "WhatsApp 0 messages · Eepos 3 events")
     # Each goes into the .ics once, the holiday as one all-day event.
     ics = email.calendar()
@@ -79,7 +79,7 @@ def test_an_eepos_password_the_decrypt_service_cant_give_is_said_and_the_brief_s
 
     said = coverage(harness)
     assert "Eepos 0 events\n⚠️ Eepos not read (the password for emo.eepos.fi couldn't be read" in said
-    assert said.endswith("Tonight's Brief may be incomplete.")
+    assert said.endswith("Today's Brief may be incomplete.")
 
 
 def test_two_eepos_schools_are_both_read_and_one_that_fails_is_named(harness):
@@ -107,7 +107,7 @@ def test_two_eepos_schools_are_both_read_and_one_that_fails_is_named(harness):
     assert harness.run() == 0
 
     assert coverage(harness).endswith(
-        "Eepos 1 event\n⚠️ Eepos partly read (espoo.eepos.fi: login failed). Tonight's Brief may be incomplete.")
+        "Eepos 1 event\n⚠️ Eepos partly read (espoo.eepos.fi: login failed). Today's Brief may be incomplete.")
 
 
 def test_nothing_of_the_students_but_their_ids_and_names_is_kept(harness):

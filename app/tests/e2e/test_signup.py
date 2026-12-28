@@ -28,19 +28,20 @@ import threading
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Callable
 from urllib.parse import urlencode, urlparse
 
 import pytest
 import yaml
 
-from family_brief import setup_wilma
+from family_brief import run_lock, setup_wilma
 from family_brief.brief_text import TEXT
 from family_brief.config import Config
 from family_brief.sources.fi.eepos import collector as eepos
 from family_brief.sources.fi.evaka import collector as evaka
 from family_brief.last_run import path as last_run_path
-from family_brief.signup import page, status
+from family_brief.signup import page, server, status
 from family_brief.signup.host import PROGRAM
 from family_brief.signup.invites import (BEST_EFFORT, PAGE_LANGUAGES, HouseholdRecord, Recipient,
                                          Store)
@@ -1301,6 +1302,30 @@ def test_each_household_s_evening_jobs_get_the_next_free_slot_of_its_hour(signup
                for u in signup.host.users.values()]
     assert [(c.daily_hour, c.daily_minute) for c in configs] == [(21, 0), (16, 0), (21, 5), (16, 5)]
     assert len(set(signup.host.keys.values())) == 4
+
+
+def test_a_first_brief_waits_for_an_evening_run_that_started_first(signup, monkeypatch):
+    """The slot may come up between installing the evening job and the first Brief (#1410)."""
+    running, waits, run_own = [], [], signup.host.run_own
+
+    def run_as_it_starts(name, argv, stdin=""):
+        if "--first-brief" in argv and not waits:
+            held = (signup.host.users[name].home / ".family" / "run.lock").open("a", encoding="utf-8")
+            assert run_lock.lock_file(held)
+            running.append(held)
+        return run_own(name, argv, stdin)
+
+    def the_run_ends(seconds):
+        waits.append(seconds)
+        running.pop().close()
+    monkeypatch.setattr(signup.host, "run_own", run_as_it_starts)
+    monkeypatch.setattr(server, "time", SimpleNamespace(monotonic=time.monotonic, sleep=the_run_ends))
+    code = signup.invite(Recipient("parent@example.com", "fi"))
+
+    r = submit(signup, code)
+
+    assert r.status == 200 and said("en", "sent", time="21:00") in text(r), text(r)
+    assert waits == [server.BUSY_PAUSE] and len(signup.store.households()) == 1
 
 
 def test_a_full_hour_starts_over_at_its_first_least_taken_slot(signup):

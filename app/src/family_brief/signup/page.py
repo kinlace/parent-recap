@@ -579,9 +579,10 @@ class Site:
 
 def form(language: str, typed: Typed, towns: list[str], error: str | None = None,
          sites: list[Site] | None = None, picked: str = "") -> str:
-    """The first step: what to call the family, the Wilma sign-in, the Recipients and when
-    the Brief should come. The town field offers each of `towns`, and under it the town's Wilma `sites` are listed to pick from,
-    `picked` the one checked, since a town may have several (#1072)."""
+    """The first step: what to call the family, the Wilma sign-in, the Recipients and when the
+    Brief should come. The town field offers each of `towns`, and under it the town's Wilma
+    `sites` are listed to pick from, `picked` the one checked, since a town may have several
+    (#1072)."""
     t = TEXT[language]
     # The first row is the family's own address, never "another": a form that starts empty
     # shows it and an optional one under it (#1335).

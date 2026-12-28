@@ -234,7 +234,7 @@ def test_the_hosted_version_never_reads_whatsapp_and_says_so(harness, whatsapp_o
     assert payload_message_ids(harness) == ["1001"]
     assert whatsapp_archived(harness) == []
     assert coverage_line(harness) == (
-        "📥 Read tonight: Gmail 1 message · MyClub 0 events · Wilma 0 messages\n"
+        "📥 Read today: Gmail 1 message · MyClub 0 events · Wilma 0 messages\n"
         "WhatsApp and Calendar links aren't read in the hosted version.")
     assert "whatsapp" not in harness.lookback_hours
 
@@ -269,7 +269,7 @@ def test_groups_picked_without_a_pairing_are_not_read_since_whatsapp_last_was(ha
     assert harness.run() == 0
 
     assert coverage_line(harness).endswith(
-        "\n⚠️ WhatsApp not read since Sat 26 Sep 21:00 (needs a new pairing). Tonight's Brief may be incomplete.")
+        "\n⚠️ WhatsApp not read since Sat 26 Sep 21:00 (needs a new pairing). Today's Brief may be incomplete.")
     # Still behind, so the first run after the pairing reaches back to then.
     assert harness.state()["source_caught_up_at"]["whatsapp"] == (NOW - timedelta(days=1)).isoformat()
 
@@ -286,12 +286,12 @@ def not_connected_for(harness, hours: int | None) -> None:
 
 @pytest.mark.parametrize("language, line", [
     ("en", "⚠️ WhatsApp hasn't connected since Sat 26 Sep 15:00, so class group messages may be missing "
-           "(update Parent Recap, or ask us through Parent Recap Check). Tonight's Brief may be incomplete."),
+           "(update Parent Recap, or ask us through Parent Recap Check). Today's Brief may be incomplete."),
     ("zh", "⚠️ WhatsApp 自 9月26日 周六 15:00 起一直没连上，可能漏了班级群的消息（请更新 Parent Recap，"
            "或通过 Parent Recap Check 联系我们），今天的日报可能缺这一块。"),
     ("fi", "⚠️ WhatsApp ei ole saanut yhteyttä la 26.9. klo 15.00 jälkeen, joten luokan ryhmien viestejä voi "
            "puuttua (päivitä Parent Recap tai kysy meiltä Parent Recap Checkin kautta). "
-           "Tämäniltaisesta koosteesta voi puuttua jotain."),
+           "Tämänpäiväisesta koosteesta voi puuttua jotain."),
 ])
 def test_a_link_a_day_without_a_connection_says_so_in_the_brief(harness, whatsapp_only, language, line):
     caught_up_last_night(harness)
@@ -332,7 +332,7 @@ def test_a_link_whatsapp_ended_says_only_that_it_needs_a_new_pairing(harness):
     assert harness.run() == 0
 
     assert coverage_line(harness).endswith(
-        "\n⚠️ WhatsApp not read since Sat 26 Sep 08:30 (needs a new pairing). Tonight's Brief may be incomplete.")
+        "\n⚠️ WhatsApp not read since Sat 26 Sep 08:30 (needs a new pairing). Today's Brief may be incomplete.")
     assert "connected" not in coverage_line(harness)
 
 

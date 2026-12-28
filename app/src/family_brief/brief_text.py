@@ -239,7 +239,7 @@ EN = BriefText(
     household="Household",
     who=("Mom", "Dad", "Either"),
     re_reminder="(Reminder) ",
-    read_tonight="📥 Read tonight: {counts}",
+    read_tonight="📥 Read today: {counts}",
     messages=Plural("{n} message", "{n} messages"),
     events=Plural("{n} event", "{n} events"),
     messages_with_events=Plural("{n} message", "{n} messages"),
@@ -249,17 +249,17 @@ EN = BriefText(
     partly_read_since="{source} only partly read since {when} ({reason})",
     not_connected_since="{source} hasn't connected since {when}, so class group messages may be missing "
                         "(update Parent Recap, or ask us through Parent Recap Check)",
-    may_be_incomplete="⚠️ {missed}. Tonight's Brief may be incomplete.",
+    may_be_incomplete="⚠️ {missed}. Today's Brief may be incomplete.",
     missed_sep=", ",
     permission_denied="macOS permission denied",
     login_failed="login failed",
-    unreachable="couldn't be reached tonight, and the maintainers know",
+    unreachable="couldn't be reached today, and the maintainers know",
     message_unreadable="a message couldn't be read",
     needs_pairing="needs a new pairing",
     not_hosted=Plural("{sources} isn't read in the hosted version.",
                       "{sources} aren't read in the hosted version."),
     sources_sep=" and ",
-    nothing_read="⚠️ No Source could be read tonight, so there is no Digest. Their messages will be "
+    nothing_read="⚠️ No Source could be read today, so there is no Digest. Their messages will be "
                  "in the first Brief after they can be read again.",
     source_problem="• {source}: {reason}. {fix}",
     fix_login="Tell {assistant} “re-authorize {source}” to fix it.",
@@ -268,7 +268,7 @@ EN = BriefText(
     fix_unreachable="There's nothing for you to do.",
     fix_other="If the Mac was offline, this fixes itself. If it happens again, tell {assistant} "
               "“check Parent Recap”.",
-    still_failing="⚠️ There is nothing new to tell tonight, but something may be missing: Parent Recap still "
+    still_failing="⚠️ There is nothing new to tell today, but something may be missing: Parent Recap still "
                   "can't read everything. Once it can, the next Brief will include the messages it missed, up "
                   "to a week back.",
     failing_source="• {problem}. {fix}",
@@ -277,26 +277,26 @@ EN = BriefText(
                      "you connect it again. Never put your password in an email.",
     hosted_fix_other="This may fix itself. If it happens again, write to {address}.",
     hosted_fix_failing="Write to {address} and we'll find out why.",
-    fallback_header="⚠️ Tonight's Digest could not be written, so here are the raw messages "
+    fallback_header="⚠️ Today's Digest could not be written, so here are the raw messages "
                     "(all of them are in Parent Recap's archive):",
-    fallback_spent="⚠️ Tonight's Digest could not be written: the Gateway Key has used up today's credit. "
-                   "It comes back within a day, in time for tomorrow evening's Brief. Here are the raw "
+    fallback_spent="⚠️ Today's Digest could not be written: the Gateway Key has used up today's credit. "
+                   "It comes back within a day, in time for tomorrow's Brief. Here are the raw "
                    "messages (all of them are in Parent Recap's archive):",
     fallback_slept="⚠️ The Digest still couldn't be written after your computer woke up, so here are the raw "
                    "messages (all of them are in Parent Recap's archive):",
     unsorted="Unsorted",
     fallback_count=" ({count})",
     fallback_more="  …{n} more in the archive",
-    reply_incomplete="⚠️ {assistant}'s reply tonight was cut off, so this Brief may be missing some items. "
-                     "All of tonight's messages are in Parent Recap's archive.",
-    hosted_fallback_header="⚠️ Tonight's Digest could not be written, so here is a list of the messages instead. "
+    reply_incomplete="⚠️ {assistant}'s reply today was cut off, so this Brief may be missing some items. "
+                     "All of today's messages are in Parent Recap's archive.",
+    hosted_fallback_header="⚠️ Today's Digest could not be written, so here is a list of the messages instead. "
                            "Read them in full where they came from. If this happens again, write to {address}.",
-    hosted_fallback_spent="⚠️ Tonight's Digest could not be written: today's AI credit is used up. It comes back "
-                          "within a day, in time for tomorrow evening's Brief. Here is a list of the messages "
+    hosted_fallback_spent="⚠️ Today's Digest could not be written: today's AI credit is used up. It comes back "
+                          "within a day, in time for tomorrow's Brief. Here is a list of the messages "
                           "instead. Read them in full where they came from.",
     hosted_fallback_more="  …{n} more in {source}",
-    hosted_reply_incomplete="⚠️ {assistant}'s reply tonight was cut off, so this Brief may be missing some items. "
-                            "Check tonight's messages where they came from. If this happens again, write to "
+    hosted_reply_incomplete="⚠️ {assistant}'s reply today was cut off, so this Brief may be missing some items. "
+                            "Check today's messages where they came from. If this happens again, write to "
                             "{address}.",
     slept="💤 Your computer went to sleep while making this Brief, so it was finished when you opened it.",
     caught_up="💤 Your computer was off at the last Brief time, so this Brief was sent when it came back on. "
@@ -317,7 +317,7 @@ EN = BriefText(
                    "computer, so it is waiting for you. {asks} To install it, open Parent Recap Settings "
                    "and press Update now.",
     message_time="{month:02}-{day:02} {hour:02}:{minute:02}",
-    translation_failed="⚠️ Tonight's Brief couldn't be translated, so here it is as it was written.",
+    translation_failed="⚠️ Today's Brief couldn't be translated, so here it is as it was written.",
     held_back="🔒 Held-back messages",
     held_back_note="These messages looked sensitive, such as health, support, bullying or child welfare, "
                    "so they were not sent to {assistant}. Read them where they came from.",
@@ -396,7 +396,7 @@ ZH = BriefText(
     household="全家",
     who=("妈妈", "爸爸", "任一"),
     re_reminder="（再提醒）",
-    read_tonight="📥 今晚读取：{counts}",
+    read_tonight="📥 今天读取：{counts}",
     messages=Plural("{n} 条", "{n} 条"),
     events=Plural("{n} 个日程", "{n} 个日程"),
     messages_with_events=Plural("{n} 条消息", "{n} 条消息"),
@@ -410,19 +410,19 @@ ZH = BriefText(
     missed_sep="，",
     permission_denied="macOS 权限被拒绝",
     login_failed="登录失败",
-    unreachable="今晚连不上，维护人员已经知道",
+    unreachable="今天连不上，维护人员已经知道",
     message_unreadable="有一条消息读不出来",
     needs_pairing="需要重新关联设备",
     not_hosted=Plural("托管版不读取 {sources}。", "托管版不读取 {sources}。"),
     sources_sep=" 和 ",
-    nothing_read="⚠️ 今晚所有信息源都没读到，所以没有摘要。等它们恢复后，这些消息会出现在下一份日报里。",
+    nothing_read="⚠️ 今天所有信息源都没读到，所以没有摘要。等它们恢复后，这些消息会出现在下一份日报里。",
     source_problem="• {source}：{reason}。{fix}",
     fix_login="跟 {assistant} 说「重新授权 {source}」即可修复。",
     fix_permission="跟 {assistant} 说「Parent Recap 读不了 {source}」即可修复。",
     fix_pairing="跟 {assistant} 说「重新关联 {source}」即可修复。",
     fix_unreachable="你这边什么都不用做。",
     fix_other="如果当时 Mac 没联网，会自己恢复。如果再次出现，跟 {assistant} 说「检查 Parent Recap」。",
-    still_failing="⚠️ 今晚没有新内容，但可能有遗漏：仍有信息源没读到。等恢复后，漏掉的消息会出现在下一份日报里，"
+    still_failing="⚠️ 今天没有新内容，但可能有遗漏：仍有信息源没读到。等恢复后，漏掉的消息会出现在下一份日报里，"
                   "最多补回最近一周的消息。",
     failing_source="• {problem}。{fix}",
     fix_failing="跟 {assistant} 说「检查 Parent Recap」，查一下原因。",
@@ -430,18 +430,18 @@ ZH = BriefText(
     hosted_fix_other="可能会自己恢复。如果再次出现，请写信给 {address}。",
     hosted_fix_failing="请写信给 {address}，我们来查原因。",
     fallback_header="⚠️ 今日 LLM 总结失败，以下是原始消息清单（详见 Parent Recap 的归档）：",
-    fallback_spent="⚠️ 今晚没能写摘要：Gateway Key 今天的额度已用完，一天之内会恢复，赶得上明晚的日报。"
+    fallback_spent="⚠️ 今天没能写摘要：Gateway Key 当天的额度已用完，一天之内会恢复，赶得上明天的日报。"
                    "以下是原始消息清单（详见 Parent Recap 的归档）：",
     fallback_slept="⚠️ 电脑醒来后 LLM 总结仍然失败，以下是原始消息清单（详见 Parent Recap 的归档）：",
     unsorted="未分类",
     fallback_count="（{count}）",
     fallback_more="  …另外 {n} 条，见归档",
-    reply_incomplete="⚠️ 今晚 {assistant} 的回复不完整，这份日报可能漏了几条。今晚的原始消息都在 Parent Recap 的归档里。",
-    hosted_fallback_header="⚠️ 今晚没能写出摘要，先列出收到的消息，全文请到原处查看。如果再次出现，请写信给 {address}。",
-    hosted_fallback_spent="⚠️ 今晚没能写出摘要：今天的 AI 额度已用完，一天之内会恢复，赶得上明晚的日报。"
+    reply_incomplete="⚠️ 今天 {assistant} 的回复不完整，这份日报可能漏了几条。今天的原始消息都在 Parent Recap 的归档里。",
+    hosted_fallback_header="⚠️ 今天没能写出摘要，先列出收到的消息，全文请到原处查看。如果再次出现，请写信给 {address}。",
+    hosted_fallback_spent="⚠️ 今天没能写出摘要：当天的 AI 额度已用完，一天之内会恢复，赶得上明天的日报。"
                           "先列出收到的消息，全文请到原处查看。",
     hosted_fallback_more="  …另外 {n} 条，请在 {source} 里查看",
-    hosted_reply_incomplete="⚠️ 今晚 {assistant} 的回复不完整，这份日报可能漏了几条。请到原处查看今晚的消息。"
+    hosted_reply_incomplete="⚠️ 今天 {assistant} 的回复不完整，这份日报可能漏了几条。请到原处查看今天的消息。"
                             "如果再次出现，请写信给 {address}。",
     slept="💤 生成这份日报时电脑进入了休眠，所以它是你打开电脑后才完成的。",
     caught_up="💤 上次日报时间电脑没开，所以这份是开机后补发的，包含从那以后的消息。",
@@ -456,7 +456,7 @@ ZH = BriefText(
     update_waiting="🔄 Parent Recap 有新版本 {version} 了。安装它需要你在电脑前操作，所以它在等你来安装。{asks}"
                    "要安装的话，打开 Parent Recap Settings，点“立即更新”。",
     message_time="{month:02}-{day:02} {hour:02}:{minute:02}",
-    translation_failed="⚠️ 今晚的日报没能翻译成功，下面是原文。",
+    translation_failed="⚠️ 今天的日报没能翻译成功，下面是原文。",
     held_back="🔒 未交给 AI 的消息",
     held_back_note="这些消息看起来涉及健康、特殊支持、霸凌或儿童保护等敏感内容，所以没有交给 {assistant}。请到原处查看。",
     held_back_open="打开原文",
@@ -527,7 +527,7 @@ FI = BriefText(
     household="Koko perhe",
     who=("Äiti", "Isä", "Kumpi tahansa"),
     re_reminder="(Muistutus) ",
-    read_tonight="📥 Luettu tänä iltana: {counts}",
+    read_tonight="📥 Luettu tänään: {counts}",
     messages=Plural("{n} viesti", "{n} viestiä"),
     events=Plural("{n} tapahtuma", "{n} tapahtumaa"),
     messages_with_events=Plural("{n} viesti", "{n} viestiä"),
@@ -537,37 +537,37 @@ FI = BriefText(
     partly_read_since="{source} on luettu vain osittain {when} lähtien ({reason})",
     not_connected_since="{source} ei ole saanut yhteyttä {when} jälkeen, joten luokan ryhmien viestejä voi "
                         "puuttua (päivitä Parent Recap tai kysy meiltä Parent Recap Checkin kautta)",
-    may_be_incomplete="⚠️ {missed}. Tämäniltaisesta koosteesta voi puuttua jotain.",
+    may_be_incomplete="⚠️ {missed}. Tämänpäiväisesta koosteesta voi puuttua jotain.",
     missed_sep=", ",
     permission_denied="macOS ei antanut käyttöoikeutta",
     login_failed="kirjautuminen epäonnistui",
-    unreachable="siihen ei saatu tänä iltana yhteyttä, ja ylläpitäjät tietävät asiasta",
+    unreachable="siihen ei saatu tänään yhteyttä, ja ylläpitäjät tietävät asiasta",
     needs_pairing="laite on linkitettävä uudelleen",
     not_hosted=Plural("{sources} ei ole mukana ylläpidetyssä versiossa.",
                       "{sources} eivät ole mukana ylläpidetyssä versiossa."),
     sources_sep=" ja ",
-    fallback_header="⚠️ Tämäniltaista yhteenvetoa ei saatu kirjoitettua, joten tässä ovat viestit sellaisenaan "
+    fallback_header="⚠️ Tämänpäiväista yhteenvetoa ei saatu kirjoitettua, joten tässä ovat viestit sellaisenaan "
                     "(kaikki ovat tallessa Parent Recapin arkistossa):",
-    fallback_spent="⚠️ Tämäniltaista yhteenvetoa ei saatu kirjoitettua: gateway-avaimen tämän päivän "
-                   "kiintiö on käytetty. Se nollautuu huomiseen mennessä, joten huomisillan kooste kirjoitetaan "
+    fallback_spent="⚠️ Tämänpäiväista yhteenvetoa ei saatu kirjoitettua: gateway-avaimen "
+                   "päiväkiintiö on käytetty. Se nollautuu huomiseen mennessä, joten huominen kooste kirjoitetaan "
                    "normaalisti. Tässä ovat viestit sellaisenaan (kaikki ovat tallessa Parent Recapin arkistossa):",
     fallback_slept="⚠️ Yhteenvetoa ei saatu kirjoitettua vielä senkään jälkeen, kun tietokone heräsi, joten tässä "
                    "ovat viestit sellaisenaan (kaikki ovat tallessa Parent Recapin arkistossa):",
     unsorted="Muut viestit",
     fallback_count=" ({count})",
     fallback_more="  …arkistossa vielä {n} lisää",
-    reply_incomplete="⚠️ {assistant}-avustajan vastaus jäi tänä iltana kesken, joten koosteesta voi puuttua "
-                     "joitakin kohtia. Kaikki tämäniltaiset viestit ovat tallessa Parent Recapin arkistossa.",
-    hosted_fallback_header="⚠️ Tämäniltaista yhteenvetoa ei saatu kirjoitettua, joten tässä on lista viesteistä. "
+    reply_incomplete="⚠️ {assistant}-avustajan vastaus jäi tänään kesken, joten koosteesta voi puuttua "
+                     "joitakin kohtia. Kaikki tämänpäiväiset viestit ovat tallessa Parent Recapin arkistossa.",
+    hosted_fallback_header="⚠️ Tämänpäiväista yhteenvetoa ei saatu kirjoitettua, joten tässä on lista viesteistä. "
                            "Voit lukea ne kokonaan alkuperäisessä lähteessä. Jos ongelma toistuu, kirjoita "
                            "osoitteeseen {address}.",
-    hosted_fallback_spent="⚠️ Tämäniltaista yhteenvetoa ei saatu kirjoitettua: tekoälyn tämän päivän kiintiö on "
-                          "käytetty. Se nollautuu huomiseen mennessä, joten huomisillan kooste kirjoitetaan "
+    hosted_fallback_spent="⚠️ Tämänpäiväista yhteenvetoa ei saatu kirjoitettua: tekoälyn päiväkiintiö on "
+                          "käytetty. Se nollautuu huomiseen mennessä, joten huominen kooste kirjoitetaan "
                           "normaalisti. Tässä on lista viesteistä. Voit lukea ne kokonaan alkuperäisessä "
                           "lähteessä.",
     hosted_fallback_more="  …lähteessä {source} vielä {n} lisää",
-    hosted_reply_incomplete="⚠️ {assistant}-avustajan vastaus jäi tänä iltana kesken, joten koosteesta voi puuttua "
-                            "joitakin kohtia. Tarkista tämäniltaiset viestit alkuperäisestä lähteestä. Jos "
+    hosted_reply_incomplete="⚠️ {assistant}-avustajan vastaus jäi tänään kesken, joten koosteesta voi puuttua "
+                            "joitakin kohtia. Tarkista tämänpäiväiset viestit alkuperäisestä lähteestä. Jos "
                             "ongelma toistuu, kirjoita osoitteeseen {address}.",
     slept="💤 Tietokone meni lepotilaan tämän koosteen tekemisen aikana, joten kooste valmistui vasta, kun avasit sen.",
     caught_up="💤 Tietokone ei ollut päällä edellisen koosteen aikaan, joten tämä kooste lähetettiin, kun se "
@@ -588,7 +588,7 @@ FI = BriefText(
                    "tietokoneen ääressä, joten se odottaa sinua. {asks} Asenna se avaamalla Parent Recap "
                    "Settings ja painamalla Päivitä nyt.",
     message_unreadable="yhtä viestiä ei voitu lukea",
-    nothing_read="⚠️ Yhtäkään lähdettä ei voitu lukea tänä iltana, joten yhteenvetoa ei ole. Lähteiden viestit "
+    nothing_read="⚠️ Yhtäkään lähdettä ei voitu lukea tänään, joten yhteenvetoa ei ole. Lähteiden viestit "
                  "tulevat mukaan ensimmäiseen koosteeseen, kun lähteet saadaan taas luettua.",
     source_problem="• {source}: {reason}. {fix}",
     fix_login="Voit korjata tämän kirjoittamalla {assistant}-avustajalle ”valtuuta {source} uudelleen”.",
@@ -598,7 +598,7 @@ FI = BriefText(
     fix_unreachable="Sinun ei tarvitse tehdä mitään.",
     fix_other="Jos Macissa ei ollut verkkoyhteyttä, tämä korjaantuu itsestään. Jos ongelma toistuu, kirjoita "
               "{assistant}-avustajalle ”tarkista Parent Recap”.",
-    still_failing="⚠️ Tänä iltana ei ole uutta kerrottavaa, mutta jotain voi puuttua: Parent Recap ei vieläkään "
+    still_failing="⚠️ Tänään ei ole uutta kerrottavaa, mutta jotain voi puuttua: Parent Recap ei vieläkään "
                   "pysty lukemaan kaikkea. Kun lukeminen taas onnistuu, väliin jääneet viestit tulevat "
                   "seuraavaan koosteeseen, enintään viikon ajalta.",
     failing_source="• {problem}. {fix}",
@@ -609,7 +609,7 @@ FI = BriefText(
     hosted_fix_other="Tämä voi korjaantua itsestään. Jos ongelma toistuu, kirjoita osoitteeseen {address}.",
     hosted_fix_failing="Kirjoita osoitteeseen {address}, niin selvitämme syyn.",
     message_time="{day}.{month}. klo {hour}.{minute:02}",
-    translation_failed="⚠️ Tämäniltaista koostetta ei saatu käännettyä, joten tässä se on alkuperäisellä kielellä.",
+    translation_failed="⚠️ Tämänpäiväista koostetta ei saatu käännettyä, joten tässä se on alkuperäisellä kielellä.",
     held_back="🔒 Viestit, joita tekoäly ei nähnyt",
     held_back_note="Nämä viestit vaikuttivat arkaluonteisilta (esimerkiksi terveyteen, oppimisen tukeen, "
                    "kiusaamiseen tai lastensuojeluun liittyviltä), joten niitä ei lähetetty "
