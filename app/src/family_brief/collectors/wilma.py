@@ -529,10 +529,11 @@ def _collect_exams(state: State, wilmas: _Wilmas | None = None, kids: list[Kid] 
     """Each upcoming exam in Wilma's exam list within EXAM_DAYS_AHEAD days, as a Message and a
     calendar event (ADR 0040). The Message comes twice at most: the first evening it is seen, and
     again the evening before the school day it falls on, unless a Hosted Household's Brief told it
-    first that same day (#1410), so a Brief cites it like any other Wilma item; its header carries the date, as the timetable's does. The event comes every evening, so
-    the .ics and Google Calendar take it the first evening, as Eepos's events. It is known by its
-    exam id, not its date, so a moved exam replaces itself in the calendar. Its day and time are
-    in `tz`, the Household's zone."""
+    first that same day (#1410), so a Brief cites it like any other Wilma item; its header carries
+    the date, as the timetable's does. The event comes every evening, so the .ics and Google
+    Calendar take it the first evening, as Eepos's events. It is known by its exam id, not its date,
+    so a moved exam replaces itself in the calendar. Its day and time are in `tz`, the Household's
+    zone."""
     payload = _run_or_log(["exams", "--limit", "30"])
     if payload is None:
         return [], []
