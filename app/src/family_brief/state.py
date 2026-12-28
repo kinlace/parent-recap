@@ -4,10 +4,11 @@ import copy
 import json
 import os
 import tempfile
-import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Mapping
+
+from . import whole_file
 
 # How long after the parents were told that a Source keeps failing they are told again (#1343).
 FAILING_TOLD_EVERY = timedelta(days=7)
@@ -149,6 +150,23 @@ class State:
             if datetime.fromisoformat(v["created_at"]) > cutoff
         }
 
+    def save_unseen(self, read_back_to: Mapping[str, datetime]) -> None:
+        """Save all but the seen marks made since loading, which stay in memory for a later save(),
+        so a run that gets no further has the next one collect those Messages again.
+        `read_back_to` is how far back each Source that gave some was read: the next lookback
+        reaches there too, though the Source was caught up since, or never."""
+        marked = self._data
+        self._data = {**marked, "seen_message_ids": copy.deepcopy(self._loaded_seen)}
+        behind = dict(marked.get("source_caught_up_at", {}))
+        for source, at in read_back_to.items():
+            caught_up_at = self.caught_up_at(source)
+            behind[source] = (min(at, caught_up_at) if caught_up_at else at).isoformat()
+        self._data["source_caught_up_at"] = behind
+        try:
+            self.save()
+        finally:
+            self._data = marked
+
     def save(self) -> None:
         self._prune()
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -158,12 +176,8 @@ class State:
                                          prefix=f"{self.path.name}.", suffix=".partial",
                                          delete=False) as f:
             f.write(json.dumps(self._data, indent=2, ensure_ascii=False))
-        for attempt in range(50):
-            try:
-                os.replace(f.name, self.path)
-                return
-            except PermissionError:  # Windows, while another process has the file open
-                if attempt == 49:
-                    os.unlink(f.name)
-                    raise
-                time.sleep(0.02)
+        try:
+            whole_file.put(Path(f.name), self.path)
+        except PermissionError:
+            os.unlink(f.name)
+            raise
