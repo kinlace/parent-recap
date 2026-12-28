@@ -35,6 +35,8 @@ test = [
     # Runs the slow layers on every core: python -m pytest -n auto (#509).
     "pytest-xdist>=3.8",
     "time-machine>=2.14",
+    # Makes up the calendars of the property tests and shrinks one that fails (#1399).
+    "hypothesis>=6.150",
     # Drives the setup page in a real browser (ADR 0024). Its Chromium is a separate download:
     # python -m playwright install --only-shell chromium
     "playwright>=1.50",
