@@ -329,10 +329,22 @@ def _read(cfg: Config, options: Options, io: IO, state: State, started: datetime
                  archive.has_re_reminder(earlier, today, cfg.re_reminders),
                  any(e.start.date() == tomorrow for e in direct_events))
     read.week_days = week_ahead.week_after(started.date())
+    if (cfg.hosted and not options.first and not options.dry_run
+            and _delivered_on(cfg, state, started.date())):
+        # Told already: a sign-up's first Brief on a Sunday may come before that day's evening
+        # run, which would send the same week again as a second Brief (#1410).
+        read.week_days = []
     if read.week_days:
         read.week_nights = io.earlier_nights(cfg, today)
         read.week = _week(cfg, read, Brief(), [])
     return read
+
+
+def _delivered_on(cfg: Config, state: State, day: date) -> bool:
+    """Whether a Brief reached a Recipient on `day`, in the Household's zone."""
+    zone = ZoneInfo(cfg.timezone)
+    return any((at := state.delivered_at(r.address)) and at.astimezone(zone).date() == day
+               for r in cfg.email.to)
 
 
 def _not_connected(cfg: Config, coverage: dict[str, dict]) -> None:

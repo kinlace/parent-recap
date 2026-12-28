@@ -71,6 +71,31 @@ def test_the_week_ahead_is_only_on_sunday(harness):
     assert harness.sent == []
 
 
+def test_a_sunday_s_first_brief_tells_the_week_and_the_evening_s_run_doesn_t_repeat_it(harness):
+    """A family that signs up on a Sunday before its Brief's time gets the first Brief, then the
+    evening run: one with nothing new sends no second Brief with the same week (#1410)."""
+    harness.config["hosted"] = True
+    harness.config["summary_language"] = "en"
+    harness.source_fakes["wilma"].answers = {("exams",): exams({**EXAM, "date": "2026-10-01"})}
+    with time_machine.travel(NOW - timedelta(hours=5), tick=False):
+        assert harness.run("--first-brief", "--lookback-hours", "72") == 0
+    [first] = harness.sent
+    assert "Koe: Historia" in week_part(first.text, "🗓️ Next week:")
+
+    assert harness.run() == 0
+    assert harness.sent == [first]
+
+    one_new_message(harness, "wilma")  # and one that came since is told without the week
+    assert harness.run() == 0
+    [_, evening] = harness.sent
+    assert "🗓️" not in evening.text
+
+    with time_machine.travel(NOW + timedelta(days=7), tick=False):  # the next Sunday has its own
+        harness.source_fakes["wilma"].answers = {("exams",): exams({**EXAM, "date": "2026-10-08"})}
+        assert harness.run() == 0
+    assert "Koe: Historia" in week_part(harness.sent[-1].text, "🗓️ Next week:")
+
+
 def test_a_brief_that_never_reached_the_parents_adds_nothing(harness):
     a_quiet_sunday(harness)
     harness.write_archive(LAST_WEEK, earlier_brief(delivered=False))
