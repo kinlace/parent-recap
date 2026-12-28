@@ -428,6 +428,7 @@ def test_an_occurrence_a_change_skips_or_repeats_can_be_taken_away(zone, before,
     assert found == [_utc(expected[0]), _utc(expected[2])]
 
 
+# The run that found this bug couldn't open an issue, so the reason gives the title its issue is to have.
 @pytest.mark.parametrize("change", ["removed", "cancelled"])
 @pytest.mark.parametrize("zone, before, day, clock, expected", REPEATED + [
     pytest.param(*param.values, id=param.id, marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
