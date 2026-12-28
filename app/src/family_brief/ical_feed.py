@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 from dateutil.rrule import rrulestr
+from dateutil.tz import resolve_imaginary
 from icalendar import Calendar, Event
 from icalendar.prop import vRecur
 
@@ -72,10 +73,12 @@ def download(url: str, what: str = "the calendar link") -> str:
 
 def _as_utc(value: date, home: tzinfo) -> datetime:
     """The moment in UTC of a feed's `value`: a day is its midnight in `home`, and a time with no
-    zone is one there."""
+    zone is one there. A time a daylight saving change skips has the offset from before it (RFC
+    5545, 3.3.5), also in a zone the feed defines itself, which would give the one from after."""
     if not isinstance(value, datetime):
         value = datetime.combine(value, time(0))
-    return (value if value.tzinfo else value.replace(tzinfo=home)).astimezone(timezone.utc)
+    value = value if value.tzinfo else value.replace(tzinfo=home)
+    return resolve_imaginary(value).astimezone(timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -262,9 +265,9 @@ class _Clock:
 
     def is_any(self, start: datetime, values: list[Any]) -> bool:
         """Whether the occurrence at the local `start` is one of `values`; a date is any that day.
-        A time on this clock is compared as the clock shows it, and one in another zone, such as
-        UTC, by its moment: a daylight saving change can skip `start`, and no moment has that time,
-        or repeat it, and two do."""
+        A time in this clock's zone, or in none, is compared as the clock shows it, and an all-day
+        event's by its day. A time in another zone, such as UTC, is compared by its moment, since
+        the clock never shows a `start` that a daylight saving change skips."""
         def is_it(value: Any) -> bool:
             if not isinstance(value, datetime):
                 return value == start.date()

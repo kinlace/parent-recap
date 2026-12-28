@@ -410,11 +410,11 @@ def test_a_time_a_change_skips_is_an_hour_later_and_one_it_repeats_is_the_first(
 
 
 def _without_the_day_of_the_change(zone: str, before: str, clock: str, change: str, original: str,
-                                   tzid: str | None = None) -> list[datetime.datetime]:
+                                   floating: bool = False) -> list[datetime.datetime]:
     """What is given of three days' events whose second is removed or cancelled, by the feed's
-    `original` time of it. They are in `zone`, unless `tzid` says otherwise ("" is floating)."""
-    tzid = f";TZID={zone}" if tzid is None else tzid
-    whole = ["UID:1", f"DTSTART{tzid}:{before}T{clock}", "RRULE:FREQ=DAILY;COUNT=3"]
+    `original` time of it. They are in `zone`, or `floating` and read there."""
+    start = "DTSTART" if floating else f"DTSTART;TZID={zone}"
+    whole = ["UID:1", f"{start}:{before}T{clock}", "RRULE:FREQ=DAILY;COUNT=3"]
     vevents = ([[*whole, f"EXDATE{original}"]] if change == "removed" else
                [whole, ["UID:1", f"RECURRENCE-ID{original}", f"DTSTART{original}", "STATUS:CANCELLED"]])
     now = datetime.datetime.strptime(before, "%Y%m%d").replace(tzinfo=datetime.timezone.utc)
@@ -439,17 +439,50 @@ def test_an_occurrence_a_change_skips_or_repeats_can_be_taken_away_by_its_utc_ti
 
 
 @pytest.mark.parametrize("change", ["removed", "cancelled"])
-@pytest.mark.parametrize("tzid", ["", ";TZID={zone}"], ids=["floating-event", "zoned-event"])
+@pytest.mark.parametrize("floating", [True, False], ids=["floating-event", "zoned-event"])
 @pytest.mark.parametrize("zone, before, day, clock, expected", SKIPPED + REPEATED)
 def test_an_occurrence_a_change_skips_or_repeats_can_be_taken_away_by_a_floating_time(
-        zone, before, day, clock, expected, tzid, change):
-    found = _without_the_day_of_the_change(zone, before, clock, change, f":{day}T{clock}", tzid.format(zone=zone))
+        zone, before, day, clock, expected, floating, change):
+    found = _without_the_day_of_the_change(zone, before, clock, change, f":{day}T{clock}", floating)
 
     assert found == [_utc(expected[0]), _utc(expected[2])]
 
 
-# Every hour from 02:30 to 05:30 in Helsinki. On March 29 its 03:30 is the same moment as its 04:30,
-# and on October 25 its 03:30 is the first of the two that day (00:30 UTC).
+# Helsinki's clock under a name only the feed itself explains.
+OWN_ZONE = """BEGIN:VTIMEZONE
+TZID:Our school
+BEGIN:STANDARD
+DTSTART:16010101T040000
+RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10
+TZOFFSETFROM:+0300
+TZOFFSETTO:+0200
+END:STANDARD
+BEGIN:DAYLIGHT
+DTSTART:16010101T030000
+RRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3
+TZOFFSETFROM:+0200
+TZOFFSETTO:+0300
+END:DAYLIGHT
+END:VTIMEZONE
+"""
+
+
+@pytest.mark.parametrize("before, day, expected", [
+    pytest.param(param.values[1], param.values[2], param.values[4], id=param.id)
+    for param in (SKIPPED[0], REPEATED[0])])
+def test_a_time_a_change_skips_or_repeats_in_a_timezone_the_feed_defines(before, day, expected):
+    def starts(*lines: str) -> list[datetime.datetime]:
+        text = _feed([["UID:1", f"DTSTART;TZID=Our school:{before}T033000", "RRULE:FREQ=DAILY;COUNT=3", *lines]])
+        text = text.replace("VERSION:2.0\n", "VERSION:2.0\n" + OWN_ZONE)
+        return [e.start for e in _upcoming(text, _utc(expected[0]), "Europe/Helsinki")]
+    assert starts() == [_utc(t) for t in expected]
+    for original in (f";TZID=Our school:{day}T033000", f":{_utc(expected[1]):%Y%m%dT%H%M%SZ}"):
+        assert starts(f"EXDATE{original}") == [_utc(expected[0]), _utc(expected[2])]
+
+
+# Every hour from 02:30 to 05:30 in Helsinki, and what is left, in UTC. On March 29 its 03:30 is the
+# same moment as its 04:30. On October 25 its 03:30 is the first of the two that day (00:30 UTC), so
+# 01:30 UTC is none of them.
 @pytest.mark.parametrize("day, original, expected", [
     ("20260329", ";TZID=Europe/Helsinki:20260329T033000", ["00:30", "01:30", "02:30"]),
     ("20260329", ";TZID=Europe/Helsinki:20260329T043000", ["00:30", "01:30", "02:30"]),
