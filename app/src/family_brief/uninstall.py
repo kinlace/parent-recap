@@ -44,7 +44,8 @@ NPM_CI = {*own_node.NPM_FILES, "node_modules"}
 # #975; on Windows that put the package in node_modules, with npm's wrappers for each of its
 # commands beside it (_npm_made).
 WILMA_FOLDER = {"bin", "lib", "etc", "share"} | NPM_CI
-DATED = re.compile(r"^\d{4}-\d{2}-\d{2}\.(md|raw\.json)$")  # an archived Brief and its messages
+# An archived Brief and its messages, and what a run killed while writing them left.
+DATED = re.compile(r"^\d{4}-\d{2}-\d{2}\.(md|raw\.json)(\.partial)?$")
 MARKETPLACE = "kinlace"
 
 

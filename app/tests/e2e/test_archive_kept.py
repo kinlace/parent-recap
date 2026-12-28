@@ -88,6 +88,17 @@ def test_a_hosted_household_s_archive_older_than_30_days_is_deleted_after_the_ru
     assert (harness.archive_dir / "logs" / "run-now-stderr.log").read_bytes() == b""
 
 
+def test_what_a_run_killed_while_writing_its_archive_left_goes_with_its_day(harness):
+    hosted(harness)
+    an_old_archive(harness)
+    for day in (KEPT_DAY, GONE_DAY):
+        (harness.archive_dir / f"{day}.raw.json.partial").write_text('{"messages": [')
+
+    assert harness.run() == 0
+
+    assert [p.name for p in harness.archive_dir.glob("*.partial")] == [f"{KEPT_DAY}.raw.json.partial"]
+
+
 def test_the_program_s_log_lines_carry_their_date():
     # The evening job's log is one file it appends to every night: only a dated line can go.
     said = subprocess.run(

@@ -7,7 +7,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from .. import held_back, languages
+from .. import held_back, languages, whole_file
 from ..brief import ActionItem, Brief, EarlierBrief, KidSection, RunNotes, from_archive, to_archive
 from ..brief_text import PRODUCT_NAME, BriefText
 from ..collectors.base import Message
@@ -30,7 +30,7 @@ def write(cfg: Config, date_str: str, messages: list[Message], brief: Brief, not
 
     # A Hosted Household's archive keeps a Held-back Message only as the Brief lists it (ADR 0057).
     held = set(notes.held_back or []) if cfg.hosted else set()
-    json_path.write_text(json.dumps(
+    raw = json.dumps(
         {
             # With its zone, so the Agent Connector's as_of says it as every other time (#1222).
             "generated_at": datetime.now(ZoneInfo(cfg.timezone)).isoformat(timespec="seconds"),
@@ -40,11 +40,25 @@ def write(cfg: Config, date_str: str, messages: list[Message], brief: Brief, not
             "delivered": delivered,
         },
         ensure_ascii=False, indent=2,
-    ), encoding="utf-8")
-
+    )
     md = _render_markdown(languages.text(cfg, cfg.brief_language()), date_str, brief, calendar_created, messages)
-    md_path.write_text(md, encoding="utf-8")
+    _write_whole({json_path: raw, md_path: md})
     return md_path
+
+
+def _write_whole(texts: dict[Path, str]) -> None:
+    """Writes each file's text, all of them beside their places first, so a full disk or a run that
+    stops leaves no half evening under its own name (#1402)."""
+    partials = {path: path.with_name(f"{path.name}.partial") for path in texts}
+    try:
+        for path, text in texts.items():
+            partials[path].write_text(text, encoding="utf-8")
+        for path, partial in partials.items():
+            whole_file.put(partial, path)
+    except BaseException:
+        for partial in partials.values():
+            partial.unlink(missing_ok=True)
+        raise
 
 
 def brief_markdown(cfg: Config, date_str: str, brief: Brief, calendar_created: list[dict]) -> str:
@@ -181,8 +195,9 @@ def earlier_nights(cfg: Config, today: str, days: int = NIGHTS_BACK) -> list[Ear
     return out
 
 
-# An evening's Brief and its messages, or a weekend's Picks, named by the day they are for.
-_DATED = re.compile(r"^(\d{4}-\d{2}-\d{2})\.(md|raw\.json|json)$")
+# An evening's Brief and its messages, or a weekend's Picks, named by the day they are for, and what
+# a run killed while writing them (_write_whole) left.
+_DATED = re.compile(r"^(\d{4}-\d{2}-\d{2})\.(md|raw\.json|json)(?:\.partial)?$")
 # A log line as the program's logging starts it (__main__); the lines after it without one, such as
 # a traceback's, are its own.
 _LOGGED_AT = re.compile(rb"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})")

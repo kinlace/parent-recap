@@ -239,7 +239,16 @@ def catch_up_lookback(cfg: Config, state: State) -> None:
             log.info("%s lookback widened to %d hours to cover undelivered nights", source, hours)
 
 
-NETWORK_WAIT = 5 * 60  # a Mac's Wi-Fi can take minutes to come back after a wake (#1207)
+def _read_back_to(cfg: Config, read: _Read) -> dict[str, datetime]:
+    """How far back tonight's run read each Source that gave it Messages, of those that read back a
+    number of hours."""
+    gave = {m.source for m in read.messages}
+    started = read.started.astimezone(timezone.utc)
+    return {source: started - timedelta(hours=source_cfg.lookback_hours)
+            for source, source_cfg in _windows(cfg) if source in gave}
+
+
+NETWORK_WAIT = 5 * 60 # a Mac's Wi-Fi can take minutes to come back after a wake (#1207)
 
 
 def wait_for_network(timeout_seconds: int = NETWORK_WAIT, probe_host: str = "api.anthropic.com") -> None:
@@ -958,19 +967,24 @@ def _run(cfg: Config, options: Options, io: IO, caught_up: bool,
     if email_sent:
         for e in night.ics_events:
             state.mark_event_created(calendar_action.event_hash(e), "ics")
+    # Saved before the archive, so a run that sent the Brief and then failed isn't caught up with a
+    # second Brief (#776). The failure still shows in the log and last-run.json.
+    state.mark_run_now()
     if delivered:
-        state.mark_caught_up_now(read=read.coverage, behind=_behind(read.coverage))
         _update_told(cfg, options, night.update)
+        # Its Messages count as seen only once the archive, which later evenings' reminders come
+        # from, is written: until then the next run tells them again rather than lose one (#1402).
+        state.save_unseen(_read_back_to(cfg, read))
     else:
         # Nobody saw tonight's Brief: leave its Messages unseen so tomorrow's Brief picks them up.
         log.warning("Brief not delivered; its messages will be collected again next run")
         state.forget_new_seen_messages()
-    # Saved before the archive, so a run that sent the Brief and then failed isn't caught up with a
-    # second Brief (#776). The failure still shows in the log and last-run.json.
-    state.mark_run_now()
-    state.save()
+        state.save()
     md_path = io.write_archive(cfg, night.date, read.messages, night.brief, written.notes, night.created, delivered)
     log.info("Archive written to %s", md_path)
+    if delivered:
+        state.mark_caught_up_now(read=read.coverage, behind=_behind(read.coverage))
+        state.save()
     # A first Brief a Recipient didn't get fails, so the sign-up isn't said to have sent it.
     return _Ended(1 if options.first and not everyone else 0, "sent" if delivered else None)
 

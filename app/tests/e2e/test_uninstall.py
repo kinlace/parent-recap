@@ -411,6 +411,8 @@ def test_confirmed_with_the_archive_removed_leaves_nothing_of_parent_recap(harne
     weekend = harness.archive_dir / "weekend_events"
     weekend.mkdir()
     (weekend / "2026-09-26.md").write_text("picks\n")
+    # What a run killed while writing its archive leaves (#1402).
+    (harness.archive_dir / "2026-09-26.raw.json.partial").write_text('{"messages": [')
 
     assert uninstall(harness, "--confirm", "--remove-archive") == 0
 
