@@ -495,12 +495,11 @@ def test_on_quiet_nights_the_second_evening_tells_it_and_its_news_comes_when_it_
     assert_nothing_private(harness, case, caplog)
 
 
-@pytest.mark.parametrize("error", [requests.ReadTimeout, requests.ConnectionError])
-def test_social_schools_sign_in_page_timing_out_is_not_told_as_a_refused_password(evenings, harness, error):
+def test_social_schools_sign_in_page_timing_out_is_not_told_as_a_refused_password(evenings, harness):
     # Its host name, login.socialschools.eu, was once taken for a failed login (#1406).
     evenings.run(0, dict.fromkeys(CASES, "ab"))
-    fails = Fails(answers("socialschools", socialschools.AUTHORIZE, error("no answer")),
-                  f"login.socialschools.eu didn't answer ({error.__name__})")
+    fails = Fails(answers("socialschools", socialschools.AUTHORIZE, requests.ReadTimeout("read timed out")),
+                  "login.socialschools.eu didn't answer (ReadTimeout)")
     with pytest.MonkeyPatch.context() as mp:
         fails.breaks(harness, mp)
         first, _ = evenings.run(1, {})

@@ -371,6 +371,7 @@ def test_night_no_source_could_be_read(golden, language):
 
 @pytest.mark.parametrize("error", [
     "login.socialschools.eu didn't answer (ReadTimeout)",
+    "login.socialschools.eu didn't answer (ConnectionError)",
     "login.socialschools.eu answered HTTP 503",
     "a sign-in didn't work at login.example.nl: login.example.nl didn't answer (ReadTimeout) "
     "[the sign-in as login@example.nl]",
