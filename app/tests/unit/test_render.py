@@ -369,6 +369,33 @@ def test_night_no_source_could_be_read(golden, language):
     check(golden, f"nothing_read.{language}", mail)
 
 
+@pytest.mark.parametrize("error", [
+    "login.socialschools.eu didn't answer (ReadTimeout)",
+    "login.socialschools.eu answered HTTP 503",
+    "a sign-in didn't work at login.example.nl: login.example.nl didn't answer (ReadTimeout) "
+    "[the sign-in as login@example.nl]",
+    "HTTPSConnectionPool(host='login.example.fi', port=443): Max retries exceeded with url: /auth/login?next=/",
+    "GET https://example.fi/login timed out",
+    "https://example.fi/auth/login_failed: HTTP 500",
+    "my-login.example.fi: OSError",
+])
+def test_login_in_a_host_name_or_a_url_is_not_a_refused_password(error):
+    assert render.problem(error) == "other"
+
+
+@pytest.mark.parametrize("error", [
+    "b'[AUTHENTICATIONFAILED] Invalid credentials (Failure)'",
+    "login failed at login.socialschools.eu",
+    "login failed at login.socialschools.eu: no password in the Keychain",
+    "a sign-in didn't work at espoo.eepos.fi: login failed at espoo.eepos.fi [the sign-in as parent@example.com]",
+    "wilma messages list failed: login_failed: Wilma didn't accept the saved login (has the password changed?).",
+    "Wilma login failed",
+    "wilma messages list failed: not_logged_in: No saved Wilma login. Run `wilma login`, or set WILMA_TENANT.",
+])
+def test_a_failed_login_is_told_as_one_whatever_host_it_names(error):
+    assert render.problem(error) == "login"
+
+
 STILL_FAILING = {  # each kind of line: a login, one Message, a part of a Source, a pairing
     "gmail": {**NOTHING_READ["gmail"], "since": "2026-09-26T21:00:00+03:00"},
     "wilma": {"count": 0, "error": "a message couldn't be read: wilma 77 (KeyError)",

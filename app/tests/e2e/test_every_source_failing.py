@@ -319,7 +319,7 @@ CASES: dict[str, Case] = {
                            "espoonvarhaiskasvatus.fi's calendar wasn't JSON"),
     }, lambda h: [EVAKA_PASSWORD, *h.source_fakes["evaka"]._sessions]),
     "socialschools": Case(with_socialschools, serve_socialschools, {
-        # Its API, not its sign-in page, which the Brief gets wrong: see the known bugs below.
+        # Its API. Its sign-in page timing out has a test of its own below.
         TIMES_OUT: Fails(answers("socialschools", "useraccounts/current", requests.ReadTimeout("read timed out")),
                          "api.socialschools.eu didn't answer (ReadTimeout)"),
         REFUSED: Fails(password_changed(socialschools.secret_name(SOCIALSCHOOLS_USERNAME)), "login failed"),
@@ -495,22 +495,24 @@ def test_on_quiet_nights_the_second_evening_tells_it_and_its_news_comes_when_it_
     assert_nothing_private(harness, case, caplog)
 
 
-# ── Known bugs the table found, each to be fixed in an issue of its own
-# The run that found them couldn't open issues, so a reason without a number gives the title its issue is to have.
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "render.problem takes the \"login\" in the host name login.socialschools.eu for a refused password. Found in "
-    "#1400; its issue: \"Social Schools' sign-in page timing out is told as a refused password\""))
-def test_social_schools_sign_in_page_timing_out_is_not_told_as_a_refused_password(evenings, harness):
+@pytest.mark.parametrize("error", [requests.ReadTimeout, requests.ConnectionError])
+def test_social_schools_sign_in_page_timing_out_is_not_told_as_a_refused_password(evenings, harness, error):
+    # Its host name, login.socialschools.eu, was once taken for a failed login (#1406).
     evenings.run(0, dict.fromkeys(CASES, "ab"))
-    fails = Fails(answers("socialschools", socialschools.AUTHORIZE, requests.ReadTimeout("read timed out")),
-                  "login.socialschools.eu didn't answer (ReadTimeout)")
+    fails = Fails(answers("socialschools", socialschools.AUTHORIZE, error("no answer")),
+                  f"login.socialschools.eu didn't answer ({error.__name__})")
     with pytest.MonkeyPatch.context() as mp:
         fails.breaks(harness, mp)
-        [email], _ = evenings.run(1, dict.fromkeys(CASES, "ab"))
+        first, _ = evenings.run(1, {})
+        [short], _ = evenings.run(2, {})  # the short Brief, which says what to do about it
 
-    assert says(email.text, "socialschools", fails), email.text
+    assert first == []
+    assert says(short.text, "socialschools", fails), short.text
+    assert "login failed" not in short.text and "re-authorize" not in short.text
 
+
+# ── Known bugs the table found, each to be fixed in an issue of its own
+# The run that found them couldn't open issues, so a reason without a number gives the title its issue is to have.
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
     "linked_device.records fails on the whole store when one line stops in the middle of a letter, and nothing "
