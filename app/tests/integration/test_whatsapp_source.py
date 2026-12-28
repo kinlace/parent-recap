@@ -92,6 +92,51 @@ def test_the_store_keeps_a_week_and_a_day_and_drops_older_records_and_broken_lin
     assert lines[-1] == '{"id": "4", "group_id"'
 
 
+def test_a_line_cut_in_the_middle_of_a_letter_is_left_out_and_pruned_once_complete(home, tmp_path):
+    before, after = (record(id, NOW - timedelta(hours=1), text) for id, text in (("1", "Ennen"), ("4", "Jälkeen")))
+    whole = json.dumps(record("2", NOW - timedelta(hours=1), "Ä"), ensure_ascii=False).encode()
+    not_utf_8 = whole.replace("Ä".encode(), "Ä".encode()[:1])  # a record but for that letter
+    cut = whole[:whole.index("Ä".encode()) + 1]
+    state = State(tmp_path / "state.json")
+    stored(before)
+    with linked_device.store().open("ab") as f:
+        f.write(not_utf_8 + b"\n" + cut)
+
+    assert bodies(whatsapp.collect(config(CLASS), state, []).messages) == ["Ennen"]
+    assert linked_device.store().read_bytes().endswith(b"\n" + cut)  # follow may still be writing it
+
+    with linked_device.store().open("ab") as f:
+        f.write(b"\n" + json.dumps(after).encode() + b"\n")
+
+    assert bodies(whatsapp.collect(config(CLASS), state, []).messages) == ["Jälkeen"]
+    assert [json.loads(line) for line in linked_device.store().read_bytes().splitlines()] == [before, after]
+
+
+def test_a_line_read_while_it_is_written_is_given_once_it_is_whole(home, tmp_path):
+    whole = json.dumps(record("1", NOW - timedelta(hours=1), "Äiti tulee"), ensure_ascii=False).encode() + b"\n"
+    middle = whole.index("Ä".encode()) + 1
+    state = State(tmp_path / "state.json")
+    stored()
+    with linked_device.store().open("ab") as f:
+        f.write(whole[:middle])
+
+    assert bodies(whatsapp.collect(config(CLASS), state, []).messages) == []
+
+    with linked_device.store().open("ab") as f:
+        f.write(whole[middle:])
+
+    assert bodies(whatsapp.collect(config(CLASS), state, []).messages) == ["Äiti tulee"]
+
+
+def test_a_record_written_whole_keeps_its_text_exactly(home):
+    # JSON leaves U+2028 and U+0085, which str.splitlines ends a line at, as they are, and so does follow.
+    text = "Äiti, öljyä ja 家长会 🏫\u2028toinen rivi\x85kolmas\nneljäs"
+    linked_device.folder().mkdir(parents=True, exist_ok=True)
+    linked_device.store().write_bytes(json.dumps(record("1", NOW, text), ensure_ascii=False).encode() + b"\n")
+
+    assert [r["text"] for r in linked_device.records()] == [text]
+
+
 def test_only_records_inside_the_lookback_in_time_order_with_their_real_time(tmp_path):
     at = datetime(2026, 9, 27, 15, 42, 7, tzinfo=timezone.utc)
     records = [record("4", at, "Tonight"),

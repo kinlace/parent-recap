@@ -196,17 +196,6 @@ def whatsapp_link_ends(h: Any, mp: pytest.MonkeyPatch) -> None:
     mp.setattr(linked_device, "status_file", lambda: ended)
 
 
-def whatsapp_line_half_written(h: Any, mp: pytest.MonkeyPatch) -> None:
-    """The store read while its last line is being written, up to the middle of a letter."""
-    store = h.home / "half-written.jsonl"
-
-    def keep(*records: dict[str, Any]) -> None:
-        lines = "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in records).encode()
-        store.write_bytes(lines[:lines.rindex("Ä".encode()) + 1])
-    mp.setattr(linked_device, "store", lambda: store)
-    mp.setattr(h.source_fakes["whatsapp"], "keep", keep)
-
-
 def serve_eepos(h: Any, news: list[News]) -> None:
     """Each a is a lesson and each b a cancelled one, which is a Message."""
     h.sources["eepos"] = [eepos_entry(n.text("eepos"), n.event().date().isoformat(), students=(12,),
@@ -296,7 +285,8 @@ CASES: dict[str, Case] = {
         REFUSED: Fails(whatsapp_link_ends, "needs a new pairing"),
         DROPS: "the evening run has no connection to WhatsApp to lose: the Linked Device has, and a day "
                "without one is said in the Brief (test_nightly_whatsapp.py)",
-        UNPARSEABLE: Fails(whatsapp_line_half_written, "'utf-8' codec can't decode"),
+        UNPARSEABLE: "a line of the store that can't be parsed is left out and the others are read (#1407; "
+                     "test_whatsapp_source.py)",
     }, lambda h: []),  # its pairing's keys are the Linked Device's own, which the run never reads
     "eepos": Case(with_eepos, serve_eepos, {
         TIMES_OUT: Fails(answers("eepos", ("emo", eepos.SIGN_IN), requests.ReadTimeout("read timed out")),
@@ -510,13 +500,6 @@ def test_social_schools_sign_in_page_timing_out_is_not_told_as_a_refused_passwor
     assert "login failed" not in short.text and "re-authorize" not in short.text
 
 
-# ── Known bugs the table found, each to be fixed in an issue of its own
-# The run that found them couldn't open issues, so a reason without a number gives the title its issue is to have.
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-    "linked_device.records fails on the whole store when one line stops in the middle of a letter, and nothing "
-    "ever prunes that line. Found in #1400; its issue: \"One WhatsApp line cut in the middle of a letter stops "
-    "WhatsApp for good\""))
 def test_whatsapp_s_later_messages_come_though_the_linked_device_was_stopped_writing_one(evenings):
     evenings.run(0, dict.fromkeys(CASES, "ab"))
     with linked_device.store().open("ab") as store:

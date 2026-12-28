@@ -220,19 +220,20 @@ def _private_folder(path: Path) -> None:
 
 
 def records() -> list[dict[str, Any]]:
-    """The store's records. A line that isn't a record, such as one follow is still writing, is
-    left out."""
+    """The store's records. A line that isn't a record, such as one follow is still writing or was
+    stopped writing, maybe in the middle of a letter, is left out."""
     try:
-        lines = store().read_text(encoding="utf-8").splitlines()
+        # Only "\n" ends a line: text may hold others str.splitlines ends one at, such as U+2028.
+        lines = store().read_bytes().split(b"\n")
     except FileNotFoundError:
         return []
     return [r for r in (_record(line) for line in lines) if r is not None]
 
 
-def _record(line: str) -> dict[str, Any] | None:
+def _record(line: bytes) -> dict[str, Any] | None:
     try:
-        record = json.loads(line)
-    except ValueError:
+        record = json.loads(line.decode("utf-8"))
+    except ValueError:  # not JSON, or not UTF-8
         return None
     if not isinstance(record, dict) or not isinstance(record.get("timestamp"), (int, float)) \
             or record.get("id") is None:
@@ -256,8 +257,7 @@ def prune(longest_lookback_hours: int) -> int:
     cutoff = (datetime.now(timezone.utc) - timedelta(hours=longest_lookback_hours) - PRUNE_MARGIN).timestamp()
     complete, _, unfinished = read.rpartition(b"\n")
     lines = complete.split(b"\n") if complete else []
-    kept = [line for line in lines if (r := _record(line.decode("utf-8", "replace"))) is not None
-            and r["timestamp"] >= cutoff]
+    kept = [line for line in lines if (r := _record(line)) is not None and r["timestamp"] >= cutoff]
     if len(kept) == len(lines):
         return 0
     partial = path.with_name(f"{path.name}.{os.getpid()}.partial")
