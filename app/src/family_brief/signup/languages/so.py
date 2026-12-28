@@ -28,6 +28,7 @@ TEXT = {
     "no_wilma_hint": "Haddii dugsiga carruurtaadu uusan isticmaalin Wilma, meelaha Wilma ka tag iyagoo bannaan, halkanna ku qor magaca ilmo kasta. Markaas warbixintu waxay akhrisaa jadwallada MyClub ee kooxahooda, Eepos-ka dugsiga muusikada ama eVaka-da xannaanada, oo aad ku dari doonto marka xigta.",
     "kid": "Magaca ilmaha",
     "myclub_needed": "MyClub",
+    "next": "Marka xigta: eVaka, Eepos iyo MyClub, haddii qoyskaagu isticmaalo.",
     "submit": "Sii wad",
     "myclub": "MyClub (ikhtiyaari)",
     "myclub_hint": "Haddii kooxda ilmuhu isticmaasho MyClub, halkan ku dheji xiriirka jadwalka ilmaha ee MyClub (wuxuu ku bilaabmaa webcal:// ama https://), markaas tababarrada iyo ciyaarahuna waxay ku jiri doonaan warbixinta. MyClub ma isticmaashid? Ka tag iyagoo bannaan oo riix Dhammaad.",

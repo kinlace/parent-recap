@@ -28,6 +28,7 @@ TEXT = {
     "no_wilma_hint": "Çocuklarınızın okulu Wilma kullanmıyorsa Wilma alanlarını boş bırakın ve buraya her çocuğun adını yazın. Bu durumda özet, sonraki adımda ekleyeceğiniz kulüplerin MyClub takvimlerini, müzik okulunun Eepos'unu veya kreşin eVaka'sını okur.",
     "kid": "Çocuğun adı",
     "myclub_needed": "MyClub",
+    "next": "Sonraki adım: aileniz kullanıyorsa eVaka, Eepos ve MyClub.",
     "submit": "Devam",
     "myclub": "MyClub (isteğe bağlı)",
     "myclub_hint": "Çocuğun kulübü MyClub kullanıyorsa, çocuğun MyClub'daki takvim bağlantısını yapıştırın (webcal:// veya https:// ile başlar). Böylece antrenmanlar ve maçlar da özete girer. MyClub kullanmıyor musunuz? Alanları boş bırakıp Tamam düğmesine basın.",

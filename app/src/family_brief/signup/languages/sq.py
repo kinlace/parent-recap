@@ -28,6 +28,7 @@ TEXT = {
     "no_wilma_hint": "Nëse shkolla e fëmijëve tuaj nuk përdor Wilma, lërini bosh fushat e Wilma-s dhe shkruani këtu emrin e çdo fëmije. Atëherë përmbledhja lexon kalendarët MyClub të klubeve të tyre, Eepos-in e shkollës së muzikës ose eVaka-n e kopshtit, që i shtoni më pas.",
     "kid": "Emri i fëmijës",
     "myclub_needed": "MyClub",
+    "next": "Hapi tjetër: eVaka, Eepos dhe MyClub, nëse familja juaj i përdor.",
     "submit": "Vazhdo",
     "myclub": "MyClub (opsionale)",
     "myclub_hint": "Nëse klubi i fëmijës përdor MyClub, ngjisni lidhjen e kalendarit të fëmijës nga MyClub (fillon me webcal:// ose https://), dhe stërvitjet e ndeshjet vijnë edhe në përmbledhje. Nuk përdorni MyClub? Lërini bosh dhe shtypni Gati.",
