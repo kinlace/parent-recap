@@ -113,8 +113,8 @@ def test_a_translation_without_the_group_digest_sends_that_recipient_the_origina
     assert "💬 3B parents\n- 家长们在商量十二月的班级聚会" in en.text
 
 
-FAILED_EN = "⚠️ Tonight's Brief couldn't be translated, so here it is as it was written."
-FAILED_ZH = "⚠️ 今晚的日报没能翻译成功，下面是原文。"
+FAILED_EN = "⚠️ Today's Brief couldn't be translated, so here it is as it was written."
+FAILED_ZH = "⚠️ 今天的日报没能翻译成功，下面是原文。"
 
 
 def with_note(email, note: str) -> tuple[str, str]:
@@ -251,8 +251,8 @@ def test_without_the_model_each_recipient_gets_the_raw_list_in_their_language(ha
 
     zh, en = harness.sent
     assert zh.text.startswith("👨‍👩‍👧‍👦 Parent Recap 9月27日 周日\n\n⚠️ 今日 LLM 总结失败")
-    assert en.text.startswith("👨‍👩‍👧‍👦 Parent Recap Sun 27 Sep\n\n⚠️ Tonight's Digest could not be written")
-    assert "Read tonight: Gmail 2 messages" in en.text
+    assert en.text.startswith("👨‍👩‍👧‍👦 Parent Recap Sun 27 Sep\n\n⚠️ Today's Digest could not be written")
+    assert "Read today: Gmail 2 messages" in en.text
     assert len(harness.model_calls) == 1  # no translation call to a model that just failed
 
 

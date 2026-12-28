@@ -528,8 +528,8 @@ def _collect_exams(state: State, wilmas: _Wilmas | None = None, kids: list[Kid] 
                    tz: str | None = None) -> tuple[list[Message], list[CalendarEvent]]:
     """Each upcoming exam in Wilma's exam list within EXAM_DAYS_AHEAD days, as a Message and a
     calendar event (ADR 0040). The Message comes twice at most: the first evening it is seen, and
-    again the evening before the school day it falls on, so a Brief cites it like any other Wilma
-    item; its header carries the date, as the timetable's does. The event comes every evening, so
+    again the evening before the school day it falls on, unless a Hosted Household's Brief told it
+    first that same day (#1410), so a Brief cites it like any other Wilma item; its header carries the date, as the timetable's does. The event comes every evening, so
     the .ics and Google Calendar take it the first evening, as Eepos's events. It is known by its
     exam id, not its date, so a moved exam replaces itself in the calendar. Its day and time are
     in `tz`, the Household's zone."""
@@ -570,7 +570,8 @@ def _collect_exams(state: State, wilmas: _Wilmas | None = None, kids: list[Kid] 
             eve_key = f"{first_key}:eve"
             if not state.has_seen_message("wilma", first_key):
                 key, reminder = first_key, False
-            elif day == next_school_day and not state.has_seen_message("wilma", eve_key):
+            elif (day == next_school_day and not state.has_seen_message("wilma", eve_key)
+                  and not _told_today(state, first_key, today)):
                 key, reminder = eve_key, True
             else:
                 continue
@@ -602,6 +603,14 @@ def _collect_exams(state: State, wilmas: _Wilmas | None = None, kids: list[Kid] 
             state.mark_message_seen("wilma", key)
     log.info("wilma exams: %d to tell, %d in the calendar", len(results), len(events))
     return results, events
+
+
+def _told_today(state: State, first_key: str, today: date) -> bool:
+    """Whether a Hosted Household's Brief sent earlier `today` told the exam for the first time, so
+    it needs no reminder the same day (#1410)."""
+    first = state.seen_at("wilma", first_key)
+    return (state.told_on(today) is not None and first is not None
+            and first.astimezone().date() == today)
 
 
 def _exam_event(key: str, student: dict, day: Any, start: Any, title: str, topic: Any,

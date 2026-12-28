@@ -1,18 +1,20 @@
 """The Week Ahead on Sunday's evening Brief, end to end (#1037, ADR 0053): made from the archive,
 tonight's Brief and tonight's Sources without a model call, each thing once, only on a Sunday,
 sent on a quiet Sunday too, and translated in the translation call that already runs, with the
-earlier evenings' Third Parties as placeholders. The pinned "now" (2026-09-27) is a Sunday.
+earlier evenings' Third Parties as placeholders. A Hosted Household's first Brief and that day's
+evening run tell the week, and tomorrow's events and exams, only once (#1410). The pinned "now" (2026-09-27) is a Sunday.
 Assertions are on what leaves the system: the email, the model's prompts."""
 from __future__ import annotations
 
 import json
 from datetime import timedelta
 
+import pytest
 import time_machine
 
-from conftest import NOW
+from conftest import NOW, myclub_event
 from nights import PARTNER_EN, caught_up_last_night
-from test_source_failures import one_new_message, the_model_says_something  # noqa: F401 (autouse)
+from test_source_failures import SAYS_SOMETHING, one_new_message, the_model_says_something  # noqa: F401 (autouse)
 from test_wilma_source import EXAM, exams
 
 # An evening a week ago whose Brief reached the parents: an Action Item due this Friday, a
@@ -93,6 +95,68 @@ def test_a_sunday_s_first_brief_tells_the_week_and_the_evening_s_run_doesn_t_rep
     with time_machine.travel(NOW + timedelta(days=7), tick=False):  # the next Sunday has its own
         harness.source_fakes["wilma"].answers = {("exams",): exams({**EXAM, "date": "2026-10-08"})}
         assert harness.run() == 0
+    assert "Koe: Historia" in week_part(harness.sent[-1].text, "🗓️ Next week:")
+
+
+FIRST = ("--first-brief", "--lookback-hours", "72")
+
+
+@pytest.mark.parametrize("now", [NOW, NOW + timedelta(days=1)], ids=["sunday", "monday"])
+@pytest.mark.parametrize("what", ["practice", "exam"])
+def test_tomorrow_told_by_the_first_brief_isn_t_told_again_the_same_day(harness, now, what):
+    """A family that picks an hour soon after it signs up gets one mail about tomorrow (#1410)."""
+    harness.config["hosted"] = True
+    tomorrow = (now + timedelta(days=1)).date().isoformat()
+
+    def practice(n: str, hour: int):
+        return myclub_event(n, f"Practice {n}", f"{tomorrow}T{hour}:00:00+00:00", f"{tomorrow}T{hour + 1}:00:00+00:00")
+    if what == "practice":
+        harness.sources["myclub"] = [practice("mc-1", 15)]
+    else:
+        harness.source_fakes["wilma"].answers = {("exams",): exams({**EXAM, "date": tomorrow})}
+    with time_machine.travel(now - timedelta(minutes=10), tick=False):
+        assert harness.run(*FIRST) == 0
+    [first] = harness.sent
+    asked = len(harness.model_calls)
+
+    with time_machine.travel(now, tick=False):
+        assert harness.run() == 0
+        assert harness.sent == [first] and len(harness.model_calls) == asked
+
+        harness.sources["myclub"] = [practice("mc-1", 15), practice("mc-2", 17)]
+        assert harness.run() == 0  # one the club added since is still told
+    assert len(harness.sent) == 2 and "Practice mc-2" in harness.model_prompt()
+
+
+def test_tomorrow_is_told_the_same_day_when_the_model_failed_in_the_first_brief(harness):
+    harness.config["hosted"] = True
+    harness.sources["myclub"] = [myclub_event("mc-1", "Practice", "2026-09-28T15:00:00+00:00",
+                                              "2026-09-28T16:00:00+00:00")]
+    says, harness.model_reply = harness.model_reply, "not JSON"
+    with time_machine.travel(NOW - timedelta(minutes=10), tick=False):
+        assert harness.run(*FIRST) == 0
+
+    harness.model_reply = says
+    assert harness.run() == 0
+
+    assert len(harness.sent) == 2
+
+
+def test_a_saturday_s_brief_sent_after_midnight_leaves_sunday_its_week(harness):
+    harness.config["hosted"] = True
+    harness.config["summary_language"] = "en"
+    harness.source_fakes["wilma"].answers = {("exams",): exams({**EXAM, "date": "2026-10-01"})}
+    with time_machine.travel(NOW - timedelta(hours=21, minutes=5), tick=False) as clock:  # 23:55
+        def slowly(prompt: str) -> dict:
+            clock.shift(timedelta(minutes=10))
+            return SAYS_SOMETHING
+        harness.model_reply = [slowly]
+        assert harness.run() == 0
+    assert len(harness.sent) == 1
+
+    harness.model_reply = SAYS_SOMETHING
+    assert harness.run() == 0
+
     assert "Koe: Historia" in week_part(harness.sent[-1].text, "🗓️ Next week:")
 
 

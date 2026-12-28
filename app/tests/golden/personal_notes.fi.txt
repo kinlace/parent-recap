@@ -45,7 +45,7 @@ ke 30.9.
 to 1.10.
 • klo 9.00 3B:n retki Nuuksioon · Luokan retki; mukaan eväät ja sadevarusteet (gmail) (Mia)
 
-📥 Luettu tänä iltana: Gmail 2 viestiä · MyClub 1 tapahtuma · Wilma 1 viesti · WhatsApp 2 viestiä
+📥 Luettu tänään: Gmail 2 viestiä · MyClub 1 tapahtuma · Wilma 1 viesti · WhatsApp 2 viestiä
 
 Parent Recap, joka toimii omalla tietokoneellasi
 Muuta asetuksia: https://github.com/kinlace/parent-recap/blob/stable/README.fi.md#change-settings

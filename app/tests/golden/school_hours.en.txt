@@ -5,7 +5,7 @@
 
 🕒 Mia, Mon 28 Sep: 8:15–12:00 (normally 8:15–14:00)
 
-📥 Read tonight: Gmail 1 message · MyClub 0 events · Wilma 1 message · WhatsApp 0 messages
+📥 Read today: Gmail 1 message · MyClub 0 events · Wilma 1 message · WhatsApp 0 messages
 
 Parent Recap, running on your own computer
 Change settings: https://github.com/kinlace/parent-recap/blob/stable/README.md#change-settings

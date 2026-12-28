@@ -47,7 +47,7 @@ def test_a_model_busy_all_evening_gives_the_usual_brief(night):
     assert night.run() == 0
 
     [email] = night.sent
-    assert "Tonight's Digest could not be written" in email.text
+    assert "Today's Digest could not be written" in email.text
 
 
 def test_the_setup_page_preview_waits_less_than_the_evening_run(night, capsys):

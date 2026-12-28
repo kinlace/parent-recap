@@ -74,7 +74,7 @@ def test_failing_source_adds_coverage_warning(harness):
     assert harness.run() == 0
 
     [email] = harness.sent
-    coverage = ("📥 今晚读取：Gmail 0 条 · MyClub 1 个日程 · Wilma 1 条 · WhatsApp 0 条\n"
+    coverage = ("📥 今天读取：Gmail 0 条 · MyClub 1 个日程 · Wilma 1 条 · WhatsApp 0 条\n"
                 "⚠️ Gmail 没读到（登录失败），WhatsApp 没读到（macOS 权限被拒绝），今天的日报可能缺这一块。")
     assert without_unread_note(email.text).endswith("\n\n" + coverage)
     assert coverage.replace("\n", "<br>") in email.html
@@ -88,10 +88,10 @@ def test_failing_source_adds_coverage_warning_in_english(harness):
     assert harness.run() == 0
 
     [email] = harness.sent
-    coverage = ("📥 Read tonight: Gmail 0 messages · MyClub 0 events · Wilma 1 message · WhatsApp 2 messages\n"
+    coverage = ("📥 Read today: Gmail 0 messages · MyClub 0 events · Wilma 1 message · WhatsApp 2 messages\n"
                 "⚠️ Gmail not read (login failed), MyClub not read (MyClub fetch failed for Mia: "
                 "example.myclub.fi: RuntimeError). "
-                "Tonight's Brief may be incomplete.")
+                "Today's Brief may be incomplete.")
     assert without_unread_note(email.text).endswith("\n\n" + coverage)
     assert escape(coverage).replace("\n", "<br>") in email.html
 
@@ -114,20 +114,20 @@ def test_failing_model_sends_rule_based_fallback(harness, golden, language):
 # header of a failed Digest, of one the day's credit ran out for, and the line for the messages left out,
 # which must read right for a single one too.
 HOSTED_FALLBACK = {
-    "en": ("⚠️ Tonight's Digest could not be written, so here is a list of the messages instead. Read them in "
+    "en": ("⚠️ Today's Digest could not be written, so here is a list of the messages instead. Read them in "
            "full where they came from. If this happens again, write to hello@parentrecap.com.",
-           "⚠️ Tonight's Digest could not be written: today's AI credit is used up. It comes back within a day, "
-           "in time for tomorrow evening's Brief. Here is a list of the messages instead. Read them in full "
+           "⚠️ Today's Digest could not be written: today's AI credit is used up. It comes back within a day, "
+           "in time for tomorrow's Brief. Here is a list of the messages instead. Read them in full "
            "where they came from.",
            "  …1 more in Wilma"),
-    "zh": ("⚠️ 今晚没能写出摘要，先列出收到的消息，全文请到原处查看。如果再次出现，请写信给 hello@parentrecap.com。",
-           "⚠️ 今晚没能写出摘要：今天的 AI 额度已用完，一天之内会恢复，赶得上明晚的日报。先列出收到的消息，"
+    "zh": ("⚠️ 今天没能写出摘要，先列出收到的消息，全文请到原处查看。如果再次出现，请写信给 hello@parentrecap.com。",
+           "⚠️ 今天没能写出摘要：当天的 AI 额度已用完，一天之内会恢复，赶得上明天的日报。先列出收到的消息，"
            "全文请到原处查看。",
            "  …另外 1 条，请在 Wilma 里查看"),
-    "fi": ("⚠️ Tämäniltaista yhteenvetoa ei saatu kirjoitettua, joten tässä on lista viesteistä. Voit lukea ne "
+    "fi": ("⚠️ Tämänpäiväista yhteenvetoa ei saatu kirjoitettua, joten tässä on lista viesteistä. Voit lukea ne "
            "kokonaan alkuperäisessä lähteessä. Jos ongelma toistuu, kirjoita osoitteeseen hello@parentrecap.com.",
-           "⚠️ Tämäniltaista yhteenvetoa ei saatu kirjoitettua: tekoälyn tämän päivän kiintiö on käytetty. Se "
-           "nollautuu huomiseen mennessä, joten huomisillan kooste kirjoitetaan normaalisti. Tässä on lista "
+           "⚠️ Tämänpäiväista yhteenvetoa ei saatu kirjoitettua: tekoälyn päiväkiintiö on käytetty. Se "
+           "nollautuu huomiseen mennessä, joten huominen kooste kirjoitetaan normaalisti. Tässä on lista "
            "viesteistä. Voit lukea ne kokonaan alkuperäisessä lähteessä.",
            "  …lähteessä Wilma vielä 1 lisää"),
 }
@@ -261,7 +261,7 @@ def test_config_without_summary_language_gets_an_english_brief(harness):
     assert harness.run() == 0
 
     [email] = harness.sent
-    assert email.text.startswith("👨‍👩‍👧‍👦 Parent Recap Sun 27 Sep\n\n⚠️ Tonight's Digest could not be written")
+    assert email.text.startswith("👨‍👩‍👧‍👦 Parent Recap Sun 27 Sep\n\n⚠️ Today's Digest could not be written")
     assert "Write every text value in the JSON in English" in harness.model_calls[0].system_prompt
 
 
@@ -280,7 +280,7 @@ def test_model_reply_that_is_a_json_list_sends_rule_based_fallback(harness):
 # ── Odd-shaped replies (#91): each still makes a Brief with every item the model got right. How
 # normalise shapes each reply is in tests/unit/test_summarize_normalise.py.
 
-CUT_OFF_ZH = "⚠️ 今晚 Claude 的回复不完整，这份日报可能漏了几条。今晚的原始消息都在 Parent Recap 的归档里。"
+CUT_OFF_ZH = "⚠️ 今天 Claude 的回复不完整，这份日报可能漏了几条。今天的原始消息都在 Parent Recap 的归档里。"
 
 
 def test_digest_markdown_renders_as_headings_and_lists_in_the_html(harness):
@@ -403,8 +403,8 @@ def test_cut_off_reply_note_is_in_each_recipients_language(harness):
 
     zh, en = harness.sent
     assert "给 Leo 准备拍照穿的衣服" in zh.html and "photo-day clothes ready" in en.html
-    assert en.text.startswith("👨‍👩‍👧‍👦 Parent Recap Sun 27 Sep\n\n⚠️ Claude's reply tonight was cut off, "
-                              "so this Brief may be missing some items. All of tonight's messages are in "
+    assert en.text.startswith("👨‍👩‍👧‍👦 Parent Recap Sun 27 Sep\n\n⚠️ Claude's reply today was cut off, "
+                              "so this Brief may be missing some items. All of today's messages are in "
                               "Parent Recap's archive.\n\n")
     assert zh.text.startswith(f"👨‍👩‍👧‍👦 Parent Recap 9月27日 周日\n\n{CUT_OFF_ZH}\n\n")
     assert not zh.attachments and not en.attachments

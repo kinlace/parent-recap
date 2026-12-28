@@ -155,7 +155,7 @@ def test_night_when_no_source_could_be_read_reaches_imessage(harness):
 
     [(to, text)] = harness.imessages
     assert to == "+358401234567"
-    assert "今晚所有信息源都没读到" in text
+    assert "今天所有信息源都没读到" in text
 
 
 def test_night_when_no_source_could_be_read_speaks_each_recipients_language(harness):
@@ -167,8 +167,8 @@ def test_night_when_no_source_could_be_read_speaks_each_recipients_language(harn
 
     zh, en = harness.sent
     assert (zh.to, en.to) == (["parent@example.com"], ["partner@example.com"])
-    assert "今晚所有信息源都没读到" in zh.text
-    assert "No Source could be read tonight" in en.text
+    assert "今天所有信息源都没读到" in zh.text
+    assert "No Source could be read today" in en.text
 
 
 def test_night_when_no_source_could_be_read_says_so_even_if_the_model_finds_nothing_to_say(harness):
@@ -206,7 +206,7 @@ def test_outage_over_three_nights_is_told_each_night_and_caught_up_after(harness
             assert harness.run() == 0
     assert [e.subject for e in harness.sent[1:]] == [
         "Parent Recap · 2026-09-28", "Parent Recap · 2026-09-29", "Parent Recap · 2026-09-30"]
-    assert all("今晚所有信息源都没读到" in e.text for e in harness.sent[1:])
+    assert all("今天所有信息源都没读到" in e.text for e in harness.sent[1:])
 
     harness.sources = {**night_0, "gmail": night_0["gmail"] + [
         msg("gmail", "1201", "2026-09-29T09:00:00+03:00", "Vanhempainilta on 8.10.",
@@ -239,7 +239,7 @@ def test_gmail_with_no_sender_beside_another_source_is_not_read(harness):
 
     assert "gmail" not in harness.lookback_hours  # never read
     [email] = harness.sent
-    coverage = "📥 Read tonight: MyClub 1 event · Wilma 1 message · WhatsApp 2 messages"
+    coverage = "📥 Read today: MyClub 1 event · Wilma 1 message · WhatsApp 2 messages"
     assert without_unread_note(email.text).endswith("\n\n" + coverage)
 
 
@@ -253,7 +253,7 @@ def test_gmail_with_no_sender_and_no_other_source_still_fails(harness):
     assert harness.run() == 0
 
     [email] = harness.sent
-    assert "No Source could be read tonight" in email.text and "Gmail" in email.text
+    assert "No Source could be read today" in email.text and "Gmail" in email.text
 
 
 def test_old_shape_archives_feed_continuity(harness):

@@ -53,7 +53,7 @@ def test_recipient_without_a_reviewed_language_gets_program_text_in_it(harness, 
     zh, sv = harness.sent
     assert sv.to == ["partner@example.com"]
     assert "sv:✅ Action Items\n• " in sv.text
-    assert "sv:📥 Read tonight: Gmail sv:2 messages · MyClub sv:1 event" in sv.text
+    assert "sv:📥 Read today: Gmail sv:2 messages · MyClub sv:1 event" in sv.text
     assert "<h3>sv:✅ Action Items</h3>" in sv.html
     # Dates come in the translated format, built from its own weekday and month names.
     assert "Sign the reissuvihko<small style='color:#666'> (Mia) · sv:by sv:sv:Mon 28 sv:Sep · sv:Mom · WhatsApp" \
@@ -103,7 +103,7 @@ def unfillable_placeholder(prompt: str) -> dict:
 
 def dropped_placeholder(prompt: str) -> dict:
     table = swedish(prompt)
-    table["read_tonight"] = "sv:📥 Read tonight"  # lost {counts}
+    table["read_tonight"] = "sv:📥 Read today"  # lost {counts}
     return table
 
 
@@ -183,7 +183,7 @@ def test_the_model_writes_the_brief_in_a_first_recipient_language_without_a_revi
     assert "sv:Mon" in harness.model_prompt(1)  # the date reference uses its weekdays
     assert "from Swedish into Simplified Chinese" in translate.system_prompt
     sv, zh = harness.sent
-    assert "sv:📥 Read tonight" in sv.text and "📥 今晚读取" in zh.text
+    assert "sv:📥 Read today" in sv.text and "📥 今天读取" in zh.text
     assert "sv:## Digest" in (harness.archive_dir / "2026-09-27.md").read_text().splitlines()
 
 

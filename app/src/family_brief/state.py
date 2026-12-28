@@ -110,6 +110,17 @@ class State:
         """Whether a Brief ever went out to anyone."""
         return bool(self._data.get("brief_delivered_at"))
 
+    def told_on(self, day: date) -> set[str] | None:
+        """What a Hosted Household's Brief already sent on `day` told (#1410): the hashes of the
+        next day's events the model wrote from. None when none went out that day. `day` is when
+        its run started, as its archive is dated, even when it went out after midnight."""
+        told = self._data.get("brief_told") or {}
+        return set(told["tomorrow"]) if told.get("day") == day.isoformat() else None
+
+    def mark_told(self, day: date, tomorrow: Iterable[str]) -> None:
+        self._data["brief_told"] = {"day": day.isoformat(),
+                                    "tomorrow": sorted({*tomorrow, *(self.told_on(day) or ())})}
+
     def forget_new_seen_messages(self, source: str | None = None) -> None:
         """Undo the seen marks made since loading, for one Source or all of them, so the next run
         collects those Messages again."""
@@ -120,6 +131,11 @@ class State:
 
     def has_seen_message(self, source: str, msg_id: str) -> bool:
         return msg_id in self._data["seen_message_ids"].get(source, {})
+
+    def seen_at(self, source: str, msg_id: str) -> datetime | None:
+        """When a run first collected the Message a Brief then told."""
+        v = self._data["seen_message_ids"].get(source, {}).get(msg_id)
+        return datetime.fromisoformat(v) if v else None
 
     def mark_message_seen(self, source: str, msg_id: str) -> None:
         bucket = self._data["seen_message_ids"].setdefault(source, {})

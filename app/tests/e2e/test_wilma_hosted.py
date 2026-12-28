@@ -289,7 +289,7 @@ def test_wilma_is_left_out_of_the_brief_with_a_note_when_the_secrets_service_doe
     assert cli.ran == []
     said = coverage(harness)
     assert "Wilma not read (the Wilma password couldn't be read (the secrets service" in said
-    assert said.endswith("Tonight's Brief may be incomplete.")
+    assert said.endswith("Today's Brief may be incomplete.")
     assert PASSWORD not in said
 
 

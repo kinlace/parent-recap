@@ -1,6 +1,6 @@
 👨‍👩‍👧‍👦 Parent Recap su 27.9.
 
-⚠️ Yhtäkään lähdettä ei voitu lukea tänä iltana, joten yhteenvetoa ei ole. Lähteiden viestit tulevat mukaan ensimmäiseen koosteeseen, kun lähteet saadaan taas luettua.
+⚠️ Yhtäkään lähdettä ei voitu lukea tänään, joten yhteenvetoa ei ole. Lähteiden viestit tulevat mukaan ensimmäiseen koosteeseen, kun lähteet saadaan taas luettua.
 • Gmail: kirjautuminen epäonnistui. Voit korjata tämän kirjoittamalla Claude-avustajalle ”valtuuta Gmail uudelleen”.
 • MyClub: MyClub fetch failed for Mia: example.myclub.fi: OSError. Jos Macissa ei ollut verkkoyhteyttä, tämä korjaantuu itsestään. Jos ongelma toistuu, kirjoita Claude-avustajalle ”tarkista Parent Recap”.
 • Wilma: wilma: request timed out. Jos Macissa ei ollut verkkoyhteyttä, tämä korjaantuu itsestään. Jos ongelma toistuu, kirjoita Claude-avustajalle ”tarkista Parent Recap”.

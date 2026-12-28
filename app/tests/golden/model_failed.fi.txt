@@ -1,6 +1,6 @@
 👨‍👩‍👧‍👦 Parent Recap su 27.9.
 
-⚠️ Tämäniltaista yhteenvetoa ei saatu kirjoitettua, joten tässä ovat viestit sellaisenaan (kaikki ovat tallessa Parent Recapin arkistossa):
+⚠️ Tämänpäiväista yhteenvetoa ei saatu kirjoitettua, joten tässä ovat viestit sellaisenaan (kaikki ovat tallessa Parent Recapin arkistossa):
 
 **Leo · whatsapp** (1 viesti)
   • 27.9. klo 18.02 Anna (piano): Piano lesson moves to Wednesday 17:30 this week
@@ -16,7 +16,7 @@
   • 27.9. klo 10.40 office@kilo.example.fi: Valokuvaus ke 30.9.
 
 
-📥 Luettu tänä iltana: Gmail 2 viestiä · MyClub 1 tapahtuma · Wilma 1 viesti · WhatsApp 2 viestiä
+📥 Luettu tänään: Gmail 2 viestiä · MyClub 1 tapahtuma · Wilma 1 viesti · WhatsApp 2 viestiä
 
 Parent Recap, joka toimii omalla tietokoneellasi
 Muuta asetuksia: https://github.com/kinlace/parent-recap/blob/stable/README.fi.md#change-settings

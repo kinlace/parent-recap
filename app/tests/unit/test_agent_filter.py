@@ -88,7 +88,7 @@ def test_a_payees_name_and_bank_account_are_placeholders_in_the_message_and_the_
 
 @pytest.mark.parametrize("header", [
     "⚠️ 今日 LLM 总结失败，以下是原始消息清单（详见 ~/FamilyBrief 归档）：",
-    "⚠️ Tonight's Digest could not be written (all of them are in the archive in /Users/someone/ParentRecap):",
+    "⚠️ Today's Digest could not be written (all of them are in the archive in /Users/someone/ParentRecap):",
     r"(the archive is in C:\Users\someone\ParentRecap)",
     "(in /Users/Kaisa someone/ParentRecap/2026-10-25.html)",
     r"(in C:\Users\Kaisa someone\ParentRecap\2026-10-25.html)",

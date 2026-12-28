@@ -71,6 +71,7 @@ import secrets
 import socketserver
 import tempfile
 import threading
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
@@ -79,7 +80,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs
 
-from .. import failure, setup_wilma, sources
+from .. import failure, run_lock, setup_wilma, sources
 from ..config import Config, Kid
 from ..setup_server.first_brief import BRIEF_LOOKBACK_HOURS
 from . import page
@@ -106,6 +107,7 @@ MAX_BODY = 16 * 1024
 SLOT_MINUTES = range(0, 60, 5)
 HOUSEHOLD_SECONDS = 600  # `signup household` signs in to Wilma and installs the evening jobs
 FIRST_BRIEF_SECONDS = 900  # as long as the setup page gives its first Brief
+BUSY_PAUSE = 10  # seconds between tries of the first Brief while the evening run is going
 PENDING_MINUTES = 30  # how long the checked answers wait for the MyClub step
 MAX_PENDING = 50  # sign-ups one link may have between their two steps at once
 RESULT_HOURS = 24  # how long how a sign-up ended waits for its page to see it
@@ -487,9 +489,15 @@ class Service:
             raise HostError(f"signup household said {said.get('result', code)}"
                             + (f": {said['reason']}" if said.get("reason") else ""))
         progress.steps += 1
-        # Its output isn't quoted: the run's log can name a Recipient.
-        code, _ = self.host.run_as(name, [PROGRAM, "run", "--first-brief", "--lookback-hours",
-                                          str(BRIEF_LOOKBACK_HOURS)], "", FIRST_BRIEF_SECONDS)
+        # Its output isn't quoted: the run's log can name a Recipient. The evening job just
+        # installed may have started first, when its slot is now: then wait for it to end (#1410).
+        wait_until = time.monotonic() + FIRST_BRIEF_SECONDS
+        while True:
+            code, _ = self.host.run_as(name, [PROGRAM, "run", "--first-brief", "--lookback-hours",
+                                              str(BRIEF_LOOKBACK_HOURS)], "", FIRST_BRIEF_SECONDS)
+            if code != run_lock.BUSY or time.monotonic() >= wait_until:
+                break
+            time.sleep(BUSY_PAUSE)
         if code != 0:
             raise HostError(f"the first Brief wasn't sent: run ended with {code}")
         progress.steps += 1

@@ -23,7 +23,7 @@ URL = "https://gateway.example.test"
 GOOD = {"per_kid": [{"kid": "Mia", "notices": [{"text": "Retki to Nuuksio on Thu 1 Oct", "refs": ["1001"]}],
                      "action_items": []}],
         "calendar_events": [], "message_digest": "**Mia**\n- Retki to Nuuksio on Thu 1 Oct"}
-FAILED = "Tonight's Digest could not be written"
+FAILED = "Today's Digest could not be written"
 # What the gateway adapter raises for each answer of the gateway's.
 OVERLOADED = api.GatewayError("the gateway answered HTTP 529: Overloaded", 529)
 BUDGET_EXCEEDED = api.GatewayError(f"{api.SPENT_MESSAGE} (the gateway answered HTTP 402: Budget "
@@ -121,9 +121,9 @@ def test_a_key_out_of_credit_for_the_day_says_so(night):
 
     assert len(night.model_calls) == 1
     en, zh = sorted(night.sent, key=lambda email: "今日" in email.text)
-    assert SPENT in en.text and "tomorrow evening's Brief" in en.text
+    assert SPENT in en.text and "tomorrow's Brief" in en.text
     assert "Retki" in en.text  # the raw messages still follow
-    assert "Gateway Key 今天的额度已用完" in zh.text
+    assert "Gateway Key 当天的额度已用完" in zh.text
 
 
 def test_any_other_failure_does_not_say_the_credit_ran_out(night):

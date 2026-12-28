@@ -108,7 +108,7 @@ def test_with_the_egress_down_a_wilma_that_turns_the_server_away_gets_the_neutra
     assert harness.run() == 0
 
     [email] = harness.sent
-    assert "Wilma 没读到（今晚连不上，维护人员已经知道）" in email.text
+    assert "Wilma 没读到（今天连不上，维护人员已经知道）" in email.text
     # Neither the proxy, the machine it is on, nor the CLI's words.
     for hidden in ("egress", "Finnish", "403", "login_blocked", "登录失败"):
         assert hidden not in email.text
@@ -126,7 +126,7 @@ def test_with_the_egress_down_one_wilma_of_two_turning_the_server_away_is_named(
     assert harness.run() == 0
 
     [email] = harness.sent
-    assert "Wilma 部分没读到（Helsingin kaupunki: 今晚连不上，维护人员已经知道）" in email.text
+    assert "Wilma 部分没读到（Helsingin kaupunki: 今天连不上，维护人员已经知道）" in email.text
     assert causes(harness) == [wilma_egress.CAUSE]
 
 
@@ -139,7 +139,7 @@ def test_with_no_egress_set_nothing_changes(harness, cli):  # noqa: F811
     assert cli.ran and not any(map(through_egress, cli.envs))
     assert "egress.example.ts.net" not in harness.probed[probed:]
     [email] = harness.sent
-    assert "今晚连不上" not in email.text  # the CLI's own reason, as before
+    assert "今天连不上" not in email.text  # the CLI's own reason, as before
     assert causes(harness) is None
 
 

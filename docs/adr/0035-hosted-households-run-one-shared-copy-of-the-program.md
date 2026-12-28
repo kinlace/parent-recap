@@ -8,6 +8,6 @@ ADR 0031 has the sign-up service install the program under each Hosted Household
 
 ## Consequences
 
-- A bad deploy breaks every Hosted Household's next Brief at once, not only new ones. After each deploy a maintainer runs one Household's evening run (their own) before 21:00.
+- A bad deploy breaks every Hosted Household's next Brief at once, not only new ones. After each deploy a maintainer runs one Household's evening run (their own) before the first of the day's, from 16:00.
 - The pinned Python and Node (ADR 0011) and the wilma CLI (ADR 0008) are part of the shared copy, so they are upgraded with it too.
 - A Household's user can no longer change its program, which it never needed to.

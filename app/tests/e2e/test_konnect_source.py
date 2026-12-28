@@ -76,7 +76,7 @@ def test_a_portal_that_wants_a_new_password_is_a_failed_login_on_the_coverage_li
     assert harness.run() == 0
 
     assert coverage(harness).endswith(
-        "Konnect 0 events\n⚠️ Konnect not read (login failed). Tonight's Brief may be incomplete.")
+        "Konnect 0 events\n⚠️ Konnect not read (login failed). Today's Brief may be incomplete.")
 
 
 def test_nothing_of_the_children_but_their_ids_and_names_is_kept_and_only_lists_are_read(harness):

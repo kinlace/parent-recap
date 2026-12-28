@@ -54,7 +54,7 @@ def test_tomorrow_s_daycare_events_closures_and_deadline_are_in_the_brief_and_co
     [email] = harness.sent
     assert "Mon 28.9. daycare trip to Nuuksio, pack a lunch" in email.text
     assert "Kuvauspäivä" in email.text
-    assert coverage(harness) == ("📥 Read tonight: Gmail 0 messages · MyClub 0 events · Wilma 0 messages · "
+    assert coverage(harness) == ("📥 Read today: Gmail 0 messages · MyClub 0 events · Wilma 0 messages · "
                                  "WhatsApp 0 messages · eVaka 4 events")
     # Each goes into the .ics once: the events and the closed day all day, the deadline at its time.
     ics = email.calendar()
@@ -104,7 +104,7 @@ def test_two_cities_are_both_read_and_one_that_fails_is_named(harness):
     assert harness.run() == 0
 
     assert coverage(harness).endswith(
-        "eVaka 2 events\n⚠️ eVaka partly read (varhaiskasvatus.tampere.fi: login failed). Tonight's Brief may "
+        "eVaka 2 events\n⚠️ eVaka partly read (varhaiskasvatus.tampere.fi: login failed). Today's Brief may "
         "be incomplete.")
 
 
