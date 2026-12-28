@@ -1,5 +1,5 @@
 """A whole evening on the fakes, printed as the family gets it, for an agent to read before it hands
-a change over (docs/agents/verify.md). From app/:
+a change over (.claude/skills/verify/SKILL.md). From app/:
 
     python -m pytest -q -s tests/e2e/evening.py
 
