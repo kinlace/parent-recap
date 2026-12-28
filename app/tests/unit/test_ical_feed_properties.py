@@ -5,7 +5,8 @@ midnight, New Year and February 29. The dates to expect come from counting day b
 
 A failure prints the smallest calendar found that breaks the rule, as the feed and as the test's
 `case=Case(...)`. To run just that one again, put `@example(case=Case(...))` above the test (from
-hypothesis import example). The calendars are the same on each run of a commit.
+hypothesis import example). The same pytest command on the same commit makes up the same calendars;
+another one can differ a little, since Hypothesis also tries constants of the modules it has loaded.
 
 The generated clock times are never ones a daylight saving change skips or repeats: those, and the
 key cases in each timezone, are in the tables at the end. All events are made up."""
@@ -90,24 +91,30 @@ class Shown:
 
 def _days(event: Event, through: datetime.date) -> Iterator[int]:
     """Counts the days from the event's start `through` a day, and gives those its rule falls on."""
-    given_so_far = 0
+    counted = 0
     for n in range((through - event.start.date()).days + 1):
         start = event.start + n * DAY
-        if event.freq is None and n > 0 or event.until and start > event.until or given_so_far == event.count:
+        if (event.until and start > event.until) or counted == event.count:
             return
-        weeks = (event.start.weekday() + n) // 7  # since the Monday of the first week
-        if event.freq == "WEEKLY":
-            on = weeks % event.interval == 0 and start.weekday() in (event.start.weekday(), *event.weekdays)
-        else:
+        if event.freq is None:
+            on = n == 0
+        elif event.freq == "DAILY":
             on = n % event.interval == 0
+        else:
+            weeks = (event.start.weekday() + n) // 7  # since the Monday of the first week
+            on = weeks % event.interval == 0 and start.weekday() in (event.start.weekday(), *event.weekdays)
         if on:
-            given_so_far += 1
+            counted += 1
             yield n
 
 
+def _zone(kind: str, home: str) -> ZoneInfo:
+    """Where the clock of an event of this `kind` is, read by a Household in `home`."""
+    return ZoneInfo(home if kind in (ALL_DAY, FLOATING) else kind)
+
+
 def _instant(event: Event, clock: datetime.datetime, home: str) -> datetime.datetime:
-    zone = home if event.kind in (ALL_DAY, FLOATING) else event.kind
-    return clock.replace(tzinfo=ZoneInfo(zone)).astimezone(datetime.timezone.utc)
+    return clock.replace(tzinfo=_zone(event.kind, home)).astimezone(datetime.timezone.utc)
 
 
 def _now(case: Case) -> datetime.datetime:
@@ -209,7 +216,7 @@ def _given(case: Case, broken: list[str] | None = None, at: int = 0) -> list[Sho
 
     def shown(e: ical_feed.FeedEvent) -> Shown:
         kind = case.events[int(e.uid)].kind
-        zone = ZoneInfo(case.home if kind in (ALL_DAY, FLOATING) else kind)
+        zone = _zone(kind, case.home)
         start, end = (t and t.astimezone(zone).replace(tzinfo=None) for t in (e.start, e.end))
         return Shown(e.summary, start, end, e.all_day)
     return sorted((shown(e) for e in _upcoming(text, _now(case), case.home) if e.uid != "broken"), key=repr)
@@ -277,19 +284,21 @@ def _over_a_change(draw: st.DrawFn) -> Case:
 
 # ── The rules
 
+def _in_every_home(case: Case) -> list[Case]:
+    return [replace(case, home=home) for home in HOMES]
+
+
 @SAME_EACH_RUN
 @given(case=_cases((ALL_DAY,), most=2))
 def test_an_all_day_event_is_all_day_on_the_feed_s_dates_in_every_timezone(case):
-    for home in HOMES:
-        there = replace(case, home=home)
+    for there in _in_every_home(case):
         assert _given(there) == _expected(there)
 
 
 @SAME_EACH_RUN
 @given(case=_cases((FLOATING,), most=2))
 def test_a_floating_time_is_the_same_clock_time_in_every_timezone(case):
-    for home in HOMES:
-        there = replace(case, home=home)
+    for there in _in_every_home(case):
         assert _given(there) == _expected(there)
 
 
@@ -311,15 +320,15 @@ def test_a_removed_or_cancelled_occurrence_is_not_given_and_a_moved_one_only_at_
     assert _given(case) == _expected(case)
 
 
-# Each can't be read somewhere. Some still give the event's own first date.
+# Each can't be read somewhere. They start before any `now`, or a rule wouldn't be read at all.
 BROKEN = (["DTSTART:secret"], ["SUMMARY:no start"], ["DTSTART:20261299T990000Z"],
-          ["DTSTART:20260901T150000Z", "RRULE:FREQ=SECRETLY"],
-          ["DTSTART:20260901T150000Z", "RRULE:FREQ=WEEKLY;INTERVAL=0"],
-          ["DTSTART:20260901T150000Z", "RRULE:FREQ=SECONDLY"],
-          ["DTSTART:20260901T150000Z", "RRULE:FREQ=WEEKLY", "EXDATE:secret"],
-          ["DTSTART:20260901T150000Z", "RDATE:secret"], ["DTSTART:20260901T150000Z", "DTEND:secret"],
-          ["DTSTART;TZID=Nowhere/Secret:20260901T150000", "DURATION:secret"],
-          ["DTSTART:20260901T150000Z", "RECURRENCE-ID:secret"])
+          ["DTSTART:20260101T150000Z", "RRULE:FREQ=SECRETLY"],
+          ["DTSTART:20260101T150000Z", "RRULE:FREQ=WEEKLY;INTERVAL=0"],
+          ["DTSTART:20260101T150000Z", "RRULE:FREQ=SECONDLY"],
+          ["DTSTART:20260101T150000Z", "RRULE:FREQ=WEEKLY", "EXDATE:secret"],
+          ["DTSTART:20260101T150000Z", "RDATE:secret"], ["DTSTART:20260101T150000Z", "DTEND:secret"],
+          ["DTSTART;TZID=Nowhere/Secret:20260101T150000", "DURATION:secret"],
+          ["DTSTART:20260101T150000Z", "RECURRENCE-ID:secret"])
 
 
 @SAME_EACH_RUN
@@ -358,16 +367,18 @@ def test_an_all_day_event_s_days_in_each_timezone(home, first, last):
     ("Europe/Helsinki", "14:00", "15:00"), ("Europe/Amsterdam", "15:00", "16:00"),
     ("America/New_York", "21:00", "22:00"), ("Asia/Karachi", "12:00", "12:00"), ("UTC", "17:00", "17:00")])
 def test_a_floating_time_and_a_weekly_event_over_a_change_in_each_timezone(home, summer, winter):
-    # November 1 is the last change, so October 30 is still summer time in New York only.
-    now, zoned = "2026-10-21 19:00", f"DTSTART;TZID={home}:20260904T170000"
-    second = summer if home == "America/New_York" else winter
+    # New York's summer time runs from March 8 to November 1, and Europe's from March 29 to October 25.
+    between = summer if home == "America/New_York" else winter
+    zoned = f"DTSTART;TZID={home}:20260102T170000" if home != "UTC" else "DTSTART:20260102T170000Z"
 
-    assert _starts(home, now, "DTSTART:20261023T170000") == [_utc(f"2026-10-23 {summer}")]
-    for start in ("DTSTART:20260904T170000", zoned if home != "UTC" else "DTSTART:20260904T170000Z"):
-        weekly = (start, "RRULE:FREQ=WEEKLY")
-        assert _starts(home, now, *weekly) == [_utc(f"2026-10-23 {summer}"), _utc(f"2026-10-30 {second}")]
-        assert _starts(home, "2026-10-28 19:00", *weekly) == [
-            _utc(f"2026-10-30 {second}"), _utc(f"2026-11-06 {winter}")]
+    assert _starts(home, "2026-10-21 19:00", "DTSTART:20261023T170000") == [_utc(f"2026-10-23 {summer}")]
+    for start in ("DTSTART:20260102T170000", zoned):
+        for now, *expected in [
+                ("2026-03-04 19:00", f"2026-03-06 {winter}", f"2026-03-13 {between}"),
+                ("2026-03-25 19:00", f"2026-03-27 {between}", f"2026-04-03 {summer}"),
+                ("2026-10-21 19:00", f"2026-10-23 {summer}", f"2026-10-30 {between}"),
+                ("2026-10-28 19:00", f"2026-10-30 {between}", f"2026-11-06 {winter}")]:
+            assert _starts(home, now, start, "RRULE:FREQ=WEEKLY") == [_utc(t) for t in expected]
 
 
 # ── Clock times that a change skips or repeats
@@ -412,9 +423,9 @@ def _without_the_day_of_the_change(zone: str, before: str, clock: str, change: s
 @pytest.mark.parametrize("change", ["removed", "cancelled"])
 @pytest.mark.parametrize("zone, before, day, clock, expected", SKIPPED + REPEATED)
 def test_an_occurrence_a_change_skips_or_repeats_can_be_taken_away(zone, before, day, clock, expected, change):
-    given_ = _without_the_day_of_the_change(zone, before, clock, change, f";TZID={zone}:{day}T{clock}")
+    found = _without_the_day_of_the_change(zone, before, clock, change, f";TZID={zone}:{day}T{clock}")
 
-    assert given_ == [_utc(expected[0]), _utc(expected[2])]
+    assert found == [_utc(expected[0]), _utc(expected[2])]
 
 
 @pytest.mark.parametrize("change", ["removed", "cancelled"])
@@ -424,7 +435,8 @@ def test_an_occurrence_a_change_skips_or_repeats_can_be_taken_away(zone, before,
         "rule. Found in #1399; its issue: \"An event at a time a daylight saving change skips still shows after "
         "it is removed or cancelled, when the feed gives that time in UTC\"")))
     for param in SKIPPED])
-def test_and_by_its_time_in_utc_too(zone, before, day, clock, expected, change):
-    given_ = _without_the_day_of_the_change(zone, before, clock, change, f":{_utc(expected[1]):%Y%m%dT%H%M%SZ}")
+def test_an_occurrence_a_change_skips_or_repeats_can_be_taken_away_by_its_utc_time(
+        zone, before, day, clock, expected, change):
+    found = _without_the_day_of_the_change(zone, before, clock, change, f":{_utc(expected[1]):%Y%m%dT%H%M%SZ}")
 
-    assert given_ == [_utc(expected[0]), _utc(expected[2])]
+    assert found == [_utc(expected[0]), _utc(expected[2])]
