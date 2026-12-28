@@ -364,7 +364,8 @@ sleep moves apart), `golden`, `login_shell`, `windows_programs` (programs found 
 - `e2e/evening.py`: the normal night, run and printed as the family gets it, for an agent to read
   (`.claude/skills/verify/SKILL.md`). It asserts nothing, and the suite leaves it out. An evening
   reads only what earlier ones haven't, so with several, give each Source its new Messages before
-  the evening that should tell them.
+  the evening that should tell them. The fake MyClub feed finds a Kid's events by the config's
+  `name`: change one, and give the event's `kid` the same, or the evening has no MyClub event.
 
 Config, state and the archive are real files in a temporary HOME; "now" and the timezone are pinned.
 
