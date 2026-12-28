@@ -1,8 +1,9 @@
 """The Konnect Source in the evening run (ADR 0050, #905), against each provider's fake parent
 portal, which answers with the portal's own JSON: the daycare's new messages, news and planned
-times in the Brief, its .ics and its coverage line, told once; a wrong password, a portal that
-wants a new password or a changed portal said there while the rest still goes out; nothing of the
-children kept but their ids and names; and nothing read but the lists. All names are made up."""
+times in the Brief, its .ics and its coverage line, told once; a portal that wants a new password
+said there while the rest still goes out; nothing of the children kept but their ids and names; and
+nothing read but the lists. A wrong password and a changed portal are in
+test_every_source_failing.py. All names are made up."""
 from __future__ import annotations
 
 import json
@@ -14,8 +15,6 @@ from conftest import (NOW, SAYS_SOMETHING, konnect_child, konnect_conversation, 
                       konnect_planned, without_unread_note)
 from fake_sources import KONNECT_PASSWORD
 from nights import normal_night
-
-from family_brief.sources.nl.konnect import collector as konnect
 
 MIA, LEO = "c0ffee0000000000000000000000a001", "c0ffee0000000000000000000000a002"
 TRIP = "Beste ouders, morgen gaan we naar de kinderboerderij. Graag laarzen mee!"
@@ -69,17 +68,6 @@ def test_a_new_message_news_and_planned_times_reach_the_brief_under_their_kid_on
     assert TRIP not in harness.model_calls[-1].prompt
 
 
-def test_a_wrong_password_is_said_on_the_coverage_line_and_the_brief_still_goes_out(harness):
-    normal_night(harness, "en")
-    with_konnect(harness)
-    harness.secrets[konnect.secret_name("mijnbso", "parent@example.nl")] = "changed-since"
-
-    assert harness.run() == 0
-
-    assert coverage(harness).endswith(
-        "Konnect 0 events\n⚠️ Konnect not read (login failed). Tonight's Brief may be incomplete.")
-
-
 def test_a_portal_that_wants_a_new_password_is_a_failed_login_on_the_coverage_line(harness):
     normal_night(harness, "en")
     with_konnect(harness)
@@ -89,19 +77,6 @@ def test_a_portal_that_wants_a_new_password_is_a_failed_login_on_the_coverage_li
 
     assert coverage(harness).endswith(
         "Konnect 0 events\n⚠️ Konnect not read (login failed). Tonight's Brief may be incomplete.")
-
-
-def test_a_changed_portal_is_said_on_the_coverage_line_and_the_brief_still_goes_out(harness):
-    normal_night(harness, "en")
-    with_konnect(harness)
-    harness.source_fakes["konnect"].answers[("mijnbso", "restservices-parent/children/")] = \
-        (200, "<!doctype html><html><body>Onderhoud</body></html>")
-
-    assert harness.run() == 0
-
-    assert coverage(harness).endswith(
-        "Konnect 0 events\n⚠️ Konnect not read (mijnbso.ouderportaal.nl's list of children wasn't JSON). "
-        "Tonight's Brief may be incomplete.")
 
 
 def test_nothing_of_the_children_but_their_ids_and_names_is_kept_and_only_lists_are_read(harness):
