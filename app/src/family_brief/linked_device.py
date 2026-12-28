@@ -223,7 +223,7 @@ def records() -> list[dict[str, Any]]:
     """The store's records. A line that isn't a record, such as one follow is still writing or was
     stopped writing, maybe in the middle of a letter, is left out."""
     try:
-        # Only "\n" ends a line: text may hold others str.splitlines ends one at, such as U+2028.
+        # Only "\n" ends a line: a record's text may hold U+2028 and others that str.splitlines splits at.
         lines = store().read_bytes().split(b"\n")
     except FileNotFoundError:
         return []
