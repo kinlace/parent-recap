@@ -53,6 +53,10 @@ def source_name(source: str, t: BriefText) -> str:
     return "Calendar" if source == "calendar" else source_registry.label_of(source, t.code)
 
 
+# A host name, an address or a path in an error: a word with a dot or a slash inside it.
+_ADDRESS = re.compile(r"\S*[./]\S+")
+
+
 def problem(err: str) -> Literal["unreadable", "pairing", "permission", "login", "unreachable",
                                  "other"]:
     """What kind of error a Source reported, for what the Brief, or the Agent Connector's refresh,
@@ -66,7 +70,8 @@ def problem(err: str) -> Literal["unreadable", "pairing", "permission", "login",
     low = err.lower()
     if "operation not permitted" in low or "permission" in low:
         return "permission"
-    if "authenticationfailed" in low or "invalid credentials" in low or "login" in low:
+    # A "login" in an address says where, not what: login.socialschools.eu can also time out (#1406).
+    if "authenticationfailed" in low or "invalid credentials" in low or "login" in _ADDRESS.sub(" ", low):
         return "login"
     return "other"
 
