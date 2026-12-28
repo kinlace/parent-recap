@@ -56,11 +56,15 @@ CUT_OFF_ICAL = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:myclub-710
 NEW_PASSWORD = "changed-since"  # what the service, or the store, has instead of the other's
 
 
+# Breaks a Source's fake, given the harness, through the MonkeyPatch, whose undoing mends it.
+Breaks = Callable[[Any, pytest.MonkeyPatch], None]
+
+
 @dataclass(frozen=True)
 class Fails:
-    """How a Source fails: `breaks` breaks its fake through the MonkeyPatch, whose undoing mends it,
-    and the Brief then says it was not read, or only `partly`, for a reason that starts `reason`."""
-    breaks: Callable[[Any, pytest.MonkeyPatch], None]
+    """How a Source fails: what `breaks` it, and the Brief then says it was not read, or only
+    `partly`, one of each evening's two news, for a reason that starts `reason`."""
+    breaks: Breaks
     reason: str
     partly: bool = False
 
@@ -113,19 +117,19 @@ class Case:
     private: Callable[[Any], Iterable[str]]
 
 
-def answers(source: str, key: Any, answer: Any) -> Callable[[Any, pytest.MonkeyPatch], None]:
+def answers(source: str, key: Any, answer: Any) -> Breaks:
     """Breaks `source` by what its fake answers at `key` instead."""
     return lambda h, mp: mp.setitem(h.source_fakes[source].answers, key, answer)
 
 
-def password_changed(name: str) -> Callable[[Any, pytest.MonkeyPatch], None]:
+def password_changed(name: str) -> Breaks:
     """Breaks a Source by the password under `name`, which isn't the service's any more."""
     return lambda h, mp: mp.setitem(h.secrets, name, NEW_PASSWORD)
 
 
-def gmail(kind_of: Callable[[], Any]) -> Callable[[Any, pytest.MonkeyPatch], None]:
+def gmail(connection: Callable[[], Any]) -> Breaks:
     """Breaks each of Gmail's next connections."""
-    return lambda h, mp: mp.setattr(h.source_fakes["gmail"], "connections", [kind_of() for _ in range(20)])
+    return lambda h, mp: mp.setattr(h.source_fakes["gmail"], "connections", [connection() for _ in range(20)])
 
 
 def serve_gmail(h: Any, news: list[News]) -> None:
@@ -138,9 +142,9 @@ def serve_gmail(h: Any, news: list[News]) -> None:
 MYCLUB_LINKS = ["https://example.myclub.fi/ical/mia-football.ics", "https://uimaseura.myclub.fi/ical/mia-swim.ics"]
 
 
-def feeds(source: str, *each_evening: Any) -> Callable[[Any, pytest.MonkeyPatch], None]:
-    """Breaks the source's downloads, each evening's in the order they are made."""
-    return lambda h, mp: mp.setattr(h.source_fakes[source], "failures", list(each_evening) * 10)
+def feeds(source: str, *downloads: Any) -> Breaks:
+    """Breaks the Source's downloads: each does the next of `downloads`, over and over."""
+    return lambda h, mp: mp.setattr(h.source_fakes[source], "failures", list(downloads) * 10)
 
 
 def naming_the_link(error: type[Exception], link: str) -> Exception:
@@ -323,7 +327,8 @@ CASES: dict[str, Case] = {
                      "api.socialschools.eu didn't answer (ConnectionError)", partly=True),
         UNPARSEABLE: Fails(answers("socialschools", "useraccounts/current", (200, '{"userProfileId": 4242, "ro')),
                            "api.socialschools.eu's account wasn't JSON"),
-    }, lambda h: [SOCIALSCHOOLS_PASSWORD, *h.source_fakes["socialschools"].tokens]),
+    }, lambda h: [SOCIALSCHOOLS_PASSWORD, *h.source_fakes["socialschools"].tokens,
+                  *h.source_fakes["socialschools"].refresh_tokens]),
     "konnect": Case(with_konnect, serve_konnect, {
         TIMES_OUT: Fails(answers("konnect", ("mijnbso", konnect.SIGN_IN), requests.ReadTimeout("read timed out")),
                          "mijnbso.ouderportaal.nl didn't answer (ReadTimeout)"),
@@ -373,7 +378,8 @@ class Evenings:
 
     def run(self, n: int, new: dict[str, str]) -> tuple[list[Any], str]:
         """Evening `n`, on which each Source in `new` has the parts named, a, b or both: its mails
-        and all the model was given."""
+        and what the family was given, the messages the Brief was made from and the events in its
+        .ics, which lists an event once."""
         for source, parts in new.items():
             self.news[source] += [News(n, part) for part in parts]
         for source, case in CASES.items():
@@ -381,15 +387,21 @@ class Evenings:
         mails, calls = len(self.h.sent), len(self.h.model_calls)
         with time_machine.travel(NOW + timedelta(days=n - 1), tick=False):
             assert self.h.run() == 0
-        return self.h.sent[mails:], "\n".join(c.prompt for c in self.h.model_calls[calls:])
+        sent = self.h.sent[mails:]
+        messages = [json.dumps(self.h.model_payload(i)["messages"], ensure_ascii=False)
+                    for i in range(calls, len(self.h.model_calls))]
+        events = [(mail.calendar() or b"").replace(b"\r\n ", b"").decode() for mail in sent]
+        return sent, "\n".join(messages + events)
 
     def not_in(self, given: str, *sources: str, evening: int | None = None) -> list[str]:
-        """The news of `sources`, of one evening or all, that isn't in what the model was `given`."""
+        """The news of `sources`, of one evening or all, that isn't in what the family was `given`."""
         return [n.text(s) for s in sources for n in self.news[s]
                 if evening in (None, n.evening) and n.text(s) not in given]
 
     def seen_but_not_given(self, source: str) -> set[str]:
-        """The ids the state has as seen of `source` that no evening's Brief was made from."""
+        """The message ids the state has as seen of `source` that no evening's Brief was made from.
+        An event has no such id: one wrongly marked as told is missing from the .ics once the
+        Source works again."""
         given = {m["external_id"] for path in self.h.archive_dir.glob("*.raw.json")
                  for m in json.loads(path.read_text(encoding="utf-8"))["messages"] if m["source"] == source}
         return set(self.h.state()["seen_message_ids"].get(source, {})) - given
@@ -442,13 +454,13 @@ def test_the_others_news_still_comes_and_the_failed_source_s_when_it_works_again
             [email], tonight = evenings.run(evening, everyone)
 
             assert evenings.not_in(tonight, *others, evening=evening) == []
+            assert len(evenings.not_in(tonight, source, evening=evening)) == (1 if failed.partly else 2)
             assert says(email.text, source, failed), email.text
             assert failed.partly or f"{registry.label_of(source)} 0 " in email.text  # counted as nothing read
             assert email.text.count(" read (") + email.text.count(" read since ") == 1  # no other Source
             assert evenings.seen_but_not_given(source) == set()
             given += tonight
     unread = evenings.not_in(given, source)
-    assert unread, "the failure left nothing unread"
     assert kind != TIMES_OUT or "trying once more" in caplog.text
 
     [email], tonight = evenings.run(3, everyone)

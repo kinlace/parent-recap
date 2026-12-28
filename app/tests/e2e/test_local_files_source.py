@@ -103,6 +103,21 @@ def test_a_broken_file_is_skipped_and_the_brief_still_goes_out(harness, local_on
     assert coverage_line(harness).endswith("Local Files 3 messages")
 
 
+def test_a_broken_file_s_messages_arrive_once_it_is_mended(harness, local_only):
+    # Within the next evening's lookback, which a skipped file doesn't widen (ADR 0044).
+    message = {"time": "2026-09-27T20:10:00+03:00", "chat": "Go club", "text": "Tournament on Sunday"}
+    whole = json.dumps([message])
+    local_only.write("other.json", whole[:-20])
+    assert harness.run() == 0
+    assert "Tournament on Sunday" not in [m["body"] for m in payload(harness)]
+
+    local_only.write("other.json", whole)
+    with time_machine.travel(NOW + timedelta(days=1), tick=False):
+        assert harness.run() == 0
+
+    assert [m["body"] for m in payload(harness)] == ["Tournament on Sunday"]
+
+
 def test_the_files_are_never_moved_changed_or_deleted(harness, local_only):
     harness.sources["local_files"] = []
     local_only.write("Piano notice.md", "# Piano\nLessons start at 16:30.")
