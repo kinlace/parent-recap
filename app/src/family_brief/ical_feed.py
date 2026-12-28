@@ -261,9 +261,17 @@ class _Clock:
         return wall.date() if self.all_day else wall.replace(tzinfo=self.zone)
 
     def is_any(self, start: datetime, values: list[Any]) -> bool:
-        """Whether the occurrence at the local `start` is one of `values`; a date is any that day."""
-        return any(self.wall(v) == start if isinstance(v, datetime) else v == start.date()
-                   for v in values)
+        """Whether the occurrence at the local `start` is one of `values`; a date is any that day.
+        A time on this clock is compared as the clock shows it, and one in another zone, such as
+        UTC, by its moment: a daylight saving change can skip `start`, and no moment has that time,
+        or repeat it, and two do."""
+        def is_it(value: Any) -> bool:
+            if not isinstance(value, datetime):
+                return value == start.date()
+            if self.all_day or value.tzinfo in (None, self.zone or self.home):
+                return self.wall(value) == start
+            return _as_utc(value, self.home) == _as_utc(self.value(start), self.home)
+        return any(is_it(v) for v in values)
 
 
 def _single(comp: Event, occurrence: datetime | None, home: tzinfo, name: str) -> list[FeedEvent]:

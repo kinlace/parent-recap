@@ -409,11 +409,12 @@ def test_a_time_a_change_skips_is_an_hour_later_and_one_it_repeats_is_the_first(
         assert _starts(home, expected[0], start, "RRULE:FREQ=DAILY;COUNT=3") == [_utc(t) for t in expected]
 
 
-def _without_the_day_of_the_change(zone: str, before: str, clock: str, change: str, original: str
-                                   ) -> list[datetime.datetime]:
+def _without_the_day_of_the_change(zone: str, before: str, clock: str, change: str, original: str,
+                                   tzid: str | None = None) -> list[datetime.datetime]:
     """What is given of three days' events whose second is removed or cancelled, by the feed's
-    `original` time of it."""
-    whole = ["UID:1", f"DTSTART;TZID={zone}:{before}T{clock}", "RRULE:FREQ=DAILY;COUNT=3"]
+    `original` time of it. They are in `zone`, unless `tzid` says otherwise ("" is floating)."""
+    tzid = f";TZID={zone}" if tzid is None else tzid
+    whole = ["UID:1", f"DTSTART{tzid}:{before}T{clock}", "RRULE:FREQ=DAILY;COUNT=3"]
     vevents = ([[*whole, f"EXDATE{original}"]] if change == "removed" else
                [whole, ["UID:1", f"RECURRENCE-ID{original}", f"DTSTART{original}", "STATUS:CANCELLED"]])
     now = datetime.datetime.strptime(before, "%Y%m%d").replace(tzinfo=datetime.timezone.utc)
@@ -428,16 +429,38 @@ def test_an_occurrence_a_change_skips_or_repeats_can_be_taken_away(zone, before,
     assert found == [_utc(expected[0]), _utc(expected[2])]
 
 
-# The run that found this bug couldn't open an issue, so the reason gives the title its issue is to have.
 @pytest.mark.parametrize("change", ["removed", "cancelled"])
-@pytest.mark.parametrize("zone, before, day, clock, expected", REPEATED + [
-    pytest.param(*param.values, id=param.id, marks=pytest.mark.xfail(strict=True, raises=AssertionError, reason=(
-        "_Clock.is_any compares clock times, and 01:30 UTC is 04:30 on Helsinki's clock, not the 03:30 of the "
-        "rule. Found in #1399; its issue: \"An event at a time a daylight saving change skips still shows after "
-        "it is removed or cancelled, when the feed gives that time in UTC\"")))
-    for param in SKIPPED])
+@pytest.mark.parametrize("zone, before, day, clock, expected", SKIPPED + REPEATED)
 def test_an_occurrence_a_change_skips_or_repeats_can_be_taken_away_by_its_utc_time(
         zone, before, day, clock, expected, change):
     found = _without_the_day_of_the_change(zone, before, clock, change, f":{_utc(expected[1]):%Y%m%dT%H%M%SZ}")
 
     assert found == [_utc(expected[0]), _utc(expected[2])]
+
+
+@pytest.mark.parametrize("change", ["removed", "cancelled"])
+@pytest.mark.parametrize("tzid", ["", ";TZID={zone}"], ids=["floating-event", "zoned-event"])
+@pytest.mark.parametrize("zone, before, day, clock, expected", SKIPPED + REPEATED)
+def test_an_occurrence_a_change_skips_or_repeats_can_be_taken_away_by_a_floating_time(
+        zone, before, day, clock, expected, tzid, change):
+    found = _without_the_day_of_the_change(zone, before, clock, change, f":{day}T{clock}", tzid.format(zone=zone))
+
+    assert found == [_utc(expected[0]), _utc(expected[2])]
+
+
+# Every hour from 02:30 to 05:30 in Helsinki. On March 29 its 03:30 is the same moment as its 04:30,
+# and on October 25 its 03:30 is the first of the two that day (00:30 UTC).
+@pytest.mark.parametrize("day, original, expected", [
+    ("20260329", ";TZID=Europe/Helsinki:20260329T033000", ["00:30", "01:30", "02:30"]),
+    ("20260329", ";TZID=Europe/Helsinki:20260329T043000", ["00:30", "01:30", "02:30"]),
+    ("20260329", ":20260329T013000Z", ["00:30", "02:30"]),
+    ("20260329", ":20260329T023000Z", ["00:30", "01:30", "01:30"]),
+    ("20261025", ";TZID=Europe/Helsinki:20261025T033000", ["23:30", "02:30", "03:30"]),
+    ("20261025", ":20261025T003000Z", ["23:30", "02:30", "03:30"]),
+    ("20261025", ":20261025T013000Z", ["23:30", "00:30", "02:30", "03:30"]),
+    ("20261025", ":20261025T023000Z", ["23:30", "00:30", "03:30"])])
+def test_taking_away_an_occurrence_near_a_change_leaves_those_at_other_times(day, original, expected):
+    found = _starts("Europe/Helsinki", f"{day[:4]}-{day[4:6]}-{day[6:]} 00:00",
+                    f"DTSTART;TZID=Europe/Helsinki:{day}T023000", "RRULE:FREQ=HOURLY;COUNT=4", f"EXDATE{original}")
+
+    assert [f"{start:%H:%M}" for start in found] == expected
