@@ -384,6 +384,29 @@ def test_a_best_effort_page_picks_its_own_language_for_the_brief_and_signs_up_in
         ("parent@example.com", "ru"), ("partner@example.com", "fi")]
 
 
+@pytest.mark.parametrize("language", PAGE_LANGUAGES)
+def test_the_page_asks_when_the_brief_should_come_with_nine_in_the_evening_picked(
+        signup, language):
+    code = signup.invite(Recipient("parent@example.com", "fi"))
+
+    html = text(request(signup.url, f"/join/{code}?lang={language}"))
+
+    # Beside who gets the Brief and in which language, after the sign-in (#1410).
+    assert f'<label for="hour">{said(language, "hour")}</label>' in html
+    assert said(language, "hour_hint") in html
+    assert html.index('name="password"') < html.index('id="r0"') < html.index('id="hour"')
+    assert hours(html) == [("16", ""), ("17", ""), ("18", ""), ("19", ""), ("20", ""),
+                           ("21", " selected")]
+
+
+def hours(html: str) -> list[tuple[str, str]]:
+    """The hours the page offers, each with " selected" when it is the one picked."""
+    [select] = re.findall(r'<select id="hour" name="hour">(.*?)</select>', html, re.S)
+    found = re.findall(r'<option value="(\d+)"( selected)?>(\d+):00</option>', select)
+    assert all(value == shown for value, _, shown in found)
+    return [(value, selected) for value, selected, _ in found]
+
+
 # ── Signing up
 
 def test_a_good_sign_up_makes_the_household_and_sends_its_first_brief(
@@ -897,7 +920,8 @@ def test_a_family_without_wilma_signs_up_with_its_kids_names_and_a_myclub_link(
     caplog.set_level(logging.DEBUG)
     code = signup.invite(Recipient("parent@example.com", "fi"))
 
-    first = sign_in(signup, code, **NO_WILMA, k0=" Mia  Virtanen ", k1="Leo", k2="Mia Virtanen")
+    first = sign_in(signup, code, **NO_WILMA, k0=" Mia  Virtanen ", k1="Leo", k2="Mia Virtanen",
+                    hour="17")
 
     assert first.status == 200, text(first)
     html = text(first)
@@ -916,6 +940,7 @@ def test_a_family_without_wilma_signs_up_with_its_kids_names_and_a_myclub_link(
     assert {k.name: k.myclub_ical_url for k in cfg.kids} == {"Mia Virtanen": [MIA_LINK], "Leo": []}
     assert not cfg.wilma.enabled and not cfg.whatsapp.enabled and cfg.hosted
     assert cfg.city is None
+    assert (cfg.schedule.daily_hour, cfg.schedule.daily_minute) == (17, 0)
     # No Wilma sign-in anywhere: only the key in the secret store, and no sign-in file.
     assert set(user.secrets) == {"gateway-key"}
     assert not (user.home / ".family" / "wilma-signins.json").exists()
@@ -1262,18 +1287,54 @@ def test_a_myclub_step_left_too_long_starts_over_and_the_link_stays_good(signup)
     assert submit(signup, code).status == 200  # signing in again goes through
 
 
-def test_each_household_s_evening_jobs_get_the_next_free_slot(signup):
+def test_each_household_s_evening_jobs_get_the_next_free_slot_of_its_hour(signup):
     evenings = []
-    for n in range(3):
+    # A form without the hour, such as an older page's, means 21:00 (#1410).
+    for n, picked in enumerate([{}, {"hour": "16"}, {"hour": "21"}, {"hour": "16"}]):
         code = signup.invite(Recipient(f"parent{n}@example.com", "fi"))
-        assert submit(signup, code).status == 200
+        r = submit(signup, code, **picked)
         evenings.append(signup.store.households()[-1].evening)
+        assert r.status == 200 and said("en", "sent", time=evenings[-1]) in text(r), text(r)
 
-    assert evenings == ["21:00", "21:05", "21:10"]
+    assert evenings == ["21:00", "16:00", "21:05", "16:05"]
     configs = [Config.load(u.home / ".family" / "config.yaml").schedule
                for u in signup.host.users.values()]
-    assert sorted((c.daily_hour, c.daily_minute) for c in configs) == [(21, 0), (21, 5), (21, 10)]
-    assert len(set(signup.host.keys.values())) == 3
+    assert [(c.daily_hour, c.daily_minute) for c in configs] == [(21, 0), (16, 0), (21, 5), (16, 5)]
+    assert len(set(signup.host.keys.values())) == 4
+
+
+def test_a_full_hour_starts_over_at_its_first_least_taken_slot(signup):
+    for minute in [*range(0, 60, 5), 0]:
+        signup.store.add_household(HouseholdRecord(f"ph-{minute:08x}", f"18:{minute:02d}",
+                                                   NOON.isoformat()))
+    code = signup.invite(Recipient("parent@example.com", "fi"))
+
+    assert submit(signup, code, hour="18").status == 200
+
+    assert signup.store.households()[-1].evening == "18:05"
+
+
+@pytest.mark.parametrize("hour", ["15", "22", "", "16:00", "016", "１６", "16; reboot"])
+def test_an_hour_the_page_doesn_t_offer_is_refused_and_nothing_is_made(signup, hour):
+    code = signup.invite(Recipient("parent@example.com", "fi"))
+
+    r = submit(signup, code, hour=hour)
+
+    assert r.status == 400
+    html = text(r)
+    assert said("en", "invalid-hour") in html and ("21", " selected") in hours(html)
+    assert 'value="mia.parent"' in html
+    assert (signup.host.users, signup.host.keys, signup.host.commands) == ({}, {}, [])
+    assert request(signup.url, f"/join/{code}").status == 200  # the link still works
+
+
+def test_the_hour_picked_stays_picked_when_the_page_comes_back(signup):
+    code = signup.invite(Recipient("parent@example.com", "fi"))
+
+    wrong = text(sign_in(signup, code, hour="17", password="wrong-salasana"))
+    assert said("en", "wrong-password") in wrong
+    for html in (wrong, find(signup, code, "Tampere", hour="17")):
+        assert [h for h in hours(html) if h[1]] == [("17", " selected")]
 
 
 def test_a_wrong_wilma_password_is_said_on_the_page_and_nothing_is_made(signup, caplog):

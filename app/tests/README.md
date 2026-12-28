@@ -200,13 +200,13 @@ slowest tests, so add one for a main path, not for each result.
 
 ## End-to-end tests: the hosted sign-up
 
-| File                       | What it covers                                                                                                                                                                                                                    |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `test_signup.py`           | Hosted sign-up: page, name, Wilma and a bare town's own one (#1064), the town's Wilma sites (#1072), reviewed and best-effort languages (#1094), the page in all 16 and right to left (#1339), MyClub, Brief, mail, 404s, removal |
-| `test_signup_seats.py`     | Invite Links with seats (#864): several families on one link, the last seat taken once, a failed sign-up's seat given back, the closed page (410), `--seats`, open links in `signup status`                                       |
-| `test_signup_public.py`    | The public Invite Link and the cap (#1176): one lasting link printed again, any link closed (503) at the cap, the Demo Household not counted, a Household being made counted, `HOSTED_CAP`, `N of CAP` in `signup status`         |
-| `test_hosted_status.py`    | `signup status`: each Household's last run and doctor, nothing private; the Demo Household made once, marked, named but not checked or counted (#1155)                                                                            |
-| `test_hosted_household.py` | `signup show`, `recipients`, `myclub`: one Household seen and changed                                                                                                                                                             |
+| File                       | What it covers                                                                                                                                                                                                                                              |
+| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `test_signup.py`           | Hosted sign-up: page, name, Wilma and a bare town's own one (#1064), the town's Wilma sites (#1072), reviewed and best-effort languages (#1094), the page in all 16 and right to left (#1339), the Brief's hour (#1410), MyClub, Brief, mail, 404s, removal |
+| `test_signup_seats.py`     | Invite Links with seats (#864): several families on one link, the last seat taken once, a failed sign-up's seat given back, the closed page (410), `--seats`, open links in `signup status`                                                                 |
+| `test_signup_public.py`    | The public Invite Link and the cap (#1176): one lasting link printed again, any link closed (503) at the cap, the Demo Household not counted, a Household being made counted, `HOSTED_CAP`, `N of CAP` in `signup status`                                   |
+| `test_hosted_status.py`    | `signup status`: each Household's last run and doctor, nothing private; the Demo Household made once, marked, named but not checked or counted (#1155)                                                                                                      |
+| `test_hosted_household.py` | `signup show`, `recipients`, `myclub`: one Household seen and changed                                                                                                                                                                                       |
 
 ## End-to-end tests: the update
 

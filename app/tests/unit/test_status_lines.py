@@ -31,6 +31,16 @@ def test_a_run_is_overdue_once_its_evening_and_an_hour_have_gone_by(since, now, 
     assert overdue(since, 21, 0, "Europe/Helsinki", now.astimezone(timezone.utc)) is late
 
 
+@pytest.mark.parametrize("signed_up, now, late", [
+    (at(30, 17), at(30, 23), False),  # after its hour: its first Brief's run is the day's
+    (at(30, 15), at(30, 16, 30), False),  # before it: the day's run may still be going
+    (at(30, 15), at(30, 23), True),   # and that one never ended
+])
+def test_a_run_in_the_afternoon_is_overdue_by_the_nightly_check_too(signed_up, now, late):
+    """The sign-up hands out slots from 16:00 (#1410); its first Brief is the last run it knows."""
+    assert overdue(signed_up, 16, 5, "Europe/Helsinki", now.astimezone(timezone.utc)) is late
+
+
 def test_the_evening_is_the_household_s_own_timezone_s():
     # At 20:30 UTC, 22:30 in Helsinki, Helsinki's 21:00 (19:00 UTC) is over an hour ago, but
     # UTC's 21:00 is still to come: a run that ended at 21:30 UTC the day before is late only
