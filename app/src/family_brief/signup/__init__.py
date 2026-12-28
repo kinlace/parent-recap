@@ -6,8 +6,9 @@ which lists every Household's last run and doctor's statuses (`sudo admin househ
 `signup health` run as each; `signup remove`, which removes a Household with everything of it
 (`sudo admin remove`, ops/gateway/admin); and `signup show`, `signup recipients` and `signup
 myclub`, run as a Household's user, which show and change its Recipients and MyClub links
-(`sudo admin household`, edit.py); and `signup demo`, which makes the Demo Household (`sudo admin
-demo`, demo.py).
+(`sudo admin household`, edit.py); `signup signin`, which the service runs as a Household's user to
+replace one of its Source sign-ins (ADR 0067, signin.py's page and replace.py); and `signup demo`,
+which makes the Demo Household (`sudo admin demo`, demo.py).
 
 The service runs as its own user, on the server's shared copy of the program (ADR 0035), whose
 wilma CLI checks a family's sign-in; every Household runs the same copy as its own user. It reads
@@ -24,11 +25,16 @@ import os
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import yaml
 
 from .. import setup_wilma
 from .invites import CAP, DAYS, PAGE_LANGUAGES, RECIPIENT_LANGUAGES, Recipient, Store, setting
+
+if TYPE_CHECKING:
+    from .host import HouseholdHost
+    from .signin import SigninPage
 
 log = logging.getLogger("family_brief.signup")
 PORT = 8082  # beside Bifrost's 8080 and the Brief relay's 8081
@@ -95,8 +101,9 @@ def register(sub) -> None:
                             "for the hosted Agent Connector's reviewers (sudo admin demo runs it)")
     demo.set_defaults(func=cmd_demo)
 
-    from . import edit
+    from . import edit, replace
     edit.register(steps)
+    replace.register(steps)
 
 
 def cmd_encrypt_secrets(args: argparse.Namespace) -> int:
@@ -210,6 +217,20 @@ def cmd_remove(args: argparse.Namespace) -> int:
     return remove(args.label, store(), host)
 
 
+def _signin_page(host: HouseholdHost) -> SigninPage | None:
+    """The page that replaces a Source sign-in (ADR 0067), or None without the key its mails go
+    through the Brief relay under, which leaves the sign-up served all the same."""
+    from ..email_code import RELAY_MAIL, RelayMail
+    from .signin import Households, SigninPage
+    # Out of the environment, which every program the service starts would otherwise get.
+    key = os.environ.pop("AGENTS_MAIL_KEY", "")
+    if not key:
+        log.error("AGENTS_MAIL_KEY isn't set (gateway-setup.sh writes it), so the page that "
+                  "replaces a sign-in isn't served")
+        return None
+    return SigninPage(Households(store(), host), host, RelayMail(RELAY_MAIL, key))
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     from .host import HostError
     from .host_linux import LinuxHost
@@ -226,7 +247,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         log.error("The shared program has no wilma CLI, so no sign-in can be checked: run "
                   "gateway-setup.sh with PARENT_RECAP_RELEASE again")
         return 1
-    server = SignupServer(Service(store(), host, cap=cap), args.port)
+    server = SignupServer(Service(store(), host, cap=cap), args.port, signin=_signin_page(host))
     log.info("The sign-up page is served on %s, for up to %d Households", server.url, cap)
     server.serve_forever()
     return 0

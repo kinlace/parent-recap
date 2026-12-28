@@ -62,7 +62,8 @@ from typing import Any, Protocol
 from . import __version__
 from .agent_connector import HOSTED_INSTRUCTIONS, RECIPIENTS_METHOD
 from .agent_grants import Grant, Grants
-from .agent_oauth import SCOPE, ClientDocuments, RelayMail, Relays, SignIn, Window, refused
+from .agent_oauth import SCOPE, ClientDocuments, Relays, SignIn
+from .email_code import RELAY_MAIL, RelayMail, Window, refused
 from .relay_tokens import Signer
 from .system import profile
 
@@ -86,7 +87,6 @@ WAIT_SECONDS = 5  # how long a call waits for its Household's, or the server's, 
 AT_ONCE = 4
 CALLS_PER_HOUR, CALLS_PER_DAY = 60, 500  # per connection: its grant, whose access token changes hourly
 HOUSEHOLDS_GROUP = "parent-recap-households"
-RELAY_MAIL = "http://127.0.0.1:8081/v1/agents/mail"  # the Brief relay's, on localhost (#1153)
 # For relay Households' sign-in (#1262): the Brief relay, the Agent Relay's CONNECT_LISTEN, and the
 # key that signs their access tokens, which the service makes in its own state.
 BRIEF_RELAY = "http://127.0.0.1:8081"
@@ -319,7 +319,8 @@ class Directory:
     """Which Hosted Households' Brief an address gets, for the sign-in (agent_oauth.py): asked of
     each Household's own Agent Connector (`parent-recap/recipients`, run as it like any call), as
     the service can read no Household's config itself, and kept `keep_seconds`. `households`
-    lists the Households' users."""
+    lists the Households' users. The sign-up service, whose user may not run the Agent Connector,
+    asks through a command of its own instead (`_recipients`, signup/signin.py)."""
 
     def __init__(self, households: Callable[[], list[str]], host: RunsAsHousehold,
                  keep_seconds: float = 600, clock: Callable[[], float] = time.monotonic) -> None:
@@ -338,17 +339,14 @@ class Directory:
 
     def _read(self) -> dict[str, list[tuple[str, str]]]:
         by_address: dict[str, list[tuple[str, str]]] = {}
-        asked = json.dumps({"jsonrpc": "2.0", "id": 1, "method": RECIPIENTS_METHOD}) + "\n"
         for household in self.households():
             if not HOUSEHOLD.fullmatch(household):
                 continue
             try:
-                _code, out = self.host.run_as(household, AGENT_CONNECTOR, asked, CALL_SECONDS)
+                recipients = self._recipients(household)
             except Exception as e:  # noqa: BLE001 - one Household that doesn't answer isn't found
                 log.warning("%s's Recipients couldn't be read: %s", household, e)
                 continue
-            answer = _answer_in(out, 1) or {}
-            recipients = (answer.get("result") or {}).get("recipients")
             for r in recipients if isinstance(recipients, list) else []:
                 if isinstance(r, dict) and isinstance(r.get("address"), str):
                     entry = (household, str(r.get("language") or "en"))
@@ -356,6 +354,12 @@ class Directory:
                     if entry[0] not in [h for h, _ in found]:
                         found.append(entry)
         return by_address
+
+    def _recipients(self, household: str) -> Any:
+        """The Household's own answer: its Recipients, each `{"address", "language"}`."""
+        asked = json.dumps({"jsonrpc": "2.0", "id": 1, "method": RECIPIENTS_METHOD}) + "\n"
+        _code, out = self.host.run_as(household, AGENT_CONNECTOR, asked, CALL_SECONDS)
+        return ((_answer_in(out, 1) or {}).get("result") or {}).get("recipients")
 
 
 class GatewayRelays(Relays):

@@ -206,6 +206,7 @@ slowest tests, so add one for a main path, not for each result.
 | `test_signup_seats.py`     | Invite Links with seats (#864): several families on one link, the last seat taken once, a failed sign-up's seat given back, the closed page (410), `--seats`, open links in `signup status`                                                                 |
 | `test_signup_public.py`    | The public Invite Link and the cap (#1176): one lasting link printed again, any link closed (503) at the cap, the Demo Household not counted, a Household being made counted, `HOSTED_CAP`, `N of CAP` in `signup status`                                   |
 | `test_hosted_status.py`    | `signup status`: each Household's last run and doctor, nothing private; the Demo Household made once, marked, named but not checked or counted (#1155)                                                                                                      |
+| `test_signin_page.py`      | `/signin`, where a Hosted Household replaces a sign-in itself (#1360): the mailed code, what it offers, each refusal and failed save leaving the old one, its limits, the Recipients' mails, the next evening's run, all 16 languages                       |
 | `test_hosted_household.py` | `signup show`, `recipients`, `myclub`: one Household seen and changed                                                                                                                                                                                       |
 
 ## End-to-end tests: the update

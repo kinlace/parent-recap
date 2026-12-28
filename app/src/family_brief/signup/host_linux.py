@@ -7,9 +7,9 @@ which takes no name but a Household's), `admin signed-up <name>`, which mails th
 new Household as the nightly check mails them (#814), and, as a Household's user, only the
 commands the service runs, with exactly their arguments, as the sudoers file gateway-setup.sh installs says
 (ops/gateway/signup.sudoers, #645): the shared `parent-recap` (ADR 0035) with `signup household`,
-`run --first-brief`, `signup health` or `schedule uninstall`. So the service can't read a
-Household's secrets; it can still rewrite its config, its Recipients among them, and send its
-first Brief.
+`run --first-brief`, `signup health`, `schedule uninstall` or `signup signin`. So the service can't
+read a Household's secrets; it can still rewrite its config, its Recipients among them, replace a
+Source sign-in (ADR 0067), and send its first Brief.
 
 Bifrost's admin login comes from the service's environment, or for `signup remove` from its stdin
 (#1091), and goes only into the admin API's Authorization header.

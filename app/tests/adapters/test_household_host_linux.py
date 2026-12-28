@@ -14,7 +14,7 @@ import requests
 
 from family_brief.setup_server.first_brief import BRIEF_LOOKBACK_HOURS
 from family_brief import agent_service
-from family_brief.signup import host_linux
+from family_brief.signup import host_linux, signin
 from family_brief.signup.host import PROGRAM, USER, HostError, user_name
 from family_brief.signup.host_linux import LinuxHost
 from fake_household_host import AGENTS, SUDOERS, allowed, household_rules, root_rules
@@ -210,7 +210,8 @@ def test_a_login_missing_from_stdin_says_so_and_from_a_terminal_none_is_read(mon
 RUNS = [[PROGRAM, "signup", "household"],
         [PROGRAM, "run", "--first-brief", "--lookback-hours", str(BRIEF_LOOKBACK_HOURS)],
         [PROGRAM, "signup", "health"],
-        [PROGRAM, "schedule", "uninstall"]]
+        [PROGRAM, "schedule", "uninstall"],
+        signin.COMMAND]
 
 
 def test_the_sudoers_rules_let_the_service_run_its_own_commands_as_a_household():
@@ -226,6 +227,9 @@ def test_the_sudoers_rules_let_the_service_run_its_own_commands_as_a_household()
     [PROGRAM, "run"],
     [PROGRAM, "run", "--first-brief", "--lookback-hours", "720000"],
     [PROGRAM, "signup", "household", "--extra"],
+    # What it is asked, a password among it, goes on stdin only (ADR 0067).
+    [PROGRAM, "signup", "signin", "--config", "/tmp/x.yaml"],
+    [PROGRAM, "signup", "signin", "a-password"],
     [PROGRAM, "doctor"],
     ["/usr/local/lib/parent-recap/current/app/.venv/bin/python", "-c", "print(1)"],
     [f"/home/{NAME}/ParentRecap/app/.venv/bin/parent-recap", "signup", "health"],

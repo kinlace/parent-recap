@@ -18,6 +18,11 @@
 	handle /join/* {
 		reverse_proxy 127.0.0.1:8082
 	}
+	# The same service's page on which a hosted family replaces its Wilma, Eepos or eVaka sign-in
+	# (ADR 0067), which its Brief links to when one is refused.
+	handle /signin {
+		reverse_proxy 127.0.0.1:8082
+	}
 	# The hosted Agent Connector (ADR 0058): the remote MCP server a Hosted Household's own agent
 	# reads at /mcp, and its sign-in: the OAuth metadata under /.well-known/oauth-*, and the
 	# authorize pages, token, registration and disconnect link under /oauth/ (#1153). The service

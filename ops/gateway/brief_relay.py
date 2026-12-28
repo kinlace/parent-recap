@@ -1010,8 +1010,9 @@ class Relay:
 
     def agents_mail(self, key_value: str | None, raw: bytes) -> tuple[int, dict]:
         """POST /v1/agents/mail, on localhost only (Caddy doesn't route it): one plain-text
-        message the hosted Agent Connector's sign-in sends (#1153), under the key it shares with
-        the relay (AGENTS_MAIL_KEY), so no other local user can send through it.
+        message the hosted Agent Connector's sign-in (#1153) or the page that replaces a Hosted
+        Household's Source sign-in (ADR 0067) sends, under the key their services share with the
+        relay (AGENTS_MAIL_KEY), so no other local user can send through it.
 
         {"to": address, "subject": str, "text": str, "counted": bool}
 
@@ -1473,8 +1474,9 @@ def main() -> None:
         confirm_url=f"https://{env['GATEWAY_HOST']}/brief/confirm",
         last_sent=LastSent(state / LAST_SENT),
         reports=reports, problems=problems,
-        # The key the hosted Agent Connector's service mails its sign-in codes with (#1153), from
-        # the file gateway-setup.sh writes for both; without it /v1/agents/mail answers 404.
+        # The key the hosted Agent Connector's service and the sign-up service mail their codes
+        # with (#1153, ADR 0067), from the file gateway-setup.sh writes for the three; without it
+        # /v1/agents/mail answers 404.
         agents_key=env.get("AGENTS_MAIL_KEY", ""))
     _prune_hourly(reports, problems)
     port = int(env.get("BRIEF_RELAY_PORT", "8081"))

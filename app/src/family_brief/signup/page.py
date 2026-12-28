@@ -185,6 +185,58 @@ TEXT = {
                            "lessons come in the Brief for the whole family.",
         "evaka_unmatched": "On eVaka, {names} didn't match any of your children's names, so their "
                            "daycare's events come in the Brief for the whole family.",
+        # The page that replaces a sign-in, and its mails (signin.py, ADR 0067)
+        "signin_title": "Replace a sign-in",
+        "signin_ask": "Have you changed your Wilma, Eepos or eVaka password? Then your Brief can't "
+                      "read it until you give the new one here. Type the email address your Brief "
+                      "comes to, and we'll mail it a code.",
+        "signin_send": "Send the code",
+        "signin_not_an_address": "That isn't an email address.",
+        "signin_code_ask": "If {address} gets a Parent Recap Brief, a 6-digit code is on its way "
+                           "to it. Type it here. It works for 10 minutes.",
+        "signin_code": "Code",
+        "signin_wrong_code": "That code isn't right, or it has expired. Tries left: {left}.",
+        "signin_expired": "That took too long, or the code was wrong too many times. Start again "
+                          "with your address.",
+        "signin_busy": "Too many tries from here. Wait an hour and try again.",
+        "signin_pick": "Which sign-in do you want to replace?",
+        "signin_none": "Your Parent Recap has no Wilma, Eepos or eVaka sign-in to replace. Write "
+                       "to us at {address}.",
+        "signin_username": "Username or email",
+        "signin_password": "Password",
+        "signin_hint": "Another username works too, such as the other parent's, if it shows the "
+                       "same children. The password is kept only on our server. Everyone who gets "
+                       "your Brief is told by email that the sign-in was replaced.",
+        "signin_replace": "Check and replace",
+        "signin_fields": "Pick the sign-in, and type its username and password.",
+        "signin_wrong_password": "{source} didn't accept that username and password, so the old "
+                                 "sign-in stays. Check them and try again.",
+        "signin_no_answer": "{source} couldn't be read just now, so the old sign-in stays. Try "
+                            "again in a while.",
+        "signin_other_kids": "That {source} sign-in doesn't show the same children as the old one, "
+                             "so the old one stays. If your children on {source} have changed, "
+                             "write to us at {address}.",
+        "signin_in_use": "Your Parent Recap already has that {source} sign-in beside this one, so "
+                         "nothing was replaced.",
+        "signin_too_many": "Too many sign-ins were tried, so this one wasn't, and the old one "
+                           "stays. Try again tomorrow.",
+        "signin_failed": "Something went wrong on our side, and the old sign-in stays. Try again "
+                         "later.",
+        "signin_done_title": "The sign-in was replaced",
+        "signin_done": "The next Brief reads {source} with the new sign-in. Everyone who gets your "
+                       "Brief is told by email.",
+        "signin_code_subject": "Your Parent Recap code",
+        "signin_code_body": "Your code to replace a sign-in of your Parent Recap:\n\n{code}\n\n"
+                            "Type it only on the page where you just asked for it yourself. If you "
+                            "didn't, ignore this email: nobody gets in without the code. It works "
+                            "for 10 minutes.\n\n"
+                            "Nobody reads this address, so please don't reply.\n",
+        "signin_mail_subject": "Your Parent Recap's {source} sign-in was replaced",
+        "signin_mail_body": "The {source} sign-in ({place}) your family's Brief reads was just "
+                            "replaced, with a code mailed to {address}. The new sign-in shows the "
+                            "same children, and nothing else changed.\n\n"
+                            "If nobody in your family did this, write to us at {maintainers}.\n\n"
+                            "Nobody reads this address, so please don't reply.\n",
     },
     "fi": {
         "title": "Ota Parent Recap käyttöön",
@@ -359,6 +411,60 @@ TEXT = {
                            "joten tunnit tulevat koosteeseen koko perheelle.",
         "evaka_unmatched": "eVakan lasta {names} ei tunnistettu kenenkään lapsesi nimestä, joten "
                            "päiväkodin tapahtumat tulevat koosteeseen koko perheelle.",
+        "signin_title": "Vaihda kirjautuminen",
+        "signin_ask": "Oletko vaihtanut Wilman, Eepoksen tai eVakan salasanan? Kooste ei voi lukea "
+                      "sitä, ennen kuin annat uuden salasanan tässä. Kirjoita sähköpostiosoite, "
+                      "johon koosteesi tulee, niin lähetämme siihen koodin.",
+        "signin_send": "Lähetä koodi",
+        "signin_not_an_address": "Tämä ei ole sähköpostiosoite.",
+        "signin_code_ask": "Jos osoitteeseen {address} tulee Parent Recapin kooste, sinne on "
+                           "tulossa 6-numeroinen koodi. Kirjoita se tähän. Se toimii 10 "
+                           "minuuttia.",
+        "signin_code": "Koodi",
+        "signin_wrong_code": "Koodi ei ole oikea tai se on vanhentunut. Yrityksiä jäljellä: {left}.",
+        "signin_expired": "Tässä kesti liian kauan, tai koodi oli liian monta kertaa väärin. Aloita "
+                          "alusta sähköpostiosoitteellasi.",
+        "signin_busy": "Liian monta yritystä täältä. Odota tunti ja yritä uudelleen.",
+        "signin_pick": "Minkä kirjautumisen haluat vaihtaa?",
+        "signin_none": "Parent Recapissasi ei ole Wilman, Eepoksen eikä eVakan kirjautumista, jonka "
+                       "voisi vaihtaa. Kirjoita meille osoitteeseen {address}.",
+        "signin_username": "Käyttäjätunnus tai sähköposti",
+        "signin_password": "Salasana",
+        "signin_hint": "Myös toinen käyttäjätunnus käy, esimerkiksi toisen vanhemman, jos siinä "
+                       "näkyvät samat lapset. Salasana säilytetään vain palvelimellamme. Kaikki "
+                       "koosteesi saajat saavat sähköpostin, että kirjautuminen vaihdettiin.",
+        "signin_replace": "Tarkista ja vaihda",
+        "signin_fields": "Valitse kirjautuminen ja kirjoita sen käyttäjätunnus ja salasana.",
+        "signin_wrong_password": "{source} ei hyväksynyt käyttäjätunnusta ja salasanaa, joten vanha "
+                                 "kirjautuminen jää voimaan. Tarkista ne ja yritä uudelleen.",
+        "signin_no_answer": "{source} ei vastannut juuri nyt, joten vanha kirjautuminen jää "
+                            "voimaan. Yritä hetken päästä uudelleen.",
+        "signin_other_kids": "Tässä kirjautumisessa ({source}) eivät näy samat lapset kuin "
+                             "vanhassa, joten vanha jää voimaan. Jos lapsesi siellä ovat "
+                             "vaihtuneet, kirjoita meille osoitteeseen {address}.",
+        "signin_in_use": "Parent Recapissasi on jo tämä kirjautuminen ({source}) tämän rinnalla, "
+                         "joten mitään ei vaihdettu.",
+        "signin_too_many": "Kirjautumisia on yritetty liian monta, joten tätä ei kokeiltu ja vanha "
+                           "jää voimaan. Yritä huomenna uudelleen.",
+        "signin_failed": "Jokin meni vikaan meidän päässämme, ja vanha kirjautuminen jää voimaan. "
+                         "Yritä myöhemmin uudelleen.",
+        "signin_done_title": "Kirjautuminen vaihdettiin",
+        "signin_done": "Seuraava kooste lukee uudella kirjautumisella: {source}. Kaikki koosteesi "
+                       "saajat saavat siitä sähköpostin.",
+        "signin_code_subject": "Parent Recapin koodisi",
+        "signin_code_body": "Koodisi Parent Recapin kirjautumisen vaihtamiseen:\n\n{code}\n\n"
+                            "Kirjoita se vain sivulle, jolla juuri itse pyysit sitä. Jos et "
+                            "pyytänyt, voit jättää tämän viestin huomiotta: kukaan ei pääse sisään "
+                            "ilman koodia. Se toimii 10 minuuttia.\n\n"
+                            "Tätä osoitetta ei lueta, joten älä vastaa tähän viestiin.\n",
+        "signin_mail_subject": "Parent Recapisi kirjautuminen vaihdettiin: {source}",
+        "signin_mail_body": "Perheesi koosteen lukema kirjautuminen, {source} ({place}), "
+                            "vaihdettiin juuri koodilla, joka lähetettiin osoitteeseen {address}. "
+                            "Uudessa kirjautumisessa näkyvät samat lapset, eikä mikään muu "
+                            "muuttunut.\n\n"
+                            "Jos kukaan perheestäsi ei tehnyt tätä, kirjoita meille osoitteeseen "
+                            "{maintainers}.\n\n"
+                            "Tätä osoitetta ei lueta, joten älä vastaa tähän viestiin.\n",
     },
     "zh": {
         "title": "开始使用 Parent Recap",
@@ -473,6 +579,44 @@ TEXT = {
         "junk": "Hotmail 和 Outlook.com 可能会把第一份日报放进垃圾邮件。如果在那里找到它，请把它标记为“非垃圾邮件”一次。",
         "eepos_unmatched": "Eepos 上的 {names} 和孩子的名字对不上，所以他们的课程会作为全家的日程出现在日报里。",
         "evaka_unmatched": "eVaka 上的 {names} 和孩子的名字对不上，所以幼儿园的日程会作为全家的日程出现在日报里。",
+        "signin_title": "更换登录信息",
+        "signin_ask": "你改过 Wilma、Eepos 或 eVaka 的密码吗？在这里填上新密码之前，日报读不到它的内容。"
+                      "请输入你收日报的邮箱地址，我们会给它发一个验证码。",
+        "signin_send": "发送验证码",
+        "signin_not_an_address": "这不是一个邮箱地址。",
+        "signin_code_ask": "如果 {address} 收到 Parent Recap 的日报，一个 6 位验证码正在发往这个地址。"
+                           "请在这里输入，10 分钟内有效。",
+        "signin_code": "验证码",
+        "signin_wrong_code": "验证码不对，或者已经过期。还可以试 {left} 次。",
+        "signin_expired": "时间太久了，或者验证码输错的次数太多。请从邮箱地址重新开始。",
+        "signin_busy": "这里尝试的次数太多了。请等一个小时再试。",
+        "signin_pick": "要更换哪一个登录信息？",
+        "signin_none": "你的 Parent Recap 没有可以更换的 Wilma、Eepos 或 eVaka 登录信息。请写信给我们：{address}。",
+        "signin_username": "用户名或邮箱",
+        "signin_password": "密码",
+        "signin_hint": "也可以用另一个用户名，比如另一位家长的，只要能看到同样的孩子。密码只保存在我们的服务器上。"
+                       "所有收日报的人都会收到邮件，知道登录信息换过了。",
+        "signin_replace": "检查并更换",
+        "signin_fields": "请选择要更换的登录信息，并填写用户名和密码。",
+        "signin_wrong_password": "{source} 不接受这个用户名和密码，所以仍然保留原来的登录信息。请检查后再试。",
+        "signin_no_answer": "{source} 现在读不到，所以仍然保留原来的登录信息。请过一会儿再试。",
+        "signin_other_kids": "用这个 {source} 登录看到的孩子和原来的不一样，所以仍然保留原来的登录信息。"
+                             "如果你家孩子在 {source} 上有变动，请写信给我们：{address}。",
+        "signin_in_use": "你的 Parent Recap 已经另有这个 {source} 登录信息，所以没有更换。",
+        "signin_too_many": "尝试登录的次数太多，所以这次没有尝试，仍然保留原来的登录信息。请明天再试。",
+        "signin_failed": "我们这边出了问题，仍然保留原来的登录信息。请稍后再试。",
+        "signin_done_title": "登录信息已更换",
+        "signin_done": "下一份日报会用新的登录信息读取 {source}。所有收日报的人都会收到邮件通知。",
+        "signin_code_subject": "你的 Parent Recap 验证码",
+        "signin_code_body": "更换 Parent Recap 登录信息的验证码：\n\n{code}\n\n"
+                            "只在你自己刚刚申请验证码的页面上输入它。如果不是你申请的，可以忽略这封邮件："
+                            "没有验证码，谁也进不去。验证码 10 分钟内有效。\n\n"
+                            "这个地址没有人查看，请不要回复。\n",
+        "signin_mail_subject": "你家 Parent Recap 的 {source} 登录信息已更换",
+        "signin_mail_body": "你家日报读取的 {source}（{place}）登录信息刚刚更换了，用的是发到 {address} 的验证码。"
+                            "新的登录信息能看到同样的孩子，其他都没有变。\n\n"
+                            "如果这不是你家里人做的，请写信给我们：{maintainers}\n\n"
+                            "这个地址没有人查看，请不要回复。\n",
     },
 }
 # The best-effort languages' text, translated by AI from the English (#1339), each with `ai_note`,

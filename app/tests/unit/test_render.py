@@ -417,21 +417,19 @@ def test_quiet_night_a_source_keeps_failing(golden, language):
 
 
 HOSTED_FIXES = {  # in each language: a login on a first night and one that lasts, then any other error on each
-    "en": ("• Wilma: login failed. Check that you can sign in to Wilma yourself, then write to "
-           "hello@parentrecap.com and we'll help you connect it again. Never put your password in an email.",
+    "en": ("• Wilma: login failed. If you changed your Wilma password, give Parent Recap the new one here: "
+           "https://gateway.parentrecap.com/signin",
            "• MyClub: MyClub fetch failed for Mia: example.myclub.fi: OSError. This may fix itself. If it "
            "happens again, write to hello@parentrecap.com.",
            "• eVaka only partly read since Thu 24 Sep 21:00 (macOS permission denied). Write to "
            "hello@parentrecap.com and we'll find out why."),
-    "zh": ("• Wilma：登录失败。请先确认你自己能登录 Wilma，然后写信给 hello@parentrecap.com，我们帮你重新连上。"
-           "不要在邮件里写密码。",
+    "zh": ("• Wilma：登录失败。如果你改过 Wilma 的密码，请在这里填上新密码：https://gateway.parentrecap.com/signin",
            "• MyClub：MyClub fetch failed for Mia: example.myclub.fi: OSError。可能会自己恢复。如果再次出现，"
            "请写信给 hello@parentrecap.com。",
            "• eVaka 自 9月24日 周四 21:00 起只读到一部分（macOS 权限被拒绝）。请写信给 hello@parentrecap.com，"
            "我们来查原因。"),
-    "fi": ("• Wilma: kirjautuminen epäonnistui. Tarkista, että Wilma-kirjautuminen onnistuu sinulta itseltäsi, "
-           "ja kirjoita sitten osoitteeseen hello@parentrecap.com, niin autamme yhdistämään sen uudelleen. "
-           "Älä koskaan kirjoita salasanaa sähköpostiin.",
+    "fi": ("• Wilma: kirjautuminen epäonnistui. Jos olet vaihtanut salasanasi (Wilma), anna uusi Parent "
+           "Recapille täällä: https://gateway.parentrecap.com/signin",
            "• MyClub: MyClub fetch failed for Mia: example.myclub.fi: OSError. Tämä voi korjaantua itsestään. "
            "Jos ongelma toistuu, kirjoita osoitteeseen hello@parentrecap.com.",
            "• eVaka on luettu vain osittain to 24.9. klo 21.00 lähtien (macOS ei antanut käyttöoikeutta). "
@@ -453,10 +451,52 @@ def test_a_hosted_household_s_short_briefs_send_it_to_the_maintainers_not_an_ass
 
     assert f"\n{login}\n{other}\n" in first.text
     assert f"\n{lasting}\n" in again.text and t.hosted_fix_login.format(
-        source="Wilma", address="hello@parentrecap.com") in again.text
+        source="Wilma", link=SIGNIN) in again.text
     for mail in (first, again):
+        assert SIGNIN_LINK in mail.html
         for body in (mail.text, mail.html):
             assert "Claude" not in body and PARENT not in body
+
+
+SIGNIN = "https://gateway.parentrecap.com/signin"  # the page that replaces a sign-in (ADR 0067)
+SIGNIN_LINK = f'<a href="{SIGNIN}"'
+REFUSED = {  # each Source whose refused sign-in a Hosted Household replaces itself, as it is refused
+    "wilma": "wilma messages list failed: login_failed: Wilma didn't accept the saved login",
+    "eepos": "a sign-in didn't work at emo.eepos.fi: login failed at emo.eepos.fi",
+    "evaka": "login failed at espoonvarhaiskasvatus.fi",
+}
+
+
+@pytest.mark.parametrize("language", list(TEXT))
+def test_a_hosted_household_s_brief_links_each_refused_sign_in_to_the_page_in_every_language(language):
+    reply, sources = the_normal_night("en")
+    coverage = COVERAGE | {s: {"count": 0, "error": e} for s, e in REFUSED.items()}
+    t = TEXT[language]
+    night = brief_of(written(reply, sources), t, coverage=coverage, hosted=True)
+
+    [mail] = mails(render.brief(night, [render.Version(t, [PARENT], night.brief)], []))
+
+    for source in ("Wilma", "Eepos", "eVaka"):
+        assert f"\n{t.hosted_fix_login.format(source=source, link=SIGNIN)}\n" in mail.text
+    assert mail.html.count(SIGNIN_LINK) == 3
+
+
+@pytest.mark.parametrize("hosted, source, error", [
+    (False, "wilma", REFUSED["wilma"]),  # a Household on its own computer signs in again there
+    (True, "wilma", "wilma: request timed out"),  # not refused
+    (True, "gmail", NOTHING_READ["gmail"]["error"]),  # not one the page replaces
+])
+def test_no_other_brief_links_to_the_page_that_replaces_a_sign_in(hosted, source, error):
+    reply, sources = the_normal_night("en")
+    coverage, t = COVERAGE | {source: {"count": 0, "error": error}}, TEXT["en"]
+    night = brief_of(written(reply, sources), t, coverage=coverage, hosted=hosted)
+
+    [mail] = mails(render.brief(night, [render.Version(t, [PARENT], night.brief)], []))
+    [short] = mails(render.nothing_read({source: coverage[source]}, DATE, "Claude", t, [(t, [PARENT])],
+                                        PARENT, [], hosted=hosted))
+
+    for m in (mail, short):
+        assert SIGNIN not in m.text and SIGNIN not in m.html
 
 
 @pytest.mark.parametrize("language", ["en", "zh", "fi"])

@@ -4,10 +4,13 @@
 # Household's label there, so the `*` lets in nothing else. As a Household's
 # user, a member of parent-recap-households, only the commands the service runs, with exactly
 # these arguments (#645): the shared program (ADR 0035) to write its config, send its first Brief,
-# read its status and remove its evening jobs. So the service can't read the files that hold a
-# Household's secrets (its Wilma password, MyClub links and Gateway Key). It can still rewrite a
-# Household's config, its Recipients among them, through `signup household`, and run its first
-# Brief. A `*` in a path stays within one folder's name.
+# read its status, remove its evening jobs, and show and replace its Wilma, Eepos and eVaka
+# sign-ins (`signup signin`, ADR 0067). So the service can't read the files that hold a
+# Household's secrets (its Wilma password, MyClub links and Gateway Key), and no command gives one
+# back: `signup signin` takes what it is asked, a new password among it, on its stdin, and answers
+# with the Recipients, the places and the Kids, and a username only when two sign-ins look the
+# same. The service can still rewrite a Household's config, its Recipients among them, through
+# `signup household`, and run its first Brief. A `*` in a path stays within one folder's name.
 # app/tests/adapters/test_household_host_linux.py reads these rules; keep one command a line.
 parent-recap-signup ALL=(root) NOPASSWD: /usr/local/lib/parent-recap-signup/household-user
 parent-recap-signup ALL=(root) NOPASSWD: /usr/local/sbin/admin signed-up ph-*
@@ -15,6 +18,7 @@ parent-recap-signup ALL=(%parent-recap-households) NOPASSWD: /usr/local/lib/pare
 parent-recap-signup ALL=(%parent-recap-households) NOPASSWD: /usr/local/lib/parent-recap/bin/parent-recap run --first-brief --lookback-hours 72
 parent-recap-signup ALL=(%parent-recap-households) NOPASSWD: /usr/local/lib/parent-recap/bin/parent-recap signup health
 parent-recap-signup ALL=(%parent-recap-households) NOPASSWD: /usr/local/lib/parent-recap/bin/parent-recap schedule uninstall
+parent-recap-signup ALL=(%parent-recap-households) NOPASSWD: /usr/local/lib/parent-recap/bin/parent-recap signup signin
 # The hosted Agent Connector's service, its own user (ADR 0058, #1152): as a Household's user, only
 # the Agent Connector, with no other argument, which reads the archive and writes nothing but its
 # count of calls. Which Household it runs as is the service's mapping from a token to a Household.
