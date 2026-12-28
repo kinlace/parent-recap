@@ -362,7 +362,9 @@ sleep moves apart), `golden`, `login_shell`, `windows_programs` (programs found 
   listener where no port can be listened on; a test meets it through its HTTP calls, and never
   reaches its private parts or patches its modules.
 - `e2e/evening.py`: the normal night, run and printed as the family gets it, for an agent to read
-  (`.claude/skills/verify/SKILL.md`). It asserts nothing, and the suite leaves it out.
+  (`.claude/skills/verify/SKILL.md`). It asserts nothing, and the suite leaves it out. An evening
+  reads only what earlier ones haven't, so with several, give each Source its new Messages before
+  the evening that should tell them.
 
 Config, state and the archive are real files in a temporary HOME; "now" and the timezone are pinned.
 
