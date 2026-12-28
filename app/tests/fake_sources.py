@@ -224,13 +224,14 @@ class MyClub(SourceFake):
     the events whose `kid` is that Kid, as iCal. Each event's title is the feed's SUMMARY behind
     the ⚽ the collector puts before it. A link in `feeds`, one of a Kid's clubs (#810), gives
     instead the events listed for it, of tonight's. `failures` lists what each next download does
-    instead: an exception it raises, or an HTTP status the server answers with. `gets` is each
-    link downloaded. Any other address goes to whatever requests.get was before."""
+    instead: an exception it raises, an HTTP status the server answers with, a page it answers in
+    place of the feed, or None for the feed as it is. `gets` is each link downloaded. Any other
+    address goes to whatever requests.get was before."""
     name = "myclub"
 
     def __init__(self, sources: FakeSources, mp: pytest.MonkeyPatch) -> None:
         super().__init__(sources)
-        self.failures: list[BaseException | int] = []
+        self.failures: list[BaseException | int | str | None] = []
         self.gets: list[str] = []
         self.feeds: dict[str, list[str]] = {}  # a link: the external ids of its events
         self._other = requests.get
@@ -251,7 +252,7 @@ class MyClub(SourceFake):
         if isinstance(failure, BaseException):
             raise failure
         if failure is not None:
-            return _Feed(failure, "")
+            return _Feed(200, failure) if isinstance(failure, str) else _Feed(failure, "")
         return _Feed(200, _ics([e for e in self.tonight() if e.kid == kid
                                 and (feed is None or e.external_id in feed)]))
 
@@ -289,14 +290,14 @@ class CalendarLink(SourceFake):
     (`calendar_links.links`) tonight's events as iCal, every event at every link unless `feeds`
     lists a link's: a link in `feeds` gives only the events whose external ids it lists. Each
     event's title is the feed's SUMMARY behind the 📅 the collector puts before it. `failures`
-    lists what each next download does instead: an exception it raises, or an HTTP status the
-    server answers with. `gets` is each address requested, exactly as `requests.get` got it.
+    lists what each next download does instead, as MyClub's does. `gets` is each address
+    requested, exactly as `requests.get` got it.
     Any other address goes to whatever requests.get was before."""
     name = "calendar_link"
 
     def __init__(self, sources: FakeSources, mp: pytest.MonkeyPatch) -> None:
         super().__init__(sources)
-        self.failures: list[BaseException | int] = []
+        self.failures: list[BaseException | int | str | None] = []
         self.gets: list[str] = []
         self.feeds: dict[str, list[str]] = {}  # a link: the external ids of its events
         self._other = requests.get
@@ -314,7 +315,7 @@ class CalendarLink(SourceFake):
         if isinstance(failure, BaseException):
             raise failure
         if failure is not None:
-            return _Feed(failure, "")
+            return _Feed(200, failure) if isinstance(failure, str) else _Feed(failure, "")
         return _Feed(200, _ics([e for e in self.tonight() if feed is None or e.external_id in feed],
                                "calendar_link", "📅 "))
 
@@ -329,11 +330,11 @@ class Wilma(SourceFake):
     `messages list`, `news list` and their `read`s print them: each Message under its Kid (its
     kid_hint), whose student number is its metadata's, and with as many addressees as its
     metadata's addressee_count. `answers` maps the start of a command (without node, the CLI and
-    --json) to what the CLI prints instead: JSON, an exit status and JSON, an exception it
-    raises, or a function of the command's arguments giving one of those, which may read the CLI's
-    config the command was given in place of its own (`config`). `ran` is each command run,
-    `read` the config each read, as it was then (None: the CLI's own), and `envs` the environment
-    each ran in. Any other command lists nothing."""
+    --json) to what the CLI prints instead: JSON, an exit status and JSON, bytes it prints as
+    they are, an exception it raises, or a function of the command's arguments giving one of
+    those, which may read the CLI's config the command was given in place of its own (`config`).
+    `ran` is each command run, `read` the config each read, as it was then (None: the CLI's own),
+    and `envs` the environment each ran in. Any other command lists nothing."""
     name = "wilma"
 
     def __init__(self, sources: FakeSources, mp: pytest.MonkeyPatch) -> None:
@@ -365,7 +366,8 @@ class Wilma(SourceFake):
         if isinstance(answer, BaseException):
             raise answer
         status, out = answer if isinstance(answer, tuple) else (0, answer)
-        return subprocess.CompletedProcess(cmd, status, json.dumps(out), "")
+        printed = out.decode() if isinstance(out, bytes) else json.dumps(out)
+        return subprocess.CompletedProcess(cmd, status, printed, "")
 
     def prints(self, args: list[str]) -> Any:
         """What the CLI prints for `args` from tonight's Messages."""

@@ -1,9 +1,9 @@
 """The Social Schools Source in the evening run (ADR 0049, #904), against the fake Social Schools,
 which signs in and answers as its identity provider and API do: a new announcement in the Brief
 under its Kid once, through the AI filter; the coming events in the Brief, its .ics and its
-coverage line; a wrong password or an account that signs in another way said there while the rest
-still goes out; nothing of the children kept but their names and groups; and nothing written to
-Social Schools."""
+coverage line; an account that signs in another way said there while the rest still goes out;
+nothing of the children kept but their names and groups; and nothing written to Social Schools. A
+wrong password is in test_every_source_failing.py."""
 from __future__ import annotations
 
 import json
@@ -89,17 +89,6 @@ def test_coming_events_are_in_the_brief_its_ics_and_counted(harness):
     ics = email.calendar()
     assert ics.count(b"BEGIN:VEVENT") == 2 and b"DTSTART;VALUE=DATE:20260930" in ics
     assert b"DTSTART:20260929T133000Z" in ics
-
-
-def test_a_wrong_password_is_said_on_the_coverage_line_and_the_brief_still_goes_out(harness):
-    normal_night(harness, "en")
-    with_socialschools(harness)
-    harness.secrets[socialschools.secret_name(USERNAME)] = "changed-since"
-
-    assert harness.run() == 0
-
-    assert coverage(harness).endswith(
-        "Social Schools 0 events\n⚠️ Social Schools not read (login failed). Tonight's Brief may be incomplete.")
 
 
 def test_an_account_that_signs_in_with_google_is_said_as_a_failed_login(harness):

@@ -1,9 +1,9 @@
 """The Local Files Source (ADR 0044, #868) in the evening run, `doctor` and `setup save`: the
 messages in the folder's `.json`, `.txt` and `.md` files that are new since the last run reach the
 Brief once, under their chat, through the AI filter; a broken file is skipped and named by
-`doctor`; the files are never changed; a missing folder is said on the coverage line and by
-`doctor`; and a Hosted Household never has it. The folder is real, in the test's HOME, written by
-fake_sources.LocalFiles."""
+`doctor`; the files are never changed; a missing folder is said by `doctor`, and on the coverage
+line in test_every_source_failing.py; and a Hosted Household never has it. The folder is real, in
+the test's HOME, written by fake_sources.LocalFiles."""
 from __future__ import annotations
 
 import json
@@ -13,7 +13,7 @@ from datetime import timedelta
 import pytest
 import time_machine
 
-from conftest import NOW, SAYS_SOMETHING, local_message, msg, without_unread_note
+from conftest import NOW, SAYS_SOMETHING, local_message, without_unread_note
 from fake_sources import LocalFiles
 from nights import caught_up_last_night, payload_message_ids
 from test_doctor import nothing_loaded  # noqa: F401  (a fixture)
@@ -134,20 +134,6 @@ def test_senders_and_names_go_through_the_ai_filter_and_sensitive_ones_are_held_
     [email] = harness.sent
     assert "• Local Files · Dance class · Teacher Anna · " in email.text
     assert "bullied" not in email.text
-
-
-def test_a_missing_folder_is_said_on_the_coverage_line_and_the_rest_still_goes_out(harness, local_only):
-    local_only.made = False
-    harness.sources = {"local_files": [], "gmail": [
-        msg("gmail", "1001", "2026-09-27T18:00:00+03:00", "Retki huomenna",
-            sender="teacher@kilo.example.fi", subject="Retki")]}
-
-    assert harness.run() == 0
-
-    assert coverage_line(harness) == (
-        "📥 Read tonight: Gmail 1 message · MyClub 0 events · Wilma 0 messages · WhatsApp 0 messages · "
-        "Local Files 0 messages\n⚠️ Local Files not read (the folder ~/ParentRecap/inbox does not "
-        "exist). Tonight's Brief may be incomplete.")
 
 
 def test_doctor_says_the_folder_is_missing(harness, nothing_loaded, capsys):  # noqa: F811

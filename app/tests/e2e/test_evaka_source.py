@@ -1,9 +1,9 @@
 """The eVaka Source in the evening run (ADR 0039, #768), against each city's fake eVaka, which
 answers with its citizen API's own JSON: tomorrow's daycare events, a closed day and the
-reservation deadline in the Brief, its .ics and its coverage line; a wrong password or a changed
-API said there while the rest still goes out; two cities; nothing of the children kept but their
-ids and names; and the daycare's messages (#786): a new one told under its Kid once, and a
-sensitive one only named."""
+reservation deadline in the Brief, its .ics and its coverage line; two cities; nothing of the
+children kept but their ids and names; and the daycare's messages (#786): a new one told under its
+Kid once, and a sensitive one only named. A wrong password and a changed API are in
+test_every_source_failing.py."""
 from __future__ import annotations
 
 import json
@@ -15,7 +15,6 @@ from conftest import (NOW, SAYS_SOMETHING, evaka_child, evaka_event, evaka_sensi
                       without_unread_note)
 from fake_sources import EVAKA_PASSWORD
 from fake_system import LINUX
-from nights import normal_night
 
 from family_brief.sources.fi.evaka import collector as evaka
 
@@ -79,31 +78,6 @@ def test_a_later_daycare_event_asks_the_model_the_evening_it_is_new_and_not_afte
     with time_machine.travel(NOW + timedelta(hours=1), tick=False):
         assert harness.run() == 0
     assert len(harness.model_calls) == 1
-
-
-def test_a_wrong_evaka_password_is_said_on_the_coverage_line_and_the_brief_still_goes_out(harness):
-    normal_night(harness, "en")
-    with_evaka(harness)
-    harness.secrets[evaka.secret_name("espoo", "parent@example.com")] = "changed-since"
-
-    assert harness.run() == 0
-
-    assert coverage(harness) == (
-        "📥 Read tonight: Gmail 2 messages · MyClub 1 event · Wilma 1 message · WhatsApp 2 messages · "
-        "eVaka 0 events\n⚠️ eVaka not read (login failed). Tonight's Brief may be incomplete.")
-
-
-def test_a_changed_evaka_api_is_said_on_the_coverage_line_and_the_brief_still_goes_out(harness):
-    normal_night(harness, "en")
-    with_evaka(harness)
-    harness.source_fakes["evaka"].answers[("espoo", "calendar-events")] = \
-        (200, "<!doctype html><html><body>eVaka</body></html>")
-
-    assert harness.run() == 0
-
-    assert coverage(harness).endswith(
-        "eVaka 0 events\n⚠️ eVaka not read (espoonvarhaiskasvatus.fi's calendar wasn't JSON). Tonight's "
-        "Brief may be incomplete.")
 
 
 def test_two_cities_are_both_read_and_one_that_fails_is_named(harness):

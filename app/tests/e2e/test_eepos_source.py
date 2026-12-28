@@ -1,7 +1,8 @@
 """The Eepos Source in the evening run (ADR 0038, #755), against each school's fake portal, which
 answers with the portal's own JSON behind its `)]}',` line: tomorrow's lessons in the Brief and on
-its coverage line, a wrong password or a changed portal said there while the rest still goes out,
-two schools, and nothing of the students kept but their ids and names."""
+its coverage line, a password that can't be fetched said there while the rest still goes out, two
+schools, and nothing of the students kept but their ids and names. A wrong password and a changed
+portal are in test_every_source_failing.py."""
 from __future__ import annotations
 
 import json
@@ -60,18 +61,6 @@ def test_tomorrow_s_eepos_lessons_are_in_the_brief_and_counted(harness):
     assert b"DTSTART:20260928T140000Z" in ics  # 17:00 in Helsinki
 
 
-def test_a_wrong_eepos_password_is_said_on_the_coverage_line_and_the_brief_still_goes_out(harness):
-    normal_night(harness, "en")
-    with_eepos(harness)
-    harness.secrets[eepos.secret_name("emo", "parent@example.com")] = "changed-since"
-
-    assert harness.run() == 0
-
-    assert coverage(harness) == (
-        "📥 Read tonight: Gmail 2 messages · MyClub 1 event · Wilma 1 message · WhatsApp 2 messages · "
-        "Eepos 0 events\n⚠️ Eepos not read (login failed). Tonight's Brief may be incomplete.")
-
-
 def test_an_eepos_password_the_decrypt_service_cant_give_is_said_and_the_brief_still_goes_out(harness, monkeypatch):
     # A Hosted Household whose secrets service or Vault doesn't answer (ADR 0061, #1230).
     normal_night(harness, "en")
@@ -91,19 +80,6 @@ def test_an_eepos_password_the_decrypt_service_cant_give_is_said_and_the_brief_s
     said = coverage(harness)
     assert "Eepos 0 events\n⚠️ Eepos not read (the password for emo.eepos.fi couldn't be read" in said
     assert said.endswith("Tonight's Brief may be incomplete.")
-
-
-def test_a_changed_eepos_portal_is_said_on_the_coverage_line_and_the_brief_still_goes_out(harness):
-    normal_night(harness, "en")
-    with_eepos(harness)
-    harness.source_fakes["eepos"].answers[("emo", "calendar-events/all-by-date-range")] = \
-        (200, "<!doctype html><html><body>Eepos</body></html>")
-
-    assert harness.run() == 0
-
-    assert coverage(harness).endswith(
-        "Eepos 0 events\n⚠️ Eepos not read (emo.eepos.fi's calendar wasn't JSON). Tonight's Brief may "
-        "be incomplete.")
 
 
 def test_two_eepos_schools_are_both_read_and_one_that_fails_is_named(harness):

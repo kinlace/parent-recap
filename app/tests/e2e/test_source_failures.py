@@ -1,10 +1,11 @@
-"""A Source that fails partway through a night, or times out. The real Sources run here, as in every
-test of the evening run, against their fakes (fake_sources.py) failing: Gmail's IMAP server, the
-`wilma` CLI and the MyClub feed. Assertions are on what leaves the system: the
-model payload, the email's coverage line and persisted state."""
+"""How Gmail, Wilma and MyClub each fail in ways of their own: a timeout the second try mends, one
+message or one link failing beside others, an odd charset. The failures every Source goes through
+are in test_every_source_failing.py. The real Sources run here, as in every test of the evening run,
+against their fakes (fake_sources.py) failing: Gmail's IMAP server, the `wilma` CLI and the MyClub
+feed. Assertions are on what leaves the system: the model payload, the email's coverage line and
+persisted state."""
 from __future__ import annotations
 
-import imaplib
 import json
 import subprocess
 from datetime import timedelta
@@ -75,21 +76,6 @@ def gmail(harness):
     return harness.source_fakes["gmail"]
 
 
-def test_gmail_connection_dropped_partway_brings_its_messages_back_next_night(harness, gmail):
-    harness.sources["gmail"] = gmail_messages(1, 2, 3, 4)
-    gmail.connections = [{"103": imaplib.IMAP4.abort("socket error: EOF")}]
-
-    assert harness.run() == 0
-
-    assert seen(harness, "gmail") == []
-    [email] = harness.sent
-    assert "Gmail 没读到（socket error: EOF）" in email.text
-
-    with time_machine.travel(NOW + timedelta(days=1), tick=False):
-        assert harness.run() == 0
-    assert payload_ids(harness, "gmail") == ["101", "102", "103", "104"]
-
-
 def test_gmail_in_chinese_is_read_from_its_all_mail(harness, gmail):
     """Gmail names All Mail in the account's language, so it's found by its flag (#595)."""
     harness.sources["gmail"] = gmail_messages(1, 2)
@@ -109,19 +95,6 @@ def test_gmail_unknown_charset_still_reaches_the_brief(harness, gmail):
     assert payload_ids(harness, "gmail") == ["101", "102", "103"]
     [m] = [m for m in harness.model_payload()["messages"] if m["external_id"] == "102"]
     assert "Message number 2." in m["body"]
-
-
-def test_gmail_unreadable_message_is_skipped_and_the_rest_arrive(harness, gmail):
-    harness.sources["gmail"] = gmail_messages(1, 2, 3)
-    gmail.connections = [{"102": b""}]
-
-    assert harness.run() == 0
-
-    assert payload_ids(harness, "gmail") == ["101", "103"]
-    [email] = harness.sent
-    assert "Gmail 部分没读到（有一条消息读不出来）" in email.text
-    # Not marked seen, so a later night tries it again.
-    assert seen(harness, "gmail") == ["101", "103"]
 
 
 # ── Wilma
@@ -154,14 +127,9 @@ def test_wilma_failing_partway_brings_its_messages_back_next_night(harness, wilm
     assert payload_ids(harness, "wilma") == ["message:1", "message:2", "message:3", "message:4"]
 
 
-@pytest.mark.parametrize("failure", [
-    subprocess.TimeoutExpired(["wilma"], 60),
-    # `messages read` exits non-zero, saying why on stdout as the CLI does
-    (1, {"status": "error", "code": "wilma_error", "message": "Wilma HTTP 500"}),
-], ids=["timeout", "read-failed"])
-def test_wilma_message_that_cannot_be_read_is_not_marked_seen(harness, wilma, failure):
+def test_wilma_message_that_times_out_is_not_marked_seen(harness, wilma):
     harness.sources["wilma"] = [wilma_message(n, body) for n, body in ((1, "Yksi"), (2, "Kaksi"), (3, "Kolme"))]
-    wilma.answers[("messages", "read", "2")] = failure
+    wilma.answers[("messages", "read", "2")] = subprocess.TimeoutExpired(["wilma"], 60)
 
     assert harness.run() == 0
 
@@ -196,16 +164,6 @@ def test_gmail_timing_out_once_is_read_on_the_second_try(harness, gmail, first):
     assert "Gmail 没读到" not in email.text
 
 
-def test_gmail_timing_out_twice_is_reported_as_not_read(harness, gmail):
-    harness.sources["gmail"] = gmail_messages(1)
-    gmail.connections = [TimeoutError("timed out"), TimeoutError("timed out")]
-
-    assert harness.run() == 0
-
-    [email] = harness.sent
-    assert "Gmail 没读到" in email.text
-
-
 @pytest.mark.parametrize("command", [("messages", "list"), ("messages", "read")])
 def test_wilma_command_timing_out_once_is_run_again(harness, wilma, command):
     harness.sources["wilma"] = [wilma_message(1, "Yksi"), wilma_message(2, "Kaksi")]
@@ -224,23 +182,6 @@ def test_wilma_command_timing_out_once_is_run_again(harness, wilma, command):
     assert payload_ids(harness, "wilma") == ["message:1", "message:2"]
     [email] = harness.sent
     assert "Wilma 没读到" not in email.text and "Wilma 部分没读到" not in email.text
-
-
-def test_wilma_timing_out_twice_is_reported_as_not_read(harness, wilma):
-    harness.sources["wilma"] = [wilma_message(1, "Yksi")]
-    tries: list[list[str]] = []
-
-    def always_slow(args: list[str]) -> subprocess.TimeoutExpired:
-        tries.append(args)
-        return subprocess.TimeoutExpired(["wilma", *args], 60)
-    wilma.answers[("messages", "list")] = always_slow
-
-    assert harness.run() == 0
-
-    assert len(tries) == 2
-    assert payload_ids(harness, "wilma") == []
-    [email] = harness.sent
-    assert "Wilma 没读到" in email.text
 
 
 def test_myclub_feed_timing_out_once_is_fetched_again(harness):
