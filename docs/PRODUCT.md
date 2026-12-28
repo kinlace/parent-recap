@@ -5,6 +5,7 @@ For agents deciding what a change should do. The terms are those of [CONTEXT.md]
 ## Who it is for
 
 - Parents whose Kids' news is spread over school systems, email, group chats and club calendars, in [Finland and the Netherlands](../README.md) first.
+- Until 15 February 2027, [Finland comes before the Netherlands](https://github.com/kinlace/parent-recap/issues/1408): what Dutch families have is kept working, and new work for them waits.
 - Parents who aren't technical: they don't [paste an install line again](adr/0047-a-familys-computer-installs-each-new-release-by-itself-after-the-evening-brief.md) or [type commands and read logs](adr/0048-a-familys-computer-sends-the-maintainers-a-run-report-after-each-evening-run.md).
 - Parents who [don't share a language](adr/0004-one-brief-translated-per-recipient.md), with each other or with the school.
 
@@ -16,6 +17,7 @@ They get one short email an evening: what to know, what to do and by when, for e
 
 - The model cites an input for every Notice, Action Item and calendar event, and [the program checks it](adr/0001-program-verifies-citations.md). A calendar event that cites none of the night's Messages is dropped.
 - A due date is one the message gives. With none, [the Brief says so](../app/src/family_brief/summarize.py) rather than make one up.
+- [A missed Action Item is worse than a long Brief](https://github.com/kinlace/parent-recap/issues/1408). When it isn't clear whether a message asks the parents to do something, the Brief has the Action Item. To make a Brief shorter, cut Notices and the Digest first.
 - Every Recipient gets [the same content](adr/0004-one-brief-translated-per-recipient.md), and one whose translation fails gets the original, not nothing.
 - News is told under the Kid it is about, and not as the Kid's when the messages show it is about [another child with the same first name](adr/0013-the-ai-gets-placeholders-for-third-parties-and-nothing-of-sensitive-messages.md).
 - What the program couldn't do is said: a Source it couldn't read, on [the coverage line or, on quiet evenings, from the second in a row](troubleshooting.md), and a calendar event [it couldn't move or remove](adr/0064-in-google-mode-the-model-moves-or-cancels-an-event-parent-recap-added.md).
@@ -23,6 +25,7 @@ They get one short email an evening: what to know, what to do and by when, for e
 **How fresh**
 
 - One Brief an evening, and none when there is [nothing to say](troubleshooting.md).
+- A Brief that isn't out [an hour after its time](https://github.com/kinlace/parent-recap/issues/1408) is late, and a fault to look into. The hosted server's [nightly check](../ops/gateway/README.md) counts it so. A family's computer that was off or asleep then is no fault: the next line covers it.
 - A missed evening is [caught up within 10 hours](adr/0021-on-windows-the-evening-run-needs-the-family-signed-in.md), or else covered by the next evening's Brief, [up to a week back](troubleshooting.md).
 
 **What stays out**
