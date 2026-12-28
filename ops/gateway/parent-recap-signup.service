@@ -1,5 +1,5 @@
 [Unit]
-Description=Parent Recap sign-up for Hosted Households (/join/, ADR 0031)
+Description=Parent Recap sign-up for Hosted Households (/join/, ADR 0031; /signin, ADR 0067)
 After=network-online.target bifrost.service
 Wants=network-online.target
 
@@ -10,6 +10,9 @@ Group=parent-recap-signup
 # not this service's to see. signup.env holds the gateway's hostname (signup.env.example).
 EnvironmentFile=/etc/bifrost/bifrost.env
 EnvironmentFile=/etc/parent-recap-signup/signup.env
+# AGENTS_MAIL_KEY, under which the page that replaces a Source sign-in mails its codes and notices
+# through the Brief relay (ADR 0067). Without it the sign-up is served, and that page isn't.
+EnvironmentFile=-/etc/parent-recap-agents/mail.env
 UnsetEnvironment=ANTHROPIC_API_KEY
 # The shared program every Hosted Household runs (ADR 0035), with the wilma CLI that checks a
 # family's sign-in.

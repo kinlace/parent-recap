@@ -73,11 +73,11 @@ systemctl daemon-reload
 systemctl enable bifrost
 systemctl restart bifrost
 
-# ── The key the hosted Agent Connector's sign-in mails through the relay with
-# (README "The hosted Agent Connector", #1153): made once, root's alone; both
-# units read it through EnvironmentFile, so neither service's user can read
-# the file, and no other local user can send through the relay's
-# /v1/agents/mail.
+# ── The key the hosted Agent Connector's sign-in (README "The hosted Agent
+# Connector", #1153) and the sign-up service's /signin page (ADR 0067) mail
+# through the relay with: made once, root's alone; their units and the relay's
+# read it through EnvironmentFile, so no service's user can read the file, and
+# no other local user can send through the relay's /v1/agents/mail.
 install -d -m 0700 /etc/parent-recap-agents
 agents_mail=/etc/parent-recap-agents/mail.env
 if ! grep -qs '^AGENTS_MAIL_KEY=.' "$agents_mail"; then

@@ -15,7 +15,7 @@ For agents deciding whether a change needs a defence. [SECURITY.md](../SECURITY.
 - **A tampered release or package**: an update is checked against [a signature](../SECURITY.md#what-is-verified-and-what-runs), what an install fetches against [pinned checksums](../SECURITY.md#what-the-install-puts-on-the-computer).
 - **Other people on the same Mac**, such as a Kid's own account: files are [owner-only](../SECURITY.md#what-stays-on-the-mac).
 - **A website open in the family's browser**, reaching for [the setup page](../SECURITY.md#the-setup-page).
-- **Strangers on the internet**: a mailed code stands before [an agent's access](../SECURITY.md#who-can-read-it), a confirmed address before [a send-only key's mail](adr/0033-a-send-only-gateway-key-is-issued-on-request-and-bound-to-confirmed-recipients.md).
+- **Strangers on the internet**: a mailed code stands before [an agent's access](../SECURITY.md#who-can-read-it) and before [a hosted sign-in is replaced](../SECURITY.md#how-data-flows-when-hosted), a confirmed address before [a send-only key's mail](adr/0033-a-send-only-gateway-key-is-issued-on-request-and-bound-to-confirmed-recipients.md).
 - **One Hosted Household reading another's data**, and **a copy of the server's disk** giving away [secrets](../SECURITY.md#secrets-at-rest).
 
 ## Trust boundaries

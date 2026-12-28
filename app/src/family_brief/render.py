@@ -14,8 +14,8 @@ from . import recent_weeks, week_ahead, weekdays, wilma_egress
 from . import sources as source_registry
 from .actions import ics as ics_action
 from .brief import ActionItem, Brief, PersonalNote
-from .brief_text import (MAINTAINERS, PRODUCT_NAME, TEXT, BriefText, recommend_link, reviewed_language, settings_help,
-                         video_help)
+from .brief_text import (MAINTAINERS, PRODUCT_NAME, SIGNIN_PAGE, TEXT, BriefText, recommend_link, reviewed_language,
+                         settings_help, video_help)
 from .collectors.base import UNREADABLE_MESSAGE, CalendarEvent, failed_sign_in
 from .utils.dates import to_local
 
@@ -112,6 +112,9 @@ def _coverage_note(coverage: dict[str, dict], t: BriefText, hosted: bool) -> str
     note = t.read_tonight.format(counts=" · ".join(read))
     if missed:
         note += "\n" + t.may_be_incomplete.format(missed=t.missed_sep.join(missed))
+    if hosted:  # a night with other news says too where a refused sign-in is replaced (ADR 0067)
+        note += "".join("\n" + _replace_sign_in(s, t) for s, c in coverage.items()
+                        if c["error"] and _replaceable(s, c["error"]))
     if hosted and (not_read := [s.name for s in source_registry.not_hosted() if s.name not in coverage]):
         note += "\n" + t.not_hosted(len(not_read), sources=_listed([source_name(s, t) for s in not_read], t))
     return note
@@ -134,11 +137,23 @@ def nothing_read_text(coverage: dict[str, dict], t: BriefText, assistant: str, h
     return "\n".join(lines)
 
 
+def _replaceable(source: str, err: str) -> bool:
+    """Whether `err` is a refused sign-in a Hosted Household can replace itself (ADR 0067)."""
+    return source in ("wilma", "eepos", "evaka") and problem(err) == "login"
+
+
+def _replace_sign_in(source: str, t: BriefText) -> str:
+    return t.hosted_fix_login.format(source=source_name(source, t), link=SIGNIN_PAGE)
+
+
 def _fix(source: str, err: str, t: BriefText, assistant: str, hosted: bool, lasting: bool) -> str:
     """What the parents can do about a Source's error, one that is `lasting` or a first one. A
-    Hosted Household has no `assistant` to tell: it writes to the maintainers (#1359)."""
+    Hosted Household has no `assistant` to tell: it writes to the maintainers (#1359), or replaces
+    a refused sign-in on a page of its own (ADR 0067)."""
+    if hosted and _replaceable(source, err):
+        return _replace_sign_in(source, t)
     if hosted:
-        fixes = {"login": t.hosted_fix_login}
+        fixes = {}
         other = t.hosted_fix_failing if lasting else t.hosted_fix_other
     else:
         fixes = {"login": t.fix_login, "permission": t.fix_permission, "pairing": t.fix_pairing}
@@ -188,7 +203,7 @@ def _short_brief(says: Callable[[BriefText], str], date_str: str, t: BriefText,
         return f"👨‍👩‍👧‍👦 {PRODUCT_NAME} {_header_date(date_str, t)}\n\n" + says(t)
     out: list[Outgoing] = []
     for reader_t, to in readers:
-        note = _h.escape(says(reader_t)).replace("\n", "<br>")
+        note = _linked(says(reader_t), "#a33")
         end = EndNote(reader_t, hosted, unread_sender(reader_t, write_to, hosted))
         out.append(Mail(to=to, subject=f"{PRODUCT_NAME} · {date_str}", text=_with_note(whole(reader_t), end.text()),
                         html=_HTML_PAGE
@@ -533,8 +548,14 @@ def _recent_html(recent: recent_weeks.RecentWeeks | None, t: BriefText) -> str:
     return "".join(parts)
 
 
-# A link in the notes at the top of the Brief, made one in its HTML.
+# A link in the notes of the Brief, made one in its HTML.
 _LINK = re.compile(r"https://[^\s<]+")
+
+
+def _linked(note: str, color: str) -> str:
+    """The lines of a note in HTML, each link in it one, in the note's `color`."""
+    return _LINK.sub(lambda m: f'<a href="{m[0]}" style=\'color:{color}\'>{m[0]}</a>',
+                     _h.escape(note)).replace("\n", "<br>")
 
 
 def _daily_brief_html(brief: Brief, calendar_created: list[dict],
@@ -548,9 +569,7 @@ def _daily_brief_html(brief: Brief, calendar_created: list[dict],
     brief, calendar_created = _with_checked_weekdays(brief, calendar_created, date_str, t)
     parts = [f"<h2>👨‍👩‍👧‍👦 {PRODUCT_NAME} · {_h.escape(_header_date(date_str, t))}</h2>"]
     if top_note:
-        warnings = _LINK.sub(lambda m: f'<a href="{m[0]}" style=\'color:#a33\'>{m[0]}</a>',
-                             _h.escape(top_note)).replace("\n", "<br>")
-        parts.append(f"<p style='color:#a33'>{warnings}</p>")
+        parts.append(f"<p style='color:#a33'>{_linked(top_note, '#a33')}</p>")
     # A message to the Household about one of its Kids comes first of all (#1226).
     parts.append(_personal_html(brief, t, assistant))
     # Held-back Messages come next: the Brief has only their titles, and Wilma already shows
@@ -603,8 +622,7 @@ def _daily_brief_html(brief: Brief, calendar_created: list[dict],
     if note:
         parts.append(f"<p style='color:#a33'>{'<br>'.join(_h.escape(line) for line in note.splitlines())}</p>")
     if coverage:
-        parts.append("<p style='color:#888;font-size:12px'>"
-                     + _h.escape(coverage).replace("\n", "<br>") + "</p>")
+        parts.append(f"<p style='color:#888;font-size:12px'>{_linked(coverage, '#888')}</p>")
     if footer:
         parts.append(_small(footer))
     parts.append(end_html)

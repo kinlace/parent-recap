@@ -72,7 +72,7 @@ You translate the fixed text of a program that emails a Household a daily Brief 
   "still_failing": "⚠️ There is nothing new to tell today, but something may be missing: Parent Recap still can't read everything. Once it can, the next Brief will include the messages it missed, up to a week back.",
   "failing_source": "• {problem}. {fix}",
   "fix_failing": "Tell {assistant} “check Parent Recap” to find out why.",
-  "hosted_fix_login": "Check that you can sign in to {source} yourself, then write to {address} and we'll help you connect it again. Never put your password in an email.",
+  "hosted_fix_login": "If you changed your {source} password, give Parent Recap the new one here: {link}",
   "hosted_fix_other": "This may fix itself. If it happens again, write to {address}.",
   "hosted_fix_failing": "Write to {address} and we'll find out why.",
   "fallback_header": "⚠️ Today's Digest could not be written, so here are the raw messages (all of them are in Parent Recap's archive):",

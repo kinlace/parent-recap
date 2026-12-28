@@ -3,7 +3,8 @@ Invite Link, `POST /join/<code>` signs the Household up, and anything else, a co
 good any more included, gets the gateway's web server's usual 404, so the service says nothing
 of which links exist. The one exception is a link with seats (#864), which many families share:
 once it is full or expired it answers 410 with a page saying sign-up through it is closed and how
-to reach the maintainers, since its code is no secret among those it was given to.
+to reach the maintainers, since its code is no secret among those it was given to. Beside them,
+`/signin` is the page on which a Hosted Household replaces a Source sign-in (signin.py, ADR 0067).
 
 Sign-up through any link, the public one (#1176, ADR 0059) among them, stops once the Households
 hosted, the Demo Household not counted and those being made counted, reach the service's cap
@@ -77,7 +78,7 @@ from datetime import datetime, timedelta, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 from urllib.parse import parse_qs
 
 from .. import failure, run_lock, setup_wilma, sources
@@ -87,6 +88,9 @@ from . import page
 from .host import PROGRAM, HostError, HouseholdHost, user_name
 from .invites import (CAP, PAGE_LANGUAGES, RECIPIENT_LANGUAGES, HouseholdRecord, Invite, Recipient,
                       Store)
+
+if TYPE_CHECKING:
+    from .signin import SigninPage
 
 # MyClub's, Eepos's and eVaka's code is in their folders (ADR 0051); the sign-up's MyClub, Eepos
 # and eVaka steps reach it through their records until the page is split by Source.
@@ -99,8 +103,9 @@ EvakaSignin = sources.EVAKA.code("config").EvakaSignin
 log = logging.getLogger("family_brief.signup")
 
 PREFIX = "/join/"
+SIGNIN = "/signin"  # the page that replaces a Source sign-in (signin.py)
 NOT_FOUND = b"Not found"  # as the Caddyfile's `respond "Not found" 404`
-HEALTH = "/health"  # for gateway-setup.sh's check on localhost; Caddy sends only /join/ here
+HEALTH = "/health"  # for gateway-setup.sh's check on localhost; Caddy doesn't route it
 MAX_BODY = 16 * 1024
 # The minutes of the hour a family picks (page.HOURS) that its evening job may start at, one slot
 # each in turn, so ten runs don't all start at once on a server the gateway shares (ADR 0029).
@@ -680,10 +685,12 @@ def _last_json(out: str) -> dict[str, Any]:
 
 class SignupServer:
     def __init__(self, service: Service, port: int,
-                 listener: type[ThreadingHTTPServer] | None = None) -> None:
+                 listener: type[ThreadingHTTPServer] | None = None,
+                 signin: SigninPage | None = None) -> None:
         self.service = service
         self.httpd = (listener or _HTTPServer)(("127.0.0.1", port), _Handler)
         self.httpd.service = service  # type: ignore[attr-defined]
+        self.httpd.signin = signin  # type: ignore[attr-defined]  # None: /signin isn't served
         self.port = self.httpd.server_address[1]
 
     @property
@@ -728,14 +735,26 @@ class _Handler(BaseHTTPRequestHandler):
         status, html = HTTPStatus.NOT_FOUND, None
         if method == "GET" and path == HEALTH:
             return self._send(HTTPStatus.OK, b"ok", "text/plain; charset=utf-8")
-        if code and "/" not in code:
+        form = (body if self.headers.get_content_type() == "application/x-www-form-urlencoded"
+                else None)
+        asked = parse_qs(query)
+        signin: SigninPage | None = self.server.signin  # type: ignore[attr-defined]
+        if path == SIGNIN and signin is not None:
+            accept = self.headers.get("Accept-Language") or ""
+            # Caddy sets X-Forwarded-For; the last address is the one it saw. Kept only as a keyed
+            # hash in memory, to count requests.
+            caller = (self.headers.get("X-Forwarded-For")
+                      or self.client_address[0]).split(",")[-1].strip()
             if method == "GET":
-                asked = parse_qs(query)
+                status, html = signin.show(asked.get("lang", [None])[0], accept, caller)
+            elif form is not None:
+                status, html = signin.post(_fields(form), accept, caller)
+        elif code and "/" not in code:
+            if method == "GET":
                 status, html = service.show(code, asked.get("lang", [None])[0],
                                             asked.get("s", [""])[0])
-            elif (body is not None
-                  and self.headers.get_content_type() == "application/x-www-form-urlencoded"):
-                status, html = service.sign_up(code, _fields(body))
+            elif form is not None:
+                status, html = service.sign_up(code, _fields(form))
         if html is None:
             return self._send(HTTPStatus.NOT_FOUND, NOT_FOUND, "text/plain; charset=utf-8")
         if status == HTTPStatus.SEE_OTHER:  # to the link's own address, where the steps show

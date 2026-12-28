@@ -30,7 +30,7 @@ Recipients (agent_service.Directory), whether it is a Recipient of exactly one H
 then it mails that address a 6-digit code in the Recipient's language, which says to type it only
 if they just started connecting an agent themselves. The code works 10 minutes and takes 5 tries;
 an address gets at most 3 codes an hour, and each is one of the confirmation mails' MAILS_PER_DAY,
-which the Brief relay counts as it sends it (`RelayMail`). After the code, a consent page names
+which the Brief relay counts as it sends it (email_code.py). After the code, a consent page names
 the client and what it can read; allowing makes the grant, and mails the confirming address which
 agent was connected, with a link that revokes that grant (`/oauth/disconnect`).
 
@@ -68,13 +68,10 @@ import ipaddress
 import json
 import logging
 import re
-import secrets
 import socket
 import ssl
 import threading
 import time
-import urllib.error
-import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -83,8 +80,9 @@ from http import HTTPStatus
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from . import agent_oauth_text as words
+from . import agent_oauth_text as words, email_code
 from .agent_grants import ACCESS, CODE, DEMO_ADDRESSES, DISCONNECT, GRANT_DAYS, REFRESH, Grant, Grants, Refused
+from .email_code import PAGES_PER_IP, TRIES, CallerHash, Codes, Flows, Mailer, Window, is_address
 from .relay_tokens import Signer, SigningError
 
 log = logging.getLogger("family_brief.agent_oauth")
@@ -100,16 +98,11 @@ RELAY_LABEL = re.compile(r"[a-z0-9]{8,63}")
 
 ACCESS_LIFETIME = timedelta(hours=1)
 CODE_LIFETIME = timedelta(minutes=5)  # the authorization code's
-MAILED_CODE_LIFETIME = timedelta(minutes=10)
-TRIES = 5
-MAILS_PER_ADDRESS_HOUR = 3
-FLOW_LIFETIME = timedelta(minutes=30)  # a sign-in under way, from its first page
-MAX_FLOWS = 500
 # Per IP address an hour: the authorize pages (each GET and POST), which a parent's browser uses;
 # the token endpoint, high so that an agent's company calling for many families from a few
 # addresses, a refresh an hour per connection, isn't throttled (its tokens can't be guessed
 # anyway); and self-registrations.
-AUTHORIZE_PER_IP, TOKEN_PER_IP, REGISTER_PER_IP = 30, 1000, 10
+AUTHORIZE_PER_IP, TOKEN_PER_IP, REGISTER_PER_IP = PAGES_PER_IP, 1000, 10
 MAX_CLIENTS = 1000  # self-registered, in all
 CACHE_SECONDS = 3600
 FETCH_SECONDS = 5
@@ -117,8 +110,6 @@ MAX_DOCUMENT = 16 * 1024
 MAX_REDIRECT_URIS = 10
 LOOPBACK = ("localhost", "127.0.0.1", "::1")  # the hosts of an HTTP redirect URI, on the parent's computer
 
-ADDRESS = re.compile(r"[^\s@<>,;\"']+@[^\s@<>,;\"']+\.[^\s@<>,;\"']+")
-SIX_DIGITS = re.compile(r"[0-9]{6}")
 VERIFIER = re.compile(r"[A-Za-z0-9._~-]{43,128}")
 CHALLENGE = re.compile(r"[A-Za-z0-9_-]{43}")
 # What a log line shows of a client id or a resource a token request gives: an id we made, or a
@@ -153,37 +144,6 @@ def _page(status: HTTPStatus, language: str, body: str) -> Reply:
 
 def _loggable(given: str) -> str:
     return given if LOGGABLE.fullmatch(given) else "one that isn't logged"
-
-
-# ── Mail, through the Brief relay
-
-
-class Mailer:
-    """Sends one plain-text mail; `counted` ones take one of the day's confirmation mails. True
-    when it was handed over."""
-
-    def send(self, to: str, subject: str, text: str, counted: bool) -> bool:  # pragma: no cover
-        raise NotImplementedError
-
-
-class RelayMail(Mailer):
-    """The Brief relay's POST /v1/agents/mail on localhost, under the key the two share."""
-
-    def __init__(self, url: str, key: str) -> None:
-        self.url, self.key = url, key
-
-    def send(self, to: str, subject: str, text: str, counted: bool) -> bool:
-        body = json.dumps({"to": to, "subject": subject, "text": text, "counted": counted}).encode()
-        request = urllib.request.Request(self.url, body, {"Content-Type": "application/json",
-                                                          "x-agents-key": self.key})
-        try:
-            with urllib.request.urlopen(request, timeout=40) as r:
-                return bool(json.loads(r.read()).get("sent"))
-        except urllib.error.HTTPError as e:
-            log.warning("The Brief relay didn't send a sign-in mail: %s", e.code)
-        except (OSError, ValueError) as e:
-            log.warning("The Brief relay couldn't be reached for a sign-in mail: %s", type(e).__name__)
-        return False
 
 
 # ── Relay Households (ADR 0062)
@@ -355,77 +315,18 @@ def _registered_redirect(uri: str, client: Client) -> bool:
     return key is not None and any(_loopback_key(u) == key for u in client.redirect_uris)
 
 
-# ── Limits kept in memory
-
-
-class Window:
-    """At most `limit` events per key in the last `seconds`."""
-
-    def __init__(self, limit: int, seconds: float, clock: Callable[[], float] = time.monotonic) -> None:
-        self.limit, self.seconds, self.clock = limit, seconds, clock
-        self._seen: dict[str, list[float]] = {}
-        self._lock = threading.Lock()
-
-    def take(self, key: str) -> bool:
-        """Counts one event for `key`, or False, counting nothing, when it is over the limit."""
-        return refused(key, self) is None
-
-    def full(self, key: str) -> bool:
-        with self._lock:
-            return len(self._kept(key)) >= self.limit
-
-    def _add(self, key: str) -> None:
-        with self._lock:
-            self._seen[key] = [*self._kept(key), self.clock()]
-
-    def _kept(self, key: str) -> list[float]:
-        now = self.clock()
-        if len(self._seen) > 10_000:  # forget whoever has no event in the window
-            self._seen = {k: v for k, v in self._seen.items() if v and now - v[-1] < self.seconds}
-        kept = [t for t in self._seen.get(key, []) if now - t < self.seconds]
-        self._seen[key] = kept
-        return kept
-
-
-_counting = threading.Lock()
-
-
-def refused(key: str, *windows: Window) -> Window | None:
-    """Counts one event for `key` in each of `windows`; or, counting nothing, the first window
-    that is over its limit."""
-    with _counting:
-        for w in windows:
-            if w.full(key):
-                return w
-        for w in windows:
-            w._add(key)
-    return None
-
-
 # ── A sign-in under way
 
 
 @dataclass
-class Flow:
+class Flow(email_code.Flow):
     client: Client
     redirect_uri: str
     state: str | None
     challenge: str
     language: str
-    started: datetime
-    address: str | None = None
-    household: str | None = None
-    recipient_language: str = "en"
-    code_hash: str | None = None
-    code_expires: datetime | None = None
-    tries: int = 0
-    confirmed: bool = False
     demo: bool = False  # the Demo Household's address, which signs in with its password (#1155)
     resource: str = ""  # what its tokens will be for: /mcp, or a relay Household's address
-
-
-def _hash(value: str) -> str:
-    return hashlib.sha256(value.encode()).hexdigest()
 
 
 def _pkce(verifier: str) -> str:
@@ -452,13 +353,13 @@ class SignIn:
         self.documents = documents or ClientDocuments()
         self.now = now
         self.spawn = spawn or (lambda work: threading.Thread(target=work, daemon=True).start())
-        self._flows: dict[str, Flow] = {}
+        self._flows: Flows[Flow] = Flows(self.now)
         self._lock = threading.Lock()
-        self._salt = secrets.token_bytes(32)
+        self._ip = CallerHash()
         self.per_ip = {AUTHORIZE: Window(AUTHORIZE_PER_IP, 3600, clock), TOKEN: Window(TOKEN_PER_IP, 3600, clock),
                        REGISTER: Window(REGISTER_PER_IP, 3600, clock)}
         self.limited = Window(1, 60, clock)  # the log's lines on token requests past TOKEN_PER_IP
-        self.mails = Window(MAILS_PER_ADDRESS_HOUR, 3600, clock)
+        self.codes = Codes(mailer, self.now, clock)
 
     # ── What /mcp says without a token
 
@@ -505,9 +406,6 @@ class SignIn:
             return self.register(body)
         return Reply(HTTPStatus.METHOD_NOT_ALLOWED, b"Method not allowed",
                      headers={"Allow": "GET" if path != TOKEN and path != REGISTER else "POST"})
-
-    def _ip(self, caller: str) -> str:
-        return hmac.new(self._salt, caller.encode(), hashlib.sha256).hexdigest()
 
     def _resource(self, given: str | None) -> str | None:
         """The resource `given` names, as its tokens will be for: /mcp, this server's own, or,
@@ -609,35 +507,11 @@ class SignIn:
         scope = one("scope")
         if scope is not None and set(scope.split()) - {SCOPE}:
             return refuse("invalid_scope", f"The only scope is {SCOPE}.")
-        flow = Flow(client, redirect_uri, state, challenge, language, self.now(), resource=resource)
-        flow_id = self._keep(flow)
+        flow = Flow(client, redirect_uri, state, challenge, language, resource=resource, started=self.now())
+        flow_id = self._flows.keep(flow)
         if flow_id is None:
             return _page(HTTPStatus.TOO_MANY_REQUESTS, language, words.para(t["busy"]))
         return self._address_page(flow_id, flow)
-
-    def _keep(self, flow: Flow) -> str | None:
-        with self._lock:
-            now = self.now()
-            for fid in [f for f, kept in self._flows.items() if now - kept.started >= FLOW_LIFETIME]:
-                del self._flows[fid]
-            if len(self._flows) >= MAX_FLOWS:
-                return None
-            flow_id = secrets.token_urlsafe(24)
-            self._flows[flow_id] = flow
-            return flow_id
-
-    def _flow(self, flow_id: str) -> Flow | None:
-        with self._lock:
-            flow = self._flows.get(flow_id)
-            if flow is not None and self.now() - flow.started >= FLOW_LIFETIME:
-                del self._flows[flow_id]
-                return None
-            return flow
-
-    def _end(self, flow_id: str) -> bool:
-        """Ends a sign-in; whether it was still under way."""
-        with self._lock:
-            return self._flows.pop(flow_id, None) is not None
 
     def _address_page(self, flow_id: str, flow: Flow, error: str = "") -> Reply:
         t = words.text(flow.language)
@@ -680,7 +554,7 @@ class SignIn:
     def step(self, form: dict[str, str]) -> Reply:
         """A POST from one of the authorize pages."""
         flow_id = form.get("flow", "")
-        flow = self._flow(flow_id)
+        flow = self._flows.get(flow_id)
         if flow is None:
             language = "en"
             return _page(HTTPStatus.BAD_REQUEST, language, words.para(words.text(language)["expired"]))
@@ -688,7 +562,7 @@ class SignIn:
         step = form.get("step")
         if step == "address" and flow.address is None:
             address = form.get("address", "").strip().lower()
-            if len(address) > 254 or not ADDRESS.fullmatch(address):
+            if not is_address(address):
                 return self._address_page(flow_id, flow, t["not_an_address"])
             # The Demo Household's reviewer addresses alone are asked for a password, each only
             # once one is set; every other address gets the same code page, known or not (#1155).
@@ -715,31 +589,21 @@ class SignIn:
                     flow.confirmed = True
                 return self._consent_page(flow_id, flow)
             if tries >= TRIES:
-                self._end(flow_id)
+                self._flows.end(flow_id)
                 return self._back(flow.redirect_uri, error="access_denied",
                                   error_description="The password was wrong too many times.", state=flow.state)
             return self._password_page(flow_id, flow, t["wrong_password"].format(left=TRIES - tries))
         if step == "code" and flow.address is not None and not flow.confirmed:
-            code = form.get("code", "").strip()
-            # Each try is counted, and refused once they are used up, before the code is
-            # compared, so posts sent at once get no more than TRIES between them.
-            with self._lock:
-                flow.tries += 1
-                tries = flow.tries
-                right = (tries <= TRIES and flow.code_hash is not None and flow.code_expires is not None
-                         and self.now() < flow.code_expires and SIX_DIGITS.fullmatch(code) is not None
-                         and hmac.compare_digest(flow.code_hash, _hash(code)))
-                if right:
-                    flow.confirmed = True
-            if right:
+            left = self.codes.confirm(flow, form.get("code", ""))
+            if left is None:
                 return self._consent_page(flow_id, flow)
-            if tries >= TRIES:
-                self._end(flow_id)
+            if not left:
+                self._flows.end(flow_id)
                 return self._back(flow.redirect_uri, error="access_denied",
                                   error_description="The code was wrong too many times.", state=flow.state)
-            return self._code_page(flow_id, flow, t["wrong_code"].format(left=TRIES - tries))
+            return self._code_page(flow_id, flow, t["wrong_code"].format(left=left))
         if step == "consent" and flow.confirmed:
-            if not self._end(flow_id):  # another post answered it already
+            if not self._flows.end(flow_id):  # another post answered it already
                 return _page(HTTPStatus.BAD_REQUEST, flow.language, words.para(t["expired"]))
             if form.get("answer") != "allow":
                 return self._back(flow.redirect_uri, error="access_denied",
@@ -763,17 +627,13 @@ class SignIn:
             return
         # The Demo Household's addresses are no one's mailbox: before a password is set, they
         # get no code either (#1155).
-        if len(found) != 1 or address in DEMO_ADDRESSES or not self.mails.take(_hash(address)):
+        if address in DEMO_ADDRESSES:
             return
-        household, language = found[0]
-        code = f"{secrets.randbelow(10 ** 6):06d}"
-        with self._lock:
-            flow.household, flow.recipient_language = household, language
-            flow.code_hash, flow.code_expires = _hash(code), self.now() + MAILED_CODE_LIFETIME
-        t = words.text(language)
-        if not self.mailer.send(address, t["code_subject"], t["code_body"].format(code=code), counted=True):
-            with self._lock:
-                flow.code_hash = None
+
+        def says(language: str) -> tuple[str, str]:
+            t = words.text(language)
+            return t["code_subject"], t["code_body"]
+        self.codes.mail(flow, address, found, says)
 
     def _granted(self, flow: Flow) -> Reply:
         if flow.household is None or flow.address is None:  # a mailed code or the demo's password confirms
