@@ -2,11 +2,28 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
-## Unreleased
+## 0.32.0 · 2026-12-29
+
+### Added
+
+- A family that signs up for the hosted version can pick the hour its Brief comes, from 16:00 to 21:00. Without a choice it comes at 21:00. A Brief that comes in the afternoon says "today", not "tonight".
+- On the hosted version, a family that changed its Wilma, Eepos or eVaka password can give Parent Recap the new one itself, on a page its Brief links to.
+- The first sign-up page of the hosted version now says that eVaka, Eepos and MyClub come on the next page.
+
+### Changed
+
+- A Brief written by ChatGPT now also tells another child with your child's first name apart, when the messages show it, and says so when it can't tell which child is meant. Now and then it can still mix them up.
+- Fewer names reach the AI: the surname of a classmate who shares your child's first name is hidden more often, and so is your own child's surname beside the first name.
+- On a Mac, your own Codex instructions and skills no longer reach the ChatGPT that writes the Brief.
+- Parent Recap has a new logo, a big mitten and a small one in blue and white.
 
 ### Fixed
 
 - When two Briefs came on the same day, as can happen on the day you sign up, the to-dos of the first one were never reminded again. Later Briefs now remind you of the to-dos from both, and your own AI assistant sees both too.
+- When the computer can't save its copy of an evening's Brief, for example because the disk is full, the next evening's Brief tells that evening's news again, so a reminder isn't lost.
+- When Parent Recap is stopped while saving a WhatsApp message, WhatsApp no longer stays "not read" in every Brief after that, and a message with an unusual line break in it is no longer left out.
+- When Social Schools' sign-in page doesn't answer, the Brief says so, instead of saying that the login failed.
+- A repeating event from a calendar link or MyClub in the hour skipped when the clocks go forward no longer shows after it was cancelled, and no longer shows an hour early when the calendar defines its own timezone.
 
 ## 0.31.0 · 2026-12-25
 
