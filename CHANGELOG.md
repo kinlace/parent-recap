@@ -2,6 +2,12 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
+## Unreleased
+
+### Fixed
+
+- When two Briefs came on the same day, as can happen on the day you sign up, the to-dos of the first one were never reminded again. Later Briefs now remind you of the to-dos from both, and your own AI assistant sees both too.
+
 ## 0.31.0 · 2026-12-25
 
 ### Added

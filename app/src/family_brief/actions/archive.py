@@ -5,9 +5,10 @@ import logging
 import re
 from datetime import date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from zoneinfo import ZoneInfo
 
-from .. import held_back, languages, whole_file
+from .. import held_back, languages, same_day, whole_file
 from ..brief import ActionItem, Brief, EarlierBrief, KidSection, RunNotes, from_archive, to_archive
 from ..brief_text import PRODUCT_NAME, BriefText
 from ..collectors.base import Message
@@ -22,6 +23,8 @@ HELD_BACK_LIST = "held-back-list.txt"  # ai-filter-report --held-back's list, in
 
 def write(cfg: Config, date_str: str, messages: list[Message], brief: Brief, notes: RunNotes,
           calendar_created: list[dict], delivered: bool = True) -> Path:
+    """Archives the Brief of `date_str` and its Messages, one evening a day: a second Brief that day,
+    as on the day a Household signs up, is added to what the day's file has (same_day, #1414)."""
     out_dir = cfg.archive.resolved_dir()
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -30,20 +33,60 @@ def write(cfg: Config, date_str: str, messages: list[Message], brief: Brief, not
 
     # A Hosted Household's archive keeps a Held-back Message only as the Brief lists it (ADR 0057).
     held = set(notes.held_back or []) if cfg.hosted else set()
+    evening = _with_the_days_earlier(json_path, same_day.Evening(
+        [held_back.as_listed(m) if m.external_id in held else m.to_dict() for m in messages],
+        brief, notes, calendar_created, delivered))
     raw = json.dumps(
         {
             # With its zone, so the Agent Connector's as_of says it as every other time (#1222).
             "generated_at": datetime.now(ZoneInfo(cfg.timezone)).isoformat(timespec="seconds"),
-            "messages": [held_back.as_listed(m) if m.external_id in held else m.to_dict() for m in messages],
-            "summary": to_archive(brief, notes),
-            "calendar_created": calendar_created,
-            "delivered": delivered,
+            "messages": evening.messages,
+            "summary": to_archive(evening.brief, evening.notes),
+            "calendar_created": evening.created,
+            "delivered": evening.delivered,
         },
         ensure_ascii=False, indent=2,
     )
-    md = _render_markdown(languages.text(cfg, cfg.brief_language()), date_str, brief, calendar_created, messages)
+    md = _render_markdown(languages.text(cfg, cfg.brief_language()), date_str, evening.brief, evening.created,
+                          [Message.from_dict(m) for m in evening.messages])
     _write_whole({json_path: raw, md_path: md})
     return md_path
+
+
+def _with_the_days_earlier(path: Path, tonight: same_day.Evening) -> same_day.Evening:
+    """`tonight` joined to the evening its day's file at `path` already has, or as it is when there
+    is none, or none that can be read: a damaged file never stops tonight's."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return same_day.join(_archived_evening(data), tonight)
+    except FileNotFoundError:
+        return tonight
+    except Exception as e:  # noqa: BLE001 - tonight's Brief is archived without it
+        log.warning("Couldn't read what %s already had, so it is written again without it: %s",
+                    path.name, type(e).__name__)
+        return tonight
+
+
+def _archived_evening(data: dict[str, Any]) -> same_day.Evening:
+    """An archived evening, whichever version wrote it, without the parts that aren't as any did."""
+    brief, notes = from_archive(data.get("summary"))
+    if not isinstance(notes.held_back, list):
+        notes.held_back = None
+    if not isinstance(notes.coverage, dict):
+        notes.coverage = None
+    messages, created = ([x for x in found if isinstance(x, dict)] if isinstance(found, list) else []
+                         for found in (data.get("messages"), data.get("calendar_created")))
+    return same_day.Evening([m for m in messages if _is_message(m)], brief, notes,
+                            [c for c in created if c.get("title") and c.get("start")],
+                            data.get("delivered") is not False)
+
+
+def _is_message(data: dict[str, Any]) -> bool:
+    try:
+        Message.from_dict(data)
+    except (KeyError, TypeError, ValueError):
+        return False
+    return True
 
 
 def _write_whole(texts: dict[Path, str]) -> None:
