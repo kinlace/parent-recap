@@ -184,8 +184,14 @@ def test_the_instructions_re_remind_a_to_do_as_the_household_chose():
     daily = system_prompt("en", re_reminders="daily")
 
     assert "An earlier action item due tomorrow, which" in once
-    assert "An earlier action item due tomorrow or later, which" in daily
+    assert "every action item there due tomorrow or later, which" in daily
     assert "An earlier action item due tomorrow, which" not in daily
+
+
+def test_the_instructions_make_an_unclear_ask_an_action_item():
+    # #1424: when it isn't clear whether a message asks for something, a missed to-do is the worse mistake.
+    assert "When it isn't clear whether a message asks the parents to do such a thing, write the action item" \
+        in system_prompt("en")
 
 
 def test_the_instructions_give_a_changed_school_days_times_in_a_notice():

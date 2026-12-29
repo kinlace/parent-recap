@@ -84,6 +84,7 @@ Notes:
 - Write each thing a message forbids as its own plain negative ("no outdoor shoes; socks alone are not enough either"), never as one "can't A or B" joined by "or", which also reads as "or B is allowed"
 - If an existing calendar event (upcoming_calendar_events, already_queued_for_calendar) disagrees with a message on time or place, say so in that kid's notices: what the calendar says and what the message says. Not when a teacher's message gives a different date or time: then the teacher's is the answer, never with the calendar's as a second option (as under School messages)
 - An event, or a change to its time or place (including a new pick-up or drop-off time), is not an action item by itself: getting the kid there and back is implied by the event. Write it only as notices or calendar_events; don't add action_items such as "take the kid to training / drop off / pick up / arrange a ride" that only repeat an event's time or place. Write an action_item only when the parents must do something beyond showing up: bring, pay, sign, reply, or arrange something unusual (bring clothes, pay the fee, sign the permission slip, answer the coach, confirm a time with the teacher, arrange care on a day the school is closed, …)
+- When it isn't clear whether a message asks the parents to do such a thing, write the action item, worded as open as the message leaves it ("if you can", "check whether …"): a missed one is worse than one too many
 
 School messages:
 - Read a class teacher's weekly letter (viikkoviesti) and the school's monthly newsletter (kuukausitiedote) in full, whatever their subject line says: a changed school day, a thing to bring or a trip is often in the middle of one, under a subject as plain as "Viikkoviesti vko 40"
@@ -118,10 +119,11 @@ _RE_REMINDER_RULES: dict[ReReminders, str] = {
             "refs as they were (write [] if it had none). Don't list again those due on any other day: one "
             "due later is reminded on the evening before it, and one due today or earlier is past. Never list again "
             "one with no by",
-    "daily": "An earlier action item due tomorrow or later, which today's messages don't show as done or "
-             "cancelled, goes into today's action_items again, once, however many earlier Briefs have it: "
-             "start its what with \"$reminder\", and keep that item's refs as they were (write [] if it had "
-             "none). Don't list again those due today or earlier: they are past. Never list again one with no by",
+    "daily": "Last, whatever today's messages say, go through all of earlier_briefs, the oldest too: every action "
+             "item there due tomorrow or later, which today's messages don't show as done or cancelled, goes into "
+             "today's action_items again, once, also when the latest Brief left it out: start its what with "
+             "\"$reminder\", and keep that item's refs as they were (write [] if it had none). Don't list again "
+             "those due today or earlier: they are past. Never list again one with no by",
 }
 
 

@@ -1,0 +1,106 @@
+covers: [re-reminder]
+note: >
+  The night of re-reminder-daily with Messages (#1424): Aino's teacher has the signed permission slip,
+  so that to-do is done and doesn't come again. Eero's class photos, due in 7 days and only in the
+  older earlier Brief, still do, and the Message about something else doesn't hide them.
+now: 2026-10-06T21:00:00+03:00
+household:
+  timezone: Europe/Helsinki
+  re_reminders: daily
+  kids:
+    - name: Virtanen Aino
+      everyday_name: Aino
+      aliases: [小艾, Ainoliina]
+      grade: 4
+      class_name: 4B
+      school: Kilo School
+      activities: [football (FC Kilo T2016), 中文课]
+    - name: Virtanen Eero
+      everyday_name: Eero
+      aliases: [Eetu, 小E]
+      grade: 1
+      class_name: 1A
+      school: Kilo School
+      activities: [floorball (Salibandy Eagles), piano (Musiikkikoulu Forte)]
+messages:
+  - id: w-retki-1006
+    source: wilma
+    at: 2026-10-06T13:20:00+03:00
+    sender: Laine Maija
+    subject: Ainon retkilupa
+    kid_hint: Virtanen Aino
+    body: |
+      Hei,
+      sain tänään Ainon allekirjoitetun lupalapun teatteriretkelle. Kiitos!
+      Maija Laine
+  - id: w-valitunti-1006
+    source: wilma
+    at: 2026-10-06T14:05:00+03:00
+    sender: Korhonen Sanna
+    subject: Uudet keinut
+    kid_hint: Virtanen Eero
+    body: |
+      Hei 1A:n huoltajat,
+      koulun pihalle on tullut uudet keinut, ja ne ovat olleet välitunneilla kovassa käytössä.
+      Sanna Korhonen
+earlier_briefs:
+  - date: "2026-10-04"
+    per_kid:
+      - kid: Aino
+        notices: []
+        action_items:
+          - what: 交 retki 签字同意书（lupalappu）
+            by: "2026-10-08"
+            who: 任一
+            refs: [w-retki-1004]
+            ref_sources: { w-retki-1004: [wilma] }
+            source: [wilma]
+            verified: true
+      - kid: Eero
+        notices: []
+        action_items:
+          - what: 网上订购班级照片
+            by: "2026-10-13"
+            who: 任一
+            refs: [gm-kuvat-1004]
+            ref_sources: { gm-kuvat-1004: [gmail] }
+            source: [gmail]
+            verified: true
+          - what: 带雨靴（kumisaappaat）去学校
+            by: "2026-10-06"
+            who: 任一
+            refs: [w-saappaat-1004]
+            ref_sources: { w-saappaat-1004: [wilma] }
+            source: [wilma]
+            verified: true
+  - date: "2026-10-05"
+    per_kid:
+      - kid: Aino
+        notices: []
+        action_items:
+          - what: （再提醒）交 retki 签字同意书（lupalappu）
+            by: "2026-10-08"
+            who: 任一
+            refs: [w-retki-1004]
+            ref_sources: { w-retki-1004: [wilma] }
+            source: [wilma]
+            verified: true
+expect:
+  action_items:
+    - {
+        kid: Eero,
+        what: [班级照片, luokkakuva, kuva, class photo, photo],
+        by: 2026-10-13,
+      }
+  notices:
+    must:
+      - { text: [再提醒, muistutus, (reminder)], where: action_items }
+    must_not:
+      - {
+          text: [lupalappu, lupalap, suostum, 同意书, permission, consent],
+          where: action_items,
+        }
+      - {
+          text: [kumisaappa, kumisaap, 雨靴, rubber boots, wellies, rain boots],
+          where: action_items,
+        }

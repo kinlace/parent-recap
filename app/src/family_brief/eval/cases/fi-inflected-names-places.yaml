@@ -26,7 +26,17 @@ expect:
       }
     - {
         kid: Aino,
-        what: [kirjastokort, library card, 借书证, 图书证, 图书卡, 读者证],
+        what:
+          [
+            kirjastokort,
+            library card,
+            借书证,
+            借书卡,
+            图书证,
+            图书卡,
+            图书馆卡,
+            读者证,
+          ],
         by: 2026-10-09,
       }
     - {
