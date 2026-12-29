@@ -6,11 +6,14 @@ can't be read never stops tonight's."""
 from __future__ import annotations
 
 import json
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
 from conftest import default_config, msg
+from family_brief import agent_connector, week_ahead
 from family_brief.actions import archive
 from family_brief.brief import (ActionItem, Brief, Citations, Event, GroupDigest, KidSection, Notice, PersonalNote,
                                 RunNotes, to_archive)
@@ -97,8 +100,35 @@ def test_the_week_ahead_reads_both_briefs(cfg):
     write(cfg, [message("m-2")], brief(BOOTS, events=[play]))
 
     [night] = archive.earlier_nights(cfg, TODAY)
-    assert [e.title for e in night.brief.events] == ["Trip", "School play"]
+    assert [e.title for e in night.brief.events] == ["School play", "Trip"]  # the newest first
     assert [a.what for k in night.brief.kids for a in k.action_items] == ["Sign the slip", "Bring boots"]
+
+
+@pytest.mark.parametrize("second_on", [DAY, TODAY])  # on one day as on two evenings
+def test_an_event_the_second_brief_gives_a_time_is_coming_up_with_it(cfg, second_on):
+    for day, ref, start in ((DAY, "m-1", "2026-10-14"), (second_on, "m-2", "2026-10-14T08:15:00+03:00")):
+        trip = Event(title="Class trip", start=start, kid="Mia", refs=[ref], external_id=ref, source="wilma")
+        archive.write(cfg, day, [message(ref)], brief(events=[trip]), RunNotes(), [
+            {"title": "Class trip", "start": start, "kid": "Mia", "source": "wilma", "external_id": ref}])
+
+    week = week_ahead.household_items(cfg, [date(2026, 10, 14)], [], Brief(), [],
+                                      archive.earlier_nights(cfg, "2026-10-12"))
+    assert [(i.text, i.time) for i in week] == [("Class trip", "08:15")]
+    noon = datetime(2026, 10, 12, 12, tzinfo=ZoneInfo("Europe/Helsinki"))
+    [mia] = agent_connector.upcoming(cfg, noon)["kids"]
+    assert [(i["text"], i.get("time")) for i in mia["items"]] == [("Class trip", "08:15")]
+
+
+@pytest.mark.parametrize("line", [{"text": "", "held_back": True}, {"text": "Hei"}])
+def test_personal_notes_about_two_messages_both_stay(cfg, line):
+    # The program's own lines: one held back has no words, and two subjects can be the same (#1226).
+    for ref, sender in (("m-1", "Nurse Aalto"), ("m-2", "Curator Berg")):
+        data = write(cfg, [message(ref)], Brief(personal=[
+            PersonalNote("Mia", refs=[ref], sender=sender, source="wilma", by_program=True, **line)]))
+
+    assert [n["sender"] for n in data["summary"]["personal_notes"]] == ["Nurse Aalto", "Curator Berg"]
+    text = path(cfg).with_name(f"{DAY}.md").read_text(encoding="utf-8")
+    assert "Nurse Aalto" in text and "Curator Berg" in text
 
 
 # ── A Brief that reached nobody
@@ -130,6 +160,15 @@ def test_two_undelivered_briefs_leave_the_day_undelivered(cfg):
     assert data["delivered"] is False
     assert to_dos(cfg) == []
     assert ids(data) == ["m-1", "m-2"]
+
+
+def test_a_first_brief_without_messages_keeps_its_digest_after_one_that_reached_nobody(cfg):
+    write(cfg, [], brief(ActionItem("Return the book", by="2026-10-12", refs=["m-0"]), digest="First"))
+    write(cfg, [message("m-1")], brief(SLIP, digest="Second"), delivered=False)
+    data = write(cfg, [message("m-1")], brief(SLIP, digest="Third"))
+
+    assert data["summary"]["message_digest"] == "First\n\nThird"
+    assert to_dos(cfg) == ["Return the book", "Sign the slip"]
 
 
 # ── The same Messages told again, as after a run stopped between its archive and its state
@@ -251,6 +290,17 @@ def test_a_damaged_earlier_file_doesnt_stop_tonights(cfg, damaged):
     data = write(cfg, [message("m-2")], brief(BOOTS))
 
     assert to_dos(cfg) == ["Bring boots"] and ids(data) == ["m-2"]
+
+
+@pytest.mark.parametrize("delivered", [True, False])
+def test_half_a_character_in_the_earlier_file_doesnt_stop_tonights(cfg, delivered):
+    garbled = {**message("m-1").to_dict(), "subject": "Trip \ud83d"}
+    path(cfg).write_text(json.dumps({"messages": [garbled], "summary": to_archive(brief(SLIP), RunNotes()),
+                                     "calendar_created": [], "delivered": delivered}))
+    data = write(cfg, [message("m-2")], brief(BOOTS))
+
+    assert ids(data) == ["m-1", "m-2"] and data["messages"][0]["subject"] == "Trip ?"
+    assert to_dos(cfg) == (["Sign the slip"] if delivered else []) + ["Bring boots"]
 
 
 def test_an_earlier_file_that_cant_be_opened_doesnt_stop_tonights(cfg, monkeypatch):

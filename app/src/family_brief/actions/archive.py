@@ -58,6 +58,8 @@ def _with_the_days_earlier(path: Path, tonight: same_day.Evening) -> same_day.Ev
     is none, or none that can be read: a damaged file never stops tonight's."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
+        # JSON can hold half a character (a lone surrogate), which no file can be written with.
+        data = json.loads(json.dumps(data, ensure_ascii=False).encode("utf-8", "replace"))
         return same_day.join(_archived_evening(data), tonight)
     except FileNotFoundError:
         return tonight

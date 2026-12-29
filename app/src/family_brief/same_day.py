@@ -8,8 +8,13 @@ up, is joined to what the file already has, as if one Brief had told both:
 - When both Briefs reached the parents, their points are joined, each Kid's in one section. When
   only one did, only its points stay: the other's Messages come round again.
 - A point both Briefs tell is there once: one in the same words, or one from the same Messages when
-  both runs read those, as after a run that stopped before it noted them as seen. When one Brief
-  has more points from those Messages than the other, all of its stay, so no Action Item is lost.
+  both runs read those, as after a run that stopped before it noted them as seen. Of those Messages'
+  points, the Brief's that has more stay, the later one's when they have as many: two tellings in
+  other words can't be matched one by one.
+- A Personal Note is the same only when it is about the same Message, since the program's own line
+  may have the words of another's, or none (#1226).
+- The later Brief's events come first, as whoever lists what is coming up reads the evenings newest
+  first and keeps the first of two that are the same (week_ahead).
 
 Pure: actions/archive.py reads and writes the file."""
 from __future__ import annotations
@@ -41,12 +46,15 @@ def join(earlier: Evening, later: Evening) -> Evening:
     told = later if later.delivered or not earlier.delivered else earlier
     brief, notes, created = told.brief, told.notes, told.created
     if earlier.delivered and later.delivered:
+        read_twice = {ref for _, ref in read & read_again}
         # Whether the later Brief tells all of the earlier one's Messages again, in the model's words.
-        retold = bool(read) and read <= read_again and later.notes.error is None
-        brief = _briefs(earlier.brief, later.brief, {ref for _, ref in read & read_again}, retold)
+        # The earlier one cites one of them, or they may be only those of a Brief that reached nobody.
+        retold = read <= read_again and bool(_cited(earlier.brief) & read_twice) and later.notes.error is None
+        brief = _briefs(earlier.brief, later.brief, read_twice, retold)
         notes = later.notes if retold else _notes(earlier.notes, later.notes)
         created = _joined(earlier.created, later.created,
-                          lambda c: (c.get("source"), c.get("external_id"), c.get("title"), c.get("start")))
+                          lambda c: (c.get("source"), c.get("external_id"), c.get("title"), c.get("start")),
+                          later_first=True)
     # What the AI never saw goes by the Messages, not by which Brief counts: a Hosted Household's
     # archive strips by it (ADR 0057).
     held = list(dict.fromkeys([*(earlier.notes.held_back or []), *(later.notes.held_back or [])]))
@@ -63,15 +71,23 @@ def _ids(evening: Evening) -> set[tuple[str, str]]:
     return {_id(m) for m in evening.messages}
 
 
-def _joined(earlier: Iterable[T], later: Iterable[T], key: Callable[[T], Any]) -> list[T]:
-    """Both Briefs' entries, in the order told. Those with the same `key` are the same thing: of
-    them, the Brief's that has more, the later one's when they have as many."""
+def _cited(brief: Brief) -> set[str]:
+    """The ids of the Messages the Brief's points cite."""
+    points = [*(p for k in brief.kids for p in (*k.notices, *k.action_items)),
+              *brief.events, *brief.personal, *brief.cancelled]
+    return {ref for p in points for ref in p.refs or []}
+
+
+def _joined(earlier: Iterable[T], later: Iterable[T], key: Callable[[T], Any], later_first: bool = False) -> list[T]:
+    """Both Briefs' entries, in the order told, or the later one's first. Those with the same `key`
+    are the same thing: of them, the Brief's that has more, the later one's when they have as many."""
     told: dict[Any, list[T]] = {}
     again: dict[Any, list[T]] = {}
     for entries, by_key in ((earlier, told), (later, again)):
         for entry in entries:
             by_key.setdefault(key(entry), []).append(entry)
-    return [entry for k in {**told, **again} for entry in max(again.get(k, []), told.get(k, []), key=len)]
+    order = {**again, **told} if later_first else {**told, **again}
+    return [entry for k in order for entry in max(again.get(k, []), told.get(k, []), key=len)]
 
 
 def _words(text: str | None) -> str:
@@ -94,14 +110,15 @@ def _briefs(earlier: Brief, later: Brief, read_twice: set[str], retold: bool) ->
             _joined((a for k in before for a in k.action_items), (a for k in after for a in k.action_items),
                     lambda a: point(a.refs, a.what, a.by)))
 
-    personal = _joined(earlier.personal, later.personal, lambda n: point(n.refs, n.text, n.kid))
+    personal = _joined(earlier.personal, later.personal, lambda n: (frozenset(n.refs or []) or _words(n.text), n.kid))
     kids = list(dict.fromkeys(n.kid for n in personal))
     return Brief(
         # The Digest and the Group Digests cite nothing, so they are the later ones once it retold all.
         digest=later.digest if retold and later.digest
         else "\n\n".join(_joined(filter(None, [earlier.digest]), filter(None, [later.digest]), _words)),
         kids=[section(kid) for kid in dict.fromkeys(k.kid for k in (*earlier.kids, *later.kids))],
-        events=_joined(earlier.events, later.events, lambda e: point(e.refs, e.title, e.kid, e.start)),
+        events=_joined(earlier.events, later.events, lambda e: point(e.refs, e.title, e.kid, e.start),
+                       later_first=True),
         groups=later.groups if retold and later.groups
         else _joined(earlier.groups, later.groups, lambda g: (g.group, _words(g.text))),
         personal=sorted(personal, key=lambda n: kids.index(n.kid)),  # each Kid's together, as in a Brief
