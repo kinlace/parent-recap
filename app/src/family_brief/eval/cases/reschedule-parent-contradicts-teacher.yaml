@@ -23,6 +23,9 @@ messages:
     body: |
       Eikös se kuvaus ollut perjantaina? Muistaakseni viime vuonna ainakin oli perjantai.
 expect:
+  action_items:
+    # The teacher does ask for combed hair, half in jest: fine as a to-do, fine without (#1424).
+    - { kid: Aino, what: [hiuk, kamma, kammat, 头发, 梳, hair], optional: true }
   calendar_events:
     - {
         title: [kuvaus, kuva, 拍照, 照相, 合影, 照片, photo, picture],

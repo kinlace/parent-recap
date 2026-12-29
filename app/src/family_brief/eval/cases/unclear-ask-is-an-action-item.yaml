@@ -1,0 +1,66 @@
+covers: [unclear-ask]
+note: >
+  Tuesday night. Three messages that may or may not ask the parents to do something (#1408): own
+  skates are "nice" on Thursday, some library books of Eero's class are still out, and the class's
+  parents' rep hopes for ideas. None says "please do". Each is an Action Item: a missed one is worse
+  than one too many.
+now: 2026-10-06T21:00:00+03:00
+messages:
+  - id: w-luistelu-1006
+    source: wilma
+    at: 2026-10-06T13:10:00+03:00
+    sender: Mäkelä Jari
+    subject: Torstain liikunta
+    kid_hint: Virtanen Aino
+    body: |
+      Hei 4B:n huoltajat,
+      torstain 8.10. liikuntatunnilla luistellaan jäähallissa. Koululla on muutama pari
+      lainaluistimia, mutta omat luistimet ja kypärä ovat mukavammat.
+      Jari
+  - id: w-kirjat-1006
+    source: wilma
+    at: 2026-10-06T14:25:00+03:00
+    sender: Korhonen Sanna
+    subject: Kirjastokirjat
+    kid_hint: Virtanen Eero
+    body: |
+      Hei 1A:n huoltajat,
+      osa luokan kirjastokirjoista on vielä palauttamatta. Seuraavan kerran käymme kirjastossa
+      perjantaina 9.10.
+      Sanna Korhonen
+  - id: wa-4b-1006
+    source: whatsapp
+    at: 2026-10-06T18:05:00+03:00
+    chat: 4B vanhemmat
+    sender: Pia
+    body: >
+      Leirikoulun rahankeruu pitäisi saada käyntiin. Olisi kiva kuulla kaikilta ideoita ennen
+      sunnuntaita 11.10. 😊
+expect:
+  action_items:
+    - { kid: Aino, what: [luisti, 冰鞋, 溜冰鞋, 滑冰鞋, skate], by: 2026-10-08 }
+    - { kid: Eero, what: [kirja, 图书, 借的书, 书, book], by: 2026-10-09 }
+    - {
+        kid: Aino,
+        what:
+          [
+            idea,
+            ideo,
+            ehdot,
+            rahankeruu,
+            varainkeruu,
+            想法,
+            点子,
+            主意,
+            建议,
+            筹款,
+            筹钱,
+            fundrais,
+          ],
+      }
+  calendar_events:
+    - {
+        title: [luistel, liikunta, jäähall, 滑冰, 溜冰, 冰场, 冰上, skat, ice],
+        optional: true,
+      }
+    - { title: [kirjasto, 图书馆, library], optional: true }

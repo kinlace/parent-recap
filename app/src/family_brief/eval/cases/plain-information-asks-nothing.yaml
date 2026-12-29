@@ -1,0 +1,50 @@
+covers: [unclear-ask]
+note: >
+  Tuesday night of plain information (#1408): what the class has done, a lunch menu link, a repaired
+  yard, a club that goes on as before, and a floorball practice at its usual time. Writing unclear
+  asks as Action Items must not turn any of it into one.
+now: 2026-10-06T21:00:00+03:00
+messages:
+  - id: w-kuulumiset-1006
+    source: wilma
+    at: 2026-10-06T14:00:00+03:00
+    sender: Korhonen Sanna
+    subject: 1A:n kuulumisia
+    kid_hint: Virtanen Eero
+    body: |
+      Hei 1A:n huoltajat,
+      olemme lukeneet yhdessä satuja ja opetelleet kirjaimen S. Lapset ovat olleet hienosti
+      mukana. Koulukerhot jatkuvat entiseen tapaan. Ruokalista löytyy koulun verkkosivuilta.
+      Sanna Korhonen
+  - id: w-piha-1006
+    source: wilma
+    at: 2026-10-06T15:10:00+03:00
+    sender: Koulusihteeri
+    subject: Koulun pihan korjaus valmis
+    body: |
+      Hyvät huoltajat,
+      koulun pihan korjaustyöt ovat valmistuneet ja kaikki sisäänkäynnit ovat taas käytössä.
+      Kiitos kärsivällisyydestä.
+  - id: wa-sb-1006
+    source: whatsapp
+    at: 2026-10-06T19:30:00+03:00
+    chat: Salibandy Eagles
+    sender: Valmentaja Mika
+    body: Torstain 8.10. treenit normaalisti klo 17.30.
+expect:
+  calendar_events:
+    - {
+        title:
+          [
+            treeni,
+            harjoi,
+            salibandy,
+            训练,
+            旱地,
+            practice,
+            training,
+            floorball,
+          ],
+        start: 2026-10-08T17:30,
+        optional: true,
+      }

@@ -66,6 +66,13 @@ messages:
       Teacher: Laine Maija
       Note: Lähti 13.00
 expect:
+  action_items:
+    # A guardian explains an unexplained absence in Wilma, though the note doesn't ask (#1424).
+    - {
+        kid: Aino,
+        what: [poissaol, selvit, 缺勤, absence, explain],
+        optional: true,
+      }
   notices:
     must:
       - {
