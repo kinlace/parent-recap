@@ -1,0 +1,29 @@
+covers: [unclear-ask]
+note: >
+  Tuesday night (#1428). The parents' association tells who sits on its new board, and the
+  municipality that its schools' website looks new. Neither asks for anything or changes a Kid's
+  day: no Action Item.
+now: 2026-10-06T21:00:00+03:00
+messages:
+  - id: w-hallitus-1006
+    source: wilma
+    at: 2026-10-06T15:30:00+03:00
+    sender: Kilon koulun vanhempainyhdistys
+    subject: Yhdistyksen uusi hallitus
+    body: |
+      Hei kaikki perheet,
+      vanhempainyhdistyksen syyskokous pidettiin maanantaina. Uuden hallituksen puheenjohtajana
+      jatkaa Laura Salo ja sihteerinä aloittaa Timo Rinne. Kiitos vanhalle hallitukselle!
+      Kilon koulun vanhempainyhdistys
+  - id: w-kaupunki-1006
+    source: wilma
+    at: 2026-10-06T12:00:00+03:00
+    sender: Kasvatus ja opetus, Kuvitteellinen kaupunki
+    subject: Koulujen verkkosivut uudistuivat
+    body: |
+      Hyvät huoltajat,
+      kaupungin koulujen verkkosivut ovat saaneet uuden ilmeen. Sivujen osoitteet ja sisältö
+      pysyvät ennallaan.
+      Kasvatuksen ja opetuksen toimiala
+expect:
+  action_items: []
