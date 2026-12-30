@@ -2,6 +2,16 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
+## 0.33.0 · 2026-12-30
+
+### Changed
+
+- When it isn't clear whether a message asks you to do something, such as "your own skates are nicer" or "some library books are still out", the Brief now lists it as a to-do. The same goes for messages from the municipality and the parents' association, such as "helpers are always welcome at the autumn market".
+
+### Fixed
+
+- For a family that chose to be reminded of its to-dos every evening, a Brief written by ChatGPT is now much less likely to leave one out.
+
 ## 0.32.0 · 2026-12-29
 
 ### Added
