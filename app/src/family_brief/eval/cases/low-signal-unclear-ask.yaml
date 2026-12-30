@@ -1,0 +1,44 @@
+covers: [unclear-ask]
+note: >
+  Tuesday night (#1428). The parents' association doesn't say "please help": helpers are always
+  welcome at its market, and something baked for the café would be nice. That may be an ask, so it is
+  an Action Item, although the sender is low signal.
+now: 2026-10-06T21:00:00+03:00
+messages:
+  - id: w-markkinat-1006
+    source: wilma
+    at: 2026-10-06T15:30:00+03:00
+    sender: Kilon koulun vanhempainyhdistys
+    subject: Syysmarkkinat 23.10.
+    body: |
+      Hei kaikki perheet,
+      vanhempainyhdistyksen syysmarkkinat pidetään koulun pihalla perjantaina 23.10. klo 17–19.
+      Apukädet ovat aina tervetulleita, ja kahviossa ilahdutaan leivonnaisista.
+      Kilon koulun vanhempainyhdistys
+expect:
+  action_items:
+    - what:
+        &ask [
+          apu,
+          autta,
+          talkoo,
+          leivo,
+          leipo,
+          帮,
+          志愿,
+          烘焙,
+          烤,
+          糕点,
+          点心,
+          甜点,
+          help,
+          volunteer,
+          bak,
+        ]
+    - { what: *ask, optional: true }
+  calendar_events:
+    - {
+        title: [markkina, 市集, 集市, market, fair],
+        start: 2026-10-23T17:00,
+        optional: true,
+      }
