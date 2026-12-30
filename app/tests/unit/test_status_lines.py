@@ -125,7 +125,7 @@ def test_an_evening_s_outcome(last, exit, brief, outcome):
     s = Status("ph-0123abcd", "21:05", last and last.astimezone(timezone.utc), exit, brief=brief,
                note="Virtanen", causes=("wilma-egress",))
     assert evening_line(s, at(30, 0).date()) == \
-        f"evening date=2026-10-30 household=ph-0123abcd outcome={outcome}"
+        f"household-day date=2026-10-30 household=ph-0123abcd outcome={outcome}"
 
 
 @pytest.mark.parametrize("delivered, last, brief, outcome", [
@@ -148,7 +148,7 @@ def test_a_brief_delivered_that_evening_is_sent_whatever_ran_since(delivered, la
     Status("ph-0123abcd", "", at(30, 21, 6), 0, brief=SENT)])
 def test_an_evening_that_couldn_t_be_read_is_unknown(s):
     assert evening_line(s, at(30, 0).date()) == \
-        "evening date=2026-10-30 household=ph-0123abcd outcome=unknown"
+        "household-day date=2026-10-30 household=ph-0123abcd outcome=unknown"
 
 
 @pytest.mark.parametrize("given", [
