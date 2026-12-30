@@ -665,6 +665,27 @@ Every night at 23:00 Finnish time, after the last evening slot (they go from 16:
 
 It mails the maintainers one message every night, `something is wrong` or `all well`, from `brief@parentrecap.com`, through Email Delivery with the relay's SMTP credentials, so it counts toward the day's quota (see "Email Delivery's quota"). **No mail by the morning means the check itself, or its mail, failed** (#1393): see "By hand" below. The mail also gives how many Households there are, how many failed or are overdue, and the status lines of each Household made that day or the day before, well or not, so nobody has to sign in to see how a new one's first evening went. It holds only that count, the status lines of those Households and of the ones marked (their labels, Invite Link notes, times, exits, check statuses and causes), the names of the services down, the reboot, the egress and the labels of the Households whose WhatsApp isn't connected, with nothing else of their Run Reports: never message text, an address or a Kid's name, which the status never prints.
 
+**Each evening's outcome, for a script** (#1429). The nightly check also logs one line per Hosted Household to its journal, well or not, the Demo Household left out. The assistant's login (`mini`) reads them without sudo:
+
+```sh
+journalctl -u parent-recap-check -o cat --since -7days --grep '^evening date='
+```
+
+```text
+evening date=2026-11-04 household=ph-0123abcd outcome=sent
+evening date=2026-11-04 household=ph-4567cdef outcome=failed cause=nothing-read
+```
+
+`date` is the day in Helsinki whose evening run the line is about. `cause` is there only when the outcome is `failed`. The outcomes:
+
+- `sent`: a Brief reached a Recipient, also when a later step of the run failed or another run came after it that evening, such as a deploy's check. The short Brief that says a Source keeps failing counts too, unless another run came after it.
+- `nothing-to-tell`: the run ended well and had nothing to tell, so no Brief, as in a school holiday.
+- `failed`: no Brief was delivered. `cause` is a fixed word of `last-run.json` (`CAUSES` in `family_brief/last_run.py`): `nothing-read` when no Source could be read (the family gets at most a short Brief that says so), else `unknown`, whose reason is in the run's own log.
+- `no-run`: no run has ended since the day's time: it is overdue, was killed before it could say how it ended, or the Household signed up after its time and no first Brief ran. A first Brief sent after that time counts as the day's. A Household moved to a time later than the sign-up's last, 21:55, can be `no-run` every night, as its run may not have ended by 23:00.
+- `unknown`: the Household's status, or its `last-run.json`, couldn't be read or doesn't say, or a later day's run has replaced that evening's.
+
+A line holds nothing else: never the Household's note, a name, an address or message text. A check made late, because the server was down at 23:00, is about the evening it missed: one started before 23:00 gives the day before. If the check is started again (`systemctl start parent-recap-check`), the journal has that day's lines twice: a script should keep the first. A day without lines is one whose check didn't run or was stopped at its 2 hours. `sudo admin check` logs none, and `sudo admin check --mail` by hand prints them on the terminal, not in the journal.
+
 ## The Finnish egress for Wilma
 
 The Helsinki and Vantaa Wilmas turn away a request from outside Finland with a check the wilma CLI can't pass, a 403 at its login-token step (`login_blocked` from wilma CLI 2.5.1). So the server sends every wilma CLI call it makes, the sign-up's sign-in check and each Hosted Household's evening run, `doctor` and `signup health`, through an HTTP CONNECT proxy on a maintainer's Mac in Finland, over the tailnet (ADR 0046, #856). Only the wilma CLI gets the proxy, as Node's `NODE_USE_ENV_PROXY=1` and `HTTPS_PROXY`: no other Source's request and no model call goes that way. The proxy itself, which passes only `*.inschool.fi:443` from this server, and the Tailscale ACL that lets the server reach its port, are set up outside this repo.

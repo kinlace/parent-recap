@@ -7,7 +7,8 @@ Wants=network-online.target
 Type=oneshot
 # As root, as `sudo admin` runs: it reads the Households' status as the sign-up service's user and
 # the SMTP credentials the relay sends with. It mails what is wrong, or that nothing is, to the address
-# in /etc/brief-relay/maintainers.env (README "The nightly check").
+# in /etc/brief-relay/maintainers.env (README "The nightly check"). What it prints goes to this unit's
+# journal, one line per Household on how its evening run ended among it (#1429).
 ExecStart=/usr/local/sbin/admin check --mail
 # The status gives each Household up to 5 minutes; a check stuck past this fails the unit
 # (systemctl --failed) instead of hanging all night.

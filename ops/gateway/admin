@@ -25,6 +25,8 @@ the services' names, the reboot, the decrypt service for the Households' secrets
 when it doesn't answer, the Finnish egress for Wilma (ADR 0046) when it doesn't
 answer, never its address, and the labels `admin reports` gives the Households whose last two Run
 Reports both say WhatsApp's Linked Device was without a connection for over a day (#1130).
+It also prints, so its unit's journal has, one line per Household, well or not, on how that day's
+evening run ended (#1429): its label and fixed words a script can read, never its note.
 `signed-up LABEL` (#814), which the sign-up service runs through sudo once it has made a
 Household, mails them the same way that Household's label, its note in households.json, with the
 name the family gave, and the time its Brief comes: nothing else of it. When that Household makes
@@ -375,8 +377,8 @@ def main(argv: list[str], paths: Paths | None = None,
             if args not in ([], ["--mail"]):
                 raise Usage("check [--mail]")
             return _check(paths, run or _run, mail=bool(args), smtp=smtp,
-                          today=today or _today(), answers=answers or _answers, fetch=fetch,
-                          ping=ping or _ping)
+                          today=today or _today(), now=(edge or Edge()).now(),
+                          answers=answers or _answers, fetch=fetch, ping=ping or _ping)
         if task == "secrets":
             if args != ["encrypt"]:
                 raise Usage("secrets encrypt")
@@ -2115,15 +2117,20 @@ def _changelog(paths: Paths, commit: str, tag: str) -> str:
 # ── The nightly check (#745)
 
 def _check(paths: Paths, run: Callable[[list[str], dict], tuple[int, str]], mail: bool,
-           smtp: Callable[..., Any] | None, today: str,
+           smtp: Callable[..., Any] | None, today: str, now: datetime,
            answers: Callable[[str, int], bool] | None = None,
            fetch: Callable[..., dict] | None = None,
            ping: Callable[[Path], bool] | None = None) -> int:
     """Prints what is wrong, or that nothing is; with `mail`, mails either to the maintainers, so a
     morning without a mail means the check didn't run (#1393), and fails only when that mail
-    couldn't go. Without, 1 when something is. When the server has a Finnish egress for Wilma, it
+    couldn't go, and first prints how each Household's evening run ended, for its unit's journal
+    (#1429). Without, 1 when something is. When the server has a Finnish egress for Wilma, it
     first says whether that answers."""
-    found, status = _problems(paths, run)
+    # `now` is when the check started: reading the status can go on past midnight.
+    evening = _evening_checked(now) if mail else None
+    found, status = _problems(paths, run, evening)
+    if evening:
+        _print_evenings(paths, status, evening)
     not_connected = _not_connected(paths, fetch)
     if not_connected:
         found.append(not_connected)
@@ -2149,6 +2156,34 @@ def _check(paths: Paths, run: Callable[[list[str], dict], tuple[int, str]], mail
         return 1 if found else 0
     _mail(paths, subject, text, smtp)
     return 0
+
+
+CHECK_HOUR = 23  # when parent-recap-check.timer starts the check, in ZONE
+# As signup/status.py's evening_line gives it.
+EVENING_LINE = re.compile(
+    r"evening date=(?P<date>[0-9]{4}-[0-9]{2}-[0-9]{2}) household=(?P<label>ph-[0-9a-f]{8}) "
+    r"outcome=(sent|nothing-to-tell|no-run|unknown|failed cause=[a-z][a-z0-9-]{0,39})")
+
+
+def _evening_checked(now: datetime) -> str:
+    """The day whose evening runs a check started `now` is about: the latest one whose check was
+    due. A check the server was down for, made the next morning, is about the evening before."""
+    local = now.astimezone(ZoneInfo(ZONE))
+    return (local.date() - timedelta(days=local.hour < CHECK_HOUR)).isoformat()
+
+
+def _print_evenings(paths: Paths, status: str, day: str) -> None:
+    """Prints how each Household's evening run of `day` ended, one line each, as `signup status`
+    said it. A Household it said nothing of is `unknown`, so none is missing."""
+    said = {given["label"]: given[0] for given in map(EVENING_LINE.fullmatch, status.splitlines())
+            if given and given["date"] == day}
+    try:
+        listed = [label for label, _ in _households(paths)]
+    except Refused as e:
+        print(f"{e}, so a Household's evening line can be missing", file=sys.stderr)
+        listed = []
+    for label in dict.fromkeys([*listed, *said]):
+        print(said.get(label, f"evening date={day} household={label} outcome=unknown"), flush=True)
 
 
 SUMMARY_LINE = re.compile(r"[0-9]+ of [0-9]+ Households: [0-9a-z, ]+")
@@ -2220,13 +2255,16 @@ def _count(env: dict[str, str], name: str, default: int) -> int:
 
 
 def _problems(paths: Paths,
-              run: Callable[[list[str], dict], tuple[int, str]]) -> tuple[list[str], str]:
+              run: Callable[[list[str], dict], tuple[int, str]],
+              evening: str | None) -> tuple[list[str], str]:
     """What is wrong, one paragraph each: the Households marked, the services down, a reboot. And
-    the Households' status it read, empty when it couldn't."""
+    the Households' status it read, empty when it couldn't, with how each one's run on the day
+    `evening` ended when one is given."""
     found, status = [], ""
     enabled = [u for u in CHECKED if run(["systemctl", "is-enabled", "--quiet", u], {})[0] == 0]
     if SERVICE in enabled:
-        code, out = run(_as_service(paths, [], "signup", "status"), _clean_env())
+        day = ["--evening", evening] if evening else []
+        code, out = run(_as_service(paths, [], "signup", "status", *day), _clean_env())
         marked = _marked(out)
         if code == 0 or marked:
             status = out

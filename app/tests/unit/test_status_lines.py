@@ -1,6 +1,6 @@
 """The hosted version's status on its own: when a Household's run is overdue, what its line
 says, and that only check keys and statuses are taken from what a Household's `signup health`
-says."""
+says; and the line for a script on how a day's evening run ended (#1429), one for each outcome."""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from family_brief import last_run
-from family_brief.signup.status import CAUSES, Status, _checks, line, overdue
+from family_brief.signup.status import CAUSES, Status, _checks, evening_line, line, overdue
 
 HELSINKI = ZoneInfo("Europe/Helsinki")
 
@@ -100,6 +100,63 @@ def test_a_cause_the_household_named_marks_it_and_is_said_on_a_line_of_its_own()
         "⚠️ ph-0123abcd  21:05  last run 2026-10-30 18:04 UTC, ok",
         "   doctor: ✅ wilma",
         "   cause: wilma: Finnish egress unreachable"]
+
+
+SENT, QUIET = {"outcome": "sent"}, {"outcome": "nothing-to-tell"}
+NOTHING_READ = {"outcome": "failed", "cause": "nothing-read"}
+
+
+@pytest.mark.parametrize("last, exit, brief, outcome", [
+    (at(30, 21, 6), 0, SENT, "sent"),
+    (at(30, 21, 6), 1, SENT, "sent"),  # a later step failed: the Brief is out
+    (at(30, 21, 6), 0, QUIET, "nothing-to-tell"),
+    (at(30, 21, 6), 1, QUIET, "failed cause=unknown"),
+    (at(30, 21, 6), 0, NOTHING_READ, "failed cause=nothing-read"),
+    (at(30, 21, 6), 1, {}, "failed cause=unknown"),  # stopped on an exception before its Brief
+    (at(30, 21, 6), 0, {}, "unknown"),  # a report from before it held the outcome
+    (None, None, {}, "no-run"),
+    (at(29, 21, 6), 0, SENT, "no-run"),  # the evening before's
+    (at(29, 21, 6), 1, {}, "no-run"),
+    (at(30, 10, 2), 0, SENT, "no-run"),  # the morning's deploy check, not the evening run
+    (at(30, 23, 50), 0, SENT, "sent"),  # a late one, still the same day
+    (at(31, 0, 10), 0, SENT, "unknown"),  # the next day's in Helsinki, 22:10 UTC the same day
+])
+def test_an_evening_s_outcome(last, exit, brief, outcome):
+    s = Status("ph-0123abcd", "21:05", last and last.astimezone(timezone.utc), exit, brief=brief,
+               note="Virtanen", causes=("wilma-egress",))
+    assert evening_line(s, at(30, 0).date()) == \
+        f"evening date=2026-10-30 household=ph-0123abcd outcome={outcome}"
+
+
+@pytest.mark.parametrize("delivered, last, brief, outcome", [
+    # A second run that evening found nothing new, or crashed: the first one's Brief is out.
+    (at(30, 21, 6), at(30, 22, 20), QUIET, "sent"),
+    (at(30, 21, 6), at(30, 22, 20), {}, "sent"),
+    (at(30, 21, 6), at(31, 10, 2), QUIET, "sent"),  # checked late, after the next morning's
+    (at(29, 21, 6), at(30, 21, 6), QUIET, "nothing-to-tell"),  # the evening before's Brief
+    (at(30, 10, 2), at(30, 10, 2), SENT, "no-run"),  # the morning's, not the evening's
+    (at(31, 10, 2), at(31, 10, 2), SENT, "unknown"),
+])
+def test_a_brief_delivered_that_evening_is_sent_whatever_ran_since(delivered, last, brief, outcome):
+    s = Status("ph-0123abcd", "21:05", last, 0, brief=brief, delivered=delivered)
+    assert evening_line(s, at(30, 0).date()).endswith(f" outcome={outcome}")
+
+
+@pytest.mark.parametrize("s", [
+    Status("ph-0123abcd", "21:05", unknown="sudo couldn't be run", note="Virtanen"),
+    Status("ph-0123abcd", "21:05", unreadable=True, note="Virtanen"),
+    Status("ph-0123abcd", "", at(30, 21, 6), 0, brief=SENT)])
+def test_an_evening_that_couldn_t_be_read_is_unknown(s):
+    assert evening_line(s, at(30, 0).date()) == \
+        "evening date=2026-10-30 household=ph-0123abcd outcome=unknown"
+
+
+@pytest.mark.parametrize("given", [
+    "sent", ["sent"], {"outcome": "Mia Virtanen"}, {"outcome": "failed", "cause": "Mia"},
+    {"outcome": "sent", "note": "Mia"}, None])
+def test_only_a_brief_s_listed_words_are_taken(given):
+    assert last_run.brief(given) == {}
+    assert last_run.brief(NOTHING_READ) == NOTHING_READ
 
 
 def test_only_cause_keys_are_taken():

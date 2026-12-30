@@ -9,12 +9,14 @@ named a cause for what it couldn't read, such as the Finnish egress for Wilma no
 0046), is marked too, with that cause on a line of its own. Then each open Invite Link, by its note,
 with its seats used of its seats and when it expires (#864), never its code; the public one (#1176)
 with how many signed up through it. The summary counts the Households of the sign-up's cap.
-Last, when the server waits for a reboot to apply updates, it says so (#745).
+Last, when the server waits for a reboot to apply updates, it says so (#745). With `--evening DATE`,
+as the nightly check runs it, each Household's lines are followed by one in a fixed form for a
+script, which says how that day's evening run ended (`evening_line`, #1429).
 
 `signup health` is the Household's side: it reads its own last-run.json and state.json, runs
 doctor's checks without the model's test call (which spends the Household's budget), and prints
 one line of JSON with only times, exit codes, durations, peak memory, check keys and statuses,
-and cause keys.
+the Brief's outcome and cause keys.
 Doctor's words name the Recipients and the Kids, so none of them is sent; and the maintainers'
 side takes from that line only what has those shapes, so no message text, subject, address or
 Kid's name can reach its output whatever a Household's files hold.
@@ -26,7 +28,7 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -54,6 +56,8 @@ REBOOT_PENDING = "Reboot pending: the server waits for a reboot to apply updates
 # What each cause key a Household's side gives means, as the maintainers read it; any other key is
 # left out.
 CAUSES = {wilma_egress.CAUSE: f"wilma: {wilma_egress.UNREACHABLE}"}
+# The evening slots, and so the day an evening line is about, are Helsinki's.
+HELSINKI = ZoneInfo("Europe/Helsinki")
 # How the Demo Household is named, without a mark, so it isn't read as a Household's line (`admin
 # check`, ops/gateway/admin) and isn't counted.
 DEMO_LINE = "— {user} (Demo Household)  made-up data, not checked or counted"
@@ -89,6 +93,9 @@ def health(config: Path, now: datetime) -> dict[str, Any]:
             # the slot the sign-up handed out (#780).
             "evening": f"{cfg.schedule.daily_hour:02d}:{cfg.schedule.daily_minute:02d}",
             "checks": checks,
+            "delivered": delivered.isoformat() if (delivered := state.last_delivered()) else None,
+            **({"brief": last.report["brief"]} if last and "brief" in last.report else {}),
+            **({"unreadable": True} if last_run.unreadable(cfg) else {}),
             **({"causes": causes} if causes else {})}
 
 
@@ -117,6 +124,10 @@ class Status:
     unknown: str | None = None  # why the Household's status couldn't be read
     note: str = ""  # the maintainers' note its Invite Link carried
     causes: tuple[str, ...] = ()  # the keys in CAUSES it named for what it couldn't read
+    # The last run's Brief as its Run Report has it: its outcome and, when it failed, the cause.
+    brief: dict[str, str] = field(default_factory=dict)
+    delivered: datetime | None = None  # when a Brief last reached a Recipient, by any run
+    unreadable: bool = False  # it answered, but couldn't say how or whether its last run ended
 
     @property
     def failed(self) -> bool:
@@ -144,7 +155,10 @@ def status(host: HouseholdHost, household: HouseholdRecord) -> Status:
                   exit=last_run.number(said.get("exit")), overdue=said.get("overdue") is True,
                   checks=_checks(said["checks"]), seconds=last_run.number(said.get("seconds")),
                   peak_mb=last_run.number(said.get("peak_mb")), note=household.note,
-                  causes=tuple(c for c in last_run.causes(said.get("causes")) if c in CAUSES))
+                  causes=tuple(c for c in last_run.causes(said.get("causes")) if c in CAUSES),
+                  brief=last_run.brief(said.get("brief")), delivered=_time(said.get("delivered")),
+                  # A config that won't load says nothing of the last run.
+                  unreadable="last_run" not in said or said.get("unreadable") is True)
 
 
 def _time(value: Any) -> datetime | None:
@@ -186,13 +200,48 @@ def line(s: Status) -> str:
             + "".join(f"\n   cause: {CAUSES[c]}" for c in s.causes))
 
 
+def evening_line(s: Status, day: date) -> str:
+    """How a Household's evening run of `day` ended, for a script to read: its user and fixed
+    words only, never its note. ops/gateway/admin logs only a line of this form (EVENING_LINE), and
+    ops/gateway/README.md ("The nightly check") says what each word means."""
+    outcome, cause = _evening(s, day)
+    return (f"evening date={day.isoformat()} household={s.user} outcome={outcome}"
+            + (f" cause={cause}" if cause else ""))
+
+
+def _evening(s: Status, day: date) -> tuple[str, str | None]:
+    if s.unknown or not EVENING.fullmatch(s.evening):
+        return "unknown", None
+    due = datetime.combine(day, time.fromisoformat(s.evening), HELSINKI)
+    # Before the last run's report: a second run that evening, such as a deploy's check, replaces
+    # it, and has nothing left to tell.
+    if s.delivered and s.delivered >= due and s.delivered.astimezone(HELSINKI).date() == day:
+        return "sent", None
+    if s.unreadable:
+        return "unknown", None
+    # A run that ended before the day's time, such as a deploy's check in the morning, isn't the
+    # evening's. A first Brief sent after that time is the day's (#1410).
+    if s.last_run is None or s.last_run < due:
+        return "no-run", None
+    if s.last_run.astimezone(HELSINKI).date() > day:
+        return "unknown", None  # a later run's report has replaced that evening's
+    outcome = s.brief.get("outcome")
+    # Also when the run failed at a later step, and the short Brief on Sources that keep failing,
+    # which `delivered` doesn't count.
+    if outcome == "sent":
+        return "sent", None
+    if outcome == "failed" or s.failed:
+        return "failed", s.brief.get("cause", last_run.UNKNOWN)
+    return outcome or "unknown", None  # none: a report from before it held the Brief's outcome
+
+
 def report(store: Store, host: HouseholdHost,
            reboot_required: Path = REBOOT_REQUIRED, now: datetime | None = None,
-           cap: int = CAP) -> int:
-    """Prints each Household's status as it's read, then how many of the `cap` there are, then the
-    open Invite Links, then whether the server waits for a reboot; 1 when any Household is marked
-    or unknown."""
-    code = _households(store, host, cap)
+           cap: int = CAP, evening: date | None = None) -> int:
+    """Prints each Household's status as it's read, with its `evening_line` of the day `evening`
+    when one is given, then how many of the `cap` there are, then the open Invite Links, then
+    whether the server waits for a reboot; 1 when any Household is marked or unknown."""
+    code = _households(store, host, cap, evening)
     links = store.invites(now or datetime.now(timezone.utc))
     if links:
         # Begins with no mark, so it isn't read as a Household's line (`admin check`).
@@ -213,7 +262,7 @@ def invite_line(invite: Invite) -> str:
             f"until {invite.expires.astimezone(timezone.utc):%Y-%m-%d %H:%M} UTC")
 
 
-def _households(store: Store, host: HouseholdHost, cap: int) -> int:
+def _households(store: Store, host: HouseholdHost, cap: int, evening: date | None) -> int:
     listed = store.households()
     households = [h for h in listed if not h.demo]
     # The Demo Household reads no Source and runs no evening run: named, but neither checked nor
@@ -228,6 +277,8 @@ def _households(store: Store, host: HouseholdHost, cap: int) -> int:
         s = status(host, household)
         found.append(s)
         print(line(s), flush=True)
+        if evening:
+            print(evening_line(s, evening), flush=True)
     failed = sum(s.failed for s in found if not s.unknown)
     late = sum(s.overdue for s in found if not s.unknown)
     unknown = sum(bool(s.unknown) for s in found)
@@ -242,4 +293,4 @@ def cmd_status(args: argparse.Namespace) -> int:
     from .host_linux import LinuxHost
     # Only commands run as the Households: the gateway's admin login isn't needed.
     cap = args.cap if args.cap is not None else setting(os.environ, "HOSTED_CAP", CAP)
-    return report(store(), LinuxHost("", ""), cap=cap)
+    return report(store(), LinuxHost("", ""), cap=cap, evening=args.evening)

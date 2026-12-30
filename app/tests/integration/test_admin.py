@@ -4,7 +4,8 @@ the same arguments and safeguards as the scripts they replaced; the Gateway Keys
 turned off or on through Bifrost's admin API, which is faked here, with no key's value printed but
 by `key new`; a Household found from a Recipient's address; and the nightly check (#745), with
 the Households' status, systemd and Email Delivery's SMTP faked: nothing wrong is mailed too, and
-each kind of problem is in the mail, which holds only what the status prints; and the mail of a
+each kind of problem is in the mail, which holds only what the status prints, and a line for each
+Household, without its note, says how its evening run ended (#1429); and the mail of a
 new Household (`signed-up`, #814), with only its label, note and evening time."""
 from __future__ import annotations
 
@@ -26,8 +27,8 @@ from typing import Any
 import pytest
 import time_machine
 
-from family_brief import agent_grants
-from family_brief.signup.status import DEMO_LINE, REBOOT_PENDING, Status, line
+from family_brief import agent_grants, last_run
+from family_brief.signup.status import DEMO_LINE, REBOOT_PENDING, Status, evening_line, line
 
 GATEWAY = Path(__file__).resolve().parents[3] / "ops" / "gateway"
 
@@ -1039,8 +1040,129 @@ def test_nothing_wrong_is_mailed_too_so_no_mail_means_the_check_didn_t_run(serve
     assert "nothing wrong" in mail(server) and OK.user not in mail(server)
     assert "nothing wrong" in capsys.readouterr().out
     # It ran the Households' status as the service's user, as `admin households` does.
-    assert ["sudo", "-u", "parent-recap-signup", "-H", "--",
-            "/usr/local/lib/parent-recap/bin/parent-recap", "signup", "status"] in server.checked
+    [argv] = [a for a in server.checked if "signup" in a]
+    assert argv[:-1] == [
+        "sudo", "-u", "parent-recap-signup", "-H", "--",
+        "/usr/local/lib/parent-recap/bin/parent-recap", "signup", "status", "--evening"]
+
+
+# How each Household's evening run ended, for a script (#1429). 23:00 in Helsinki, 4 November.
+CHECK_TIME = datetime(2026, 11, 4, 21, 0, tzinfo=UTC)
+EVENING = CHECK_TIME.date()
+
+
+def evenings_of(*households: Status, day: Any = EVENING) -> tuple[int, str]:
+    """What `signup status --evening` prints and its exit."""
+    code, out = status_of()
+    return max([code, *(status_of(h)[0] for h in households)]), "".join(
+        f"{line(h)}\n{evening_line(h, day)}\n" for h in households) + out
+
+
+def evening_lines(server, capsys, *args: str, at: datetime = CHECK_TIME) -> list[str]:
+    capsys.readouterr()
+    with time_machine.travel(at, tick=False):
+        server.admin("check", *args)
+    return [said for said in capsys.readouterr().out.splitlines() if said.startswith("evening")]
+
+
+def a_run(n: int, exit: int = 0, **brief: str) -> Status:
+    return Status(f"ph-0000000{n}", "21:00", datetime(2026, 11, 4, 19, 2, tzinfo=UTC), exit,
+                  brief=brief, note="Virtasen perhe, parent@example.com")
+
+
+RUNS = [
+    (a_run(1, outcome="sent"), "sent"),
+    (a_run(2, outcome="nothing-to-tell"), "nothing-to-tell"),
+    *((a_run(3, outcome="failed", cause=cause), f"failed cause={cause}")
+      for cause in sorted(last_run.CAUSES)),
+    (a_run(4, 1), "failed cause=unknown"),
+    (Status("ph-00000005", "21:00", note="Virtanen", overdue=True), "no-run"),
+    (Status("ph-00000006", "21:00", note="Virtanen", unknown="signup health ended with 2"),
+     "unknown"),
+]
+
+
+@pytest.mark.parametrize("household, outcome", RUNS)
+def test_the_nightly_check_prints_how_a_household_s_evening_ended_without_its_note(
+        server, capsys, household, outcome):
+    server.household(household.user, [], note=household.note)
+    server.status = evenings_of(household)
+
+    said = f"evening date=2026-11-04 household={household.user} outcome={outcome}"
+    assert evening_lines(server, capsys, "--mail") == [said]
+    assert "evening date=" not in mail(server)  # the mail is as it was
+    [argv] = [a for a in server.checked if "signup" in a]
+    assert argv[-2:] == ["--evening", "2026-11-04"]
+
+
+def test_every_household_has_one_evening_line_but_the_demo(server, capsys):
+    for h, _ in RUNS[:3]:
+        server.household(h.user, [])
+    listed = json.loads((server.store / "households.json").read_text())
+    (server.store / "households.json").write_text(json.dumps(
+        [*listed, {"user": "ph-0de00000", "evening": "00:05", "created": "", "demo": True}]))
+    code, out = evenings_of(*(h for h, _ in RUNS[:3]))
+    server.status = (code, DEMO_LINE.format(user="ph-0de00000") + "\n" + out)
+
+    lines = evening_lines(server, capsys, "--mail")
+
+    assert [said.split()[2] for said in lines] == [f"household={h.user}" for h, _ in RUNS[:3]]
+
+
+@pytest.mark.parametrize("status", [(1, "sudo: unknown user parent-recap-signup\n"), (2, "")])
+def test_when_the_status_can_t_be_read_every_evening_is_unknown(server, capsys, status):
+    server.household("ph-0000aaaa", [], note="Virtanen")
+    server.household("ph-1111bbbb", [])
+    server.status = status
+    assert evening_lines(server, capsys, "--mail") == [
+        f"evening date=2026-11-04 household={user} outcome=unknown"
+        for user in ("ph-0000aaaa", "ph-1111bbbb")]
+
+
+@pytest.mark.parametrize("said", [
+    "evening date=2026-11-04 household=ph-0000aaaa outcome=sent to Mia",
+    "evening date=2026-11-04 household=ph-0000aaaa outcome=Mia",
+    "evening date=2026-11-04 household=ph-0000aaaa outcome=failed cause=parent@example.com",
+    "evening date=2026-11-03 household=ph-0000aaaa outcome=sent"])
+def test_a_line_not_of_the_form_or_of_another_day_isn_t_passed_on(server, capsys, said):
+    server.household("ph-0000aaaa", [])
+    server.status = (0, f"{line(OK)}\n{said}\n")
+    assert evening_lines(server, capsys, "--mail") == [
+        "evening date=2026-11-04 household=ph-0000aaaa outcome=unknown"]
+
+
+def test_the_check_by_hand_prints_no_evening_line(server, capsys):
+    server.household(RUNS[0][0].user, [])
+    server.status = evenings_of()
+    assert evening_lines(server, capsys) == []
+    [argv] = [a for a in server.checked if "signup" in a]
+    assert argv[-1] == "status"
+
+
+def test_the_evening_lines_are_printed_also_when_the_mail_can_t_go(server, capsys):
+    server.household(RUNS[0][0].user, [])
+    server.status = evenings_of(RUNS[0][0])
+    server.smtp.refuse = True
+    assert len(evening_lines(server, capsys, "--mail")) == 1 and server.smtp.sent == []
+
+
+@pytest.mark.parametrize("at, day", [
+    (CHECK_TIME, "2026-11-04"),
+    # The server was down at 23:00: checked the next morning, about the evening it missed.
+    (CHECK_TIME + timedelta(hours=9), "2026-11-04"),
+    (CHECK_TIME + timedelta(hours=23, minutes=59), "2026-11-04"),
+    (CHECK_TIME + timedelta(days=1), "2026-11-05"),
+    # In summer Helsinki's 23:00 is 20:00 UTC.
+    (datetime(2026, 7, 1, 20, 0, tzinfo=UTC), "2026-07-01")])
+def test_a_check_is_about_the_evening_whose_check_was_due(server, capsys, at, day):
+    server.household("ph-0000aaaa", [])
+    assert evening_lines(server, capsys, "--mail", at=at) == [
+        f"evening date={day} household=ph-0000aaaa outcome=unknown"]
+
+
+def test_the_check_s_hour_is_its_timer_s():
+    timer = (GATEWAY / "parent-recap-check.timer").read_text(encoding="utf-8")
+    assert f"OnCalendar=*-*-* {admin.CHECK_HOUR}:00:00 {admin.ZONE}\n" in timer
 
 
 @pytest.mark.parametrize("households, code", [((OK,), 0), ((OK, FAILED), 1)])
