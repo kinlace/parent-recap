@@ -23,7 +23,7 @@ import argparse
 import logging
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -75,6 +75,9 @@ def register(sub) -> None:
     status.add_argument("--cap", type=int, default=None, help="The sign-up's cap, which the "
                         f"summary counts the Households of (default: HOSTED_CAP, else {CAP}); "
                         "sudo admin households gives the sign-up service's")
+    status.add_argument("--evening", type=date.fromisoformat, default=None, metavar="YYYY-MM-DD",
+                        help="Also print one line per Household, for a script, on how its evening "
+                        "run of this day ended (sudo admin check --mail logs them)")
     status.set_defaults(func=cmd_status)
 
     health = steps.add_parser("health", help="Print this user's Household's last run and "

@@ -106,6 +106,10 @@ class State:
         for address in addresses:
             delivered[address.lower()] = datetime.now(timezone.utc).isoformat()
 
+    def last_delivered(self) -> datetime | None:
+        """When a Brief last went out to anyone."""
+        return max(map(datetime.fromisoformat, self._data.get("brief_delivered_at", {}).values()), default=None)
+
     def ever_delivered(self) -> bool:
         """Whether a Brief ever went out to anyone."""
         return bool(self._data.get("brief_delivered_at"))

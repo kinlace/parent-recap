@@ -11,8 +11,8 @@ and for an exception that ended the run its type and the line of Parent Recap's 
 raised at, never its message. A failure with no key of its own is an unknown one (UNKNOWN), never
 its text.
 
-The hosted version's status (`signup status`) reads the time, exit code, duration, peak memory and
-causes, as it did before the rest was added, and from the duration and peak memory the maintainers
+The hosted version's status (`signup status`) reads the time, exit code, duration, peak memory,
+causes and the Brief's outcome (#1429), and from the duration and peak memory the maintainers
 check that a run fits its unit's limits (#583). `doctor` says how the last run ended (`how`)."""
 from __future__ import annotations
 
@@ -213,7 +213,7 @@ def record(cfg: Config, exit: int, seconds: float, causes: list[str] | tuple[str
                                  **(report.fields() if report else {})})
         except Exception as e:  # noqa: BLE001
             log.warning("The Run Report holds only how the run ended: %s", type(e).__name__)
-            noted = only_listed(noted)
+            noted = only_listed({**noted, **({"brief": report.brief} if report and report.brief else {})})
         target = path(cfg)
         target.parent.mkdir(parents=True, exist_ok=True)
         tmp = target.with_name(f".{target.name}.tmp")
@@ -247,6 +247,16 @@ def causes(value: object) -> tuple[str, ...]:
 def number(value: object) -> int | None:
     """`value` when it is a whole number, else None: what a reader keeps of a noted number."""
     return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def unreadable(cfg: Config) -> bool:
+    """Whether a run left a report `read` can't read: not the same as no run."""
+    return path(cfg).exists() and read(cfg) is None
+
+
+def brief(value: object) -> dict[str, str]:
+    """`value` when it is a Run Report's `brief` as FIELDS allows it, else empty."""
+    return value if isinstance(value, dict) and _brief(value) else {}
 
 
 # ── What a Run Report may hold

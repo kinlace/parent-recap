@@ -110,6 +110,62 @@ def test_a_household_whose_run_is_overdue_is_marked(signup, capsys):
     assert out.splitlines()[-1] == "1 of 25 Households: 0 failed, 1 overdue, 0 unknown"
 
 
+def evening_lines(s, capsys, day) -> list[str]:
+    """What `signup status --evening DAY` adds to the status, for the nightly check to log."""
+    capsys.readouterr()
+    status.report(s.store, s.host, reboot_required=NO_REBOOT, evening=day)
+    return [said for said in capsys.readouterr().out.splitlines() if said.startswith("evening ")]
+
+
+def test_how_each_household_s_evening_ended_is_on_a_line_of_its_own(signup, capsys, monkeypatch):
+    from family_brief import run as evening
+    name = sign_up(signup)
+    assert demo.make(signup.store, signup.host) == 0  # never has a line
+    first, second, third = (NOW.date() + timedelta(days=n) for n in range(3))
+
+    def said(day, outcome: str) -> list[str]:
+        return [f"evening date={day} household={name} outcome={outcome}"]
+
+    assert evening_lines(signup, capsys, first) == said(first, "sent")  # its first Brief
+    with time_machine.travel(NOW + timedelta(hours=1), tick=False):
+        # A second run that evening, as a deploy's check is, that sends no full Brief.
+        assert signup.host.run_own(name, [PROGRAM, "run"])[0] == 0
+        assert health_of(signup, name)["brief"]["outcome"] == "failed"
+        assert evening_lines(signup, capsys, first) == said(first, "sent")
+    with time_machine.travel(NOW + timedelta(days=1, minutes=2), tick=False):
+        assert evening_lines(signup, capsys, second) == said(second, "no-run")
+        # The fake wilma CLI reads no messages, and it is the only Source.
+        assert signup.host.run_own(name, [PROGRAM, "run"])[0] == 0
+        assert evening_lines(signup, capsys, second) == said(second, "failed cause=nothing-read")
+        # A check made late still knows the evening before's Brief went out.
+        assert evening_lines(signup, capsys, first) == said(first, "sent")
+
+    def crashes(*_a, **_k):
+        raise RuntimeError("Mia Virtanen's run crashed")
+    with time_machine.travel(NOW + timedelta(days=2, minutes=2), tick=False):
+        with monkeypatch.context() as mp, pytest.raises(RuntimeError):
+            mp.setattr(evening, "_read", crashes)
+            signup.host.run_own(name, [PROGRAM, "run"])
+        assert evening_lines(signup, capsys, third) == said(third, "failed cause=unknown")
+
+    # Without a day, as `admin households` and `admin check` by hand ask, there is none.
+    assert "evening date=" not in report(signup, capsys)[1]
+
+
+@pytest.mark.parametrize("broken", ["last-run", "config"])
+def test_an_evening_whose_status_can_t_be_read_is_unknown_not_a_run_missed(
+        signup, capsys, monkeypatch, broken):
+    name = sign_up(signup)
+    file = (noted(signup, name, monkeypatch) if broken == "last-run"
+            else signup.host.users[name].home / ".family" / "config.yaml")
+    file.write_text("{ not a file it wrote")
+
+    with time_machine.travel(NOW + timedelta(days=1, hours=2), tick=False):
+        day = NOW.date() + timedelta(days=1)
+        assert evening_lines(signup, capsys, day) == [
+            f"evening date={day} household={name} outcome=unknown"]
+
+
 def health_of(s, name: str) -> dict:
     _, said = s.host.run_as(name, [PROGRAM, "signup", "health"], "", 300)
     return json.loads(said.strip().splitlines()[-1])
@@ -334,4 +390,4 @@ def test_nothing_of_a_household_s_messages_kids_or_addresses_is_printed(
         assert private not in out, private
         assert private not in health, private
     assert set(json.loads(health)) == {"last_run", "exit", "seconds", "peak_mb", "overdue",
-                                       "evening", "checks"}
+                                       "evening", "checks", "brief", "delivered"}
