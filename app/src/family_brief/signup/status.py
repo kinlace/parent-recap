@@ -205,7 +205,7 @@ def evening_line(s: Status, day: date) -> str:
     words only, never its note. ops/gateway/admin logs only a line of this form (EVENING_LINE), and
     ops/gateway/README.md ("The nightly check") says what each word means."""
     outcome, cause = _evening(s, day)
-    return (f"evening date={day.isoformat()} household={s.user} outcome={outcome}"
+    return (f"household-day date={day.isoformat()} household={s.user} outcome={outcome}"
             + (f" cause={cause}" if cause else ""))
 
 

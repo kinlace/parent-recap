@@ -1062,7 +1062,7 @@ def evening_lines(server, capsys, *args: str, at: datetime = CHECK_TIME) -> list
     capsys.readouterr()
     with time_machine.travel(at, tick=False):
         server.admin("check", *args)
-    return [said for said in capsys.readouterr().out.splitlines() if said.startswith("evening")]
+    return [said for said in capsys.readouterr().out.splitlines() if said.startswith("household-day")]
 
 
 def a_run(n: int, exit: int = 0, **brief: str) -> Status:
@@ -1088,9 +1088,9 @@ def test_the_nightly_check_prints_how_a_household_s_evening_ended_without_its_no
     server.household(household.user, [], note=household.note)
     server.status = evenings_of(household)
 
-    said = f"evening date=2026-11-04 household={household.user} outcome={outcome}"
+    said = f"household-day date=2026-11-04 household={household.user} outcome={outcome}"
     assert evening_lines(server, capsys, "--mail") == [said]
-    assert "evening date=" not in mail(server)  # the mail is as it was
+    assert "household-day date=" not in mail(server)  # the mail is as it was
     [argv] = [a for a in server.checked if "signup" in a]
     assert argv[-2:] == ["--evening", "2026-11-04"]
 
@@ -1115,20 +1115,20 @@ def test_when_the_status_can_t_be_read_every_evening_is_unknown(server, capsys, 
     server.household("ph-1111bbbb", [])
     server.status = status
     assert evening_lines(server, capsys, "--mail") == [
-        f"evening date=2026-11-04 household={user} outcome=unknown"
+        f"household-day date=2026-11-04 household={user} outcome=unknown"
         for user in ("ph-0000aaaa", "ph-1111bbbb")]
 
 
 @pytest.mark.parametrize("said", [
-    "evening date=2026-11-04 household=ph-0000aaaa outcome=sent to Mia",
-    "evening date=2026-11-04 household=ph-0000aaaa outcome=Mia",
-    "evening date=2026-11-04 household=ph-0000aaaa outcome=failed cause=parent@example.com",
-    "evening date=2026-11-03 household=ph-0000aaaa outcome=sent"])
+    "household-day date=2026-11-04 household=ph-0000aaaa outcome=sent to Mia",
+    "household-day date=2026-11-04 household=ph-0000aaaa outcome=Mia",
+    "household-day date=2026-11-04 household=ph-0000aaaa outcome=failed cause=parent@example.com",
+    "household-day date=2026-11-03 household=ph-0000aaaa outcome=sent"])
 def test_a_line_not_of_the_form_or_of_another_day_isn_t_passed_on(server, capsys, said):
     server.household("ph-0000aaaa", [])
     server.status = (0, f"{line(OK)}\n{said}\n")
     assert evening_lines(server, capsys, "--mail") == [
-        "evening date=2026-11-04 household=ph-0000aaaa outcome=unknown"]
+        "household-day date=2026-11-04 household=ph-0000aaaa outcome=unknown"]
 
 
 def test_the_check_by_hand_prints_no_evening_line(server, capsys):
@@ -1157,7 +1157,7 @@ def test_the_evening_lines_are_printed_also_when_the_mail_can_t_go(server, capsy
 def test_a_check_is_about_the_evening_whose_check_was_due(server, capsys, at, day):
     server.household("ph-0000aaaa", [])
     assert evening_lines(server, capsys, "--mail", at=at) == [
-        f"evening date={day} household=ph-0000aaaa outcome=unknown"]
+        f"household-day date={day} household=ph-0000aaaa outcome=unknown"]
 
 
 def test_the_check_s_hour_is_its_timer_s():

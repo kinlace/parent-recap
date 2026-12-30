@@ -668,15 +668,15 @@ It mails the maintainers one message every night, `something is wrong` or `all w
 **Each evening's outcome, for a script** (#1429). The nightly check also logs one line per Hosted Household to its journal, well or not, the Demo Household left out. The assistant's login (`mini`) reads them without sudo:
 
 ```sh
-journalctl -u parent-recap-check -o cat --since -7days --grep '^evening date='
+journalctl -u parent-recap-check -o cat --since -7days --grep '^household-day date='
 ```
 
 ```text
-evening date=2026-11-04 household=ph-0123abcd outcome=sent
-evening date=2026-11-04 household=ph-4567cdef outcome=failed cause=nothing-read
+household-day date=2026-11-04 household=ph-0123abcd outcome=sent
+household-day date=2026-11-04 household=ph-4567cdef outcome=failed cause=nothing-read
 ```
 
-`date` is the day in Helsinki whose evening run the line is about. `cause` is there only when the outcome is `failed`. The outcomes:
+`date` is the day in Helsinki whose evening run the line is about. `cause` is there only when the outcome is `failed`. One space separates the fields, always in this order; a later version may add a field at the end. The outcomes:
 
 - `sent`: a Brief reached a Recipient, also when a later step of the run failed or another run came after it that evening, such as a deploy's check. The short Brief that says a Source keeps failing counts too, unless another run came after it.
 - `nothing-to-tell`: the run ended well and had nothing to tell, so no Brief, as in a school holiday.

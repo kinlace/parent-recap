@@ -114,7 +114,7 @@ def evening_lines(s, capsys, day) -> list[str]:
     """What `signup status --evening DAY` adds to the status, for the nightly check to log."""
     capsys.readouterr()
     status.report(s.store, s.host, reboot_required=NO_REBOOT, evening=day)
-    return [said for said in capsys.readouterr().out.splitlines() if said.startswith("evening ")]
+    return [said for said in capsys.readouterr().out.splitlines() if said.startswith("household-day ")]
 
 
 def test_how_each_household_s_evening_ended_is_on_a_line_of_its_own(signup, capsys, monkeypatch):
@@ -124,7 +124,7 @@ def test_how_each_household_s_evening_ended_is_on_a_line_of_its_own(signup, caps
     first, second, third = (NOW.date() + timedelta(days=n) for n in range(3))
 
     def said(day, outcome: str) -> list[str]:
-        return [f"evening date={day} household={name} outcome={outcome}"]
+        return [f"household-day date={day} household={name} outcome={outcome}"]
 
     assert evening_lines(signup, capsys, first) == said(first, "sent")  # its first Brief
     with time_machine.travel(NOW + timedelta(hours=1), tick=False):
@@ -149,7 +149,7 @@ def test_how_each_household_s_evening_ended_is_on_a_line_of_its_own(signup, caps
         assert evening_lines(signup, capsys, third) == said(third, "failed cause=unknown")
 
     # Without a day, as `admin households` and `admin check` by hand ask, there is none.
-    assert "evening date=" not in report(signup, capsys)[1]
+    assert "household-day date=" not in report(signup, capsys)[1]
 
 
 @pytest.mark.parametrize("broken", ["last-run", "config"])
@@ -163,7 +163,7 @@ def test_an_evening_whose_status_can_t_be_read_is_unknown_not_a_run_missed(
     with time_machine.travel(NOW + timedelta(days=1, hours=2), tick=False):
         day = NOW.date() + timedelta(days=1)
         assert evening_lines(signup, capsys, day) == [
-            f"evening date={day} household={name} outcome=unknown"]
+            f"household-day date={day} household={name} outcome=unknown"]
 
 
 def health_of(s, name: str) -> dict:
