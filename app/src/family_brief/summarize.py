@@ -117,17 +117,26 @@ Earlier Briefs (earlier_briefs in the payload):
 _NO_REMINDERS = ("Never put an earlier action item into today's action_items again, unless a message today asks for "
                  "it again: it is past, or the program reminds the parents of it on a later evening")
 _WITH_REMINDERS = ("An earlier action item goes into today's action_items again only when due_reminders lists it, as "
-                   "under Reminders, or when a message today asks for it again. Any other is past, or the program "
+                   "under Earlier to-dos, or when a message today asks for it again. Any other is past, or the program "
                    "reminds the parents of it on a later evening")
 
 # Only on a night with an earlier Action Item to remind of (#1051, #1054, #1435).
-_REMINDERS = Template("""
-Reminders:
-- due_reminders lists the earlier action items to remind the parents of today, each with an id. Whatever today's messages say, go through all of them last and account for every one: it is either open or settled
-- Open, which is every one that today's messages don't show as settled: put it into today's action_items, once. Start its what with "$reminder", keep its kid, by, who and refs as due_reminders has them, and add "reminds": ["<its id>"]. When a message today asks for it again, still write it only once, that way, with that message's external_id added to its refs
-- Settled, which is one that today's messages show as done, cancelled or changed: leave it out of action_items and put it into a top-level list "settled_reminders": [{"id": "<its id>", "refs": ["<the external_id of today's message that shows it>"]}]. When it changed, such as to another day, also write what the parents must do now as a new action item, without "$reminder" and "reminds"
+_DUE = """- due_reminders lists the earlier action items to remind the parents of today, each with an id. Whatever today's messages say, go through all of them last and account for every one: it is either open or settled
+- Open, which is every one that today's messages don't show as settled: put it into today's action_items, once. Start its what with "$reminder", keep its kid, by, who and refs as due_reminders has them, and add "reminds": ["<its id>"]. When a message today asks for it again, still write it only once, that way, with that message's external_id added to its refs. When two of them are the same thing to do, write one action item with both ids
+"""
+# Only on a night with an earlier Action Item due later and a Message that may settle it (#1435).
+_LATER = """- later_to_dos lists the earlier action items that aren't due for a reminder today, each with an id. Leave them out of action_items, and only check whether today's messages show one as settled. When a message today asks for one again, write it into action_items as any other from that message, with "reminds": ["<its id>"] and, when the message names no date, its by
+"""
+_SETTLED = """- Settled, which is one that today's messages show as done, cancelled or changed: leave it out of action_items and put it into a top-level list "settled_reminders": [{"id": "<its id>", "why": "done", "cancelled" or "changed", "refs": ["<the external_id of today's message that shows it>"]}]. When it changed, such as to another day, also write what the parents must do now as a new action item, without "reminds"
 - When a message settles only a part of what one message asked for, only that part is settled. When it isn't clear whether one is settled, it is open
-""")
+"""
+
+
+def _earlier_to_dos(due: bool, later: bool, t: BriefText) -> str:
+    if not due and not later:
+        return ""
+    return Template("\nEarlier to-dos:\n" + (_DUE if due else "") + (_LATER if later else "") + _SETTLED).substitute(
+        reminder=t.re_reminder)
 
 
 _PLACEHOLDERS = f"\nPlaceholders:\n- {ai_filter.INSTRUCTION}\n"
@@ -203,13 +212,14 @@ def _source_names(language: str) -> str:
 
 
 def system_prompt(language: str, t: BriefText | None = None, masked: bool = False, kids_masked: bool = False,
-                  digests: bool = False, reminding: bool = False, personal: bool = False,
+                  digests: bool = False, reminding: bool = False, later_to_dos: bool = False, personal: bool = False,
                   calendar_changes: bool = False, others: bool = False, parents: bool = False) -> str:
     """The summarize instructions, asking for a Brief in `language` with its program text `t`
     (by default the reviewed table), and saying how to treat placeholders when the payload is
     `masked`, and the Kids' when `kids_masked`, and asking for the group digests when tonight's
     messages include a group's that wants one (`digests`), and saying what to do with tonight's
-    reminders of earlier to-dos when there are any (`reminding`), and asking for the Personal Notes when a message tonight
+    reminders of earlier to-dos when there are any (`reminding`), and with those due later that a
+    Message may settle (`later_to_dos`), and asking for the Personal Notes when a message tonight
     is personal (`personal`), and saying how to move or cancel an event Parent Recap added when
     tonight's calendar snapshot has one (`calendar_changes`), and what to do about another child with
     a Kid's first name when the night has one (`others`), and about the senders with a Kid's surname
@@ -224,7 +234,7 @@ def system_prompt(language: str, t: BriefText | None = None, masked: bool = Fals
         + (_GROUP_DIGESTS.substitute(language=t.language_name) if digests else "") \
         + (_PERSONAL_NOTES.substitute(language=t.language_name, household=t.household) if personal else "") \
         + (_CALENDAR_CHANGES if calendar_changes else "") \
-        + (_REMINDERS.substitute(reminder=t.re_reminder) if reminding else "") \
+        + _earlier_to_dos(reminding, later_to_dos, t) \
         + (_OTHERS_WITH_A_KIDS_NAME if others else "") \
         + (_LIKELY_PARENTS if parents else "") \
         + (_PLACEHOLDERS if masked else "") + (_KID_PLACEHOLDERS if masked and kids_masked else "")
@@ -440,7 +450,7 @@ def periods(queued: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def _build_prompt(cfg: Config, messages: list[Message], upcoming_events: list[dict],
                   already_captured: list[dict], now: datetime,
                   earlier_briefs: list[EarlierBrief] | None = None,
-                  due: list[Due] | None = None) -> tuple[str, dict[str, Any]]:
+                  to_dos: list[Due] | None = None) -> tuple[str, dict[str, Any]]:
     """The Brief prompt's instructions and the payload that follows them as JSON."""
     from datetime import timedelta as _td
     t = languages.text(cfg, cfg.brief_language())
@@ -471,8 +481,10 @@ def _build_prompt(cfg: Config, messages: list[Message], upcoming_events: list[di
         "whatsapp_chat_map": chat_map,
         "upcoming_calendar_events": upcoming_events,
         "already_queued_for_calendar": periods(already_captured),
-        "earlier_briefs": [day.for_prompt() for day in earlier_briefs or []],
-        **({"due_reminders": [d.for_prompt() for d in due]} if due else {}),
+        "earlier_briefs": [day.for_prompt() for day in earlier_briefs or [] if day.date < now.date().isoformat()],
+        **({"due_reminders": due} if (due := [d.for_prompt() for d in to_dos or [] if d.now]) else {}),
+        # Only a Message can settle one that isn't due for a reminder.
+        **({"later_to_dos": later} if messages and (later := [d.for_prompt() for d in to_dos or [] if not d.now]) else {}),
         "messages": [_for_the_model(m, cfg.kid_called) for m in messages],
     }
     return (
@@ -582,8 +594,10 @@ def summarize_reply(cfg: Config, messages: list[Message], upcoming_events: list[
     now = now or datetime.now(ZoneInfo(cfg.timezone))
     language = cfg.brief_language()
     t = languages.text(cfg, language)
-    due = reminders.tonight(cfg, earlier_briefs or [], now.date().isoformat(), t)
-    intro, payload = _build_prompt(cfg, messages, upcoming_events, already_captured, now, earlier_briefs, due)
+    # One a Brief told today, from Messages this run reads again, the model tells afresh.
+    to_dos = [d for d in reminders.of_household(cfg, earlier_briefs or [], now.date().isoformat(), t)
+              if not (d.only_today and {str(m.external_id) for m in messages} & set(d.item.refs or []))]
+    intro, payload = _build_prompt(cfg, messages, upcoming_events, already_captured, now, earlier_briefs, to_dos)
     log.info("Summarizing %d messages via %s", len(messages), cfg.llm.backend)
     placeholders = placeholders_for(cfg, placeholders)
     others = parents = False
@@ -601,7 +615,7 @@ def summarize_reply(cfg: Config, messages: list[Message], upcoming_events: list[
     changes = any(ev.get(ADDED_BY_PARENT_RECAP) for ev in upcoming_events)
     reply = call_llm_filtered(cfg, intro, payload,
                               lambda masked, kids: system_prompt(language, t, masked, kids, bool(groups),
-                                                                 bool(due), personal, changes, others,
+                                                                 "due_reminders" in payload, "later_to_dos" in payload, personal, changes, others,
                                                                  parents),
                               t.placeholder_words(), placeholders, drop=NOT_FOR_THE_MODEL, budget=budget)
     brief = parse(reply.data)
@@ -610,7 +624,7 @@ def summarize_reply(cfg: Config, messages: list[Message], upcoming_events: list[
         for g in brief.groups:
             g.text = placeholders.without_people(g.text, _NO_ONE.get(language, t.someone))
     _call_kids(brief, cfg)
-    reminders.complete(brief, due, {str(m.external_id) for m in messages}, t)
+    reminders.complete(brief, to_dos, {str(m.external_id) for m in messages}, t, reminders.caller(cfg, t))
     cites = citations.resolve(brief, messages, upcoming_events, already_captured, earlier_briefs or [])
     return brief, RunNotes(incomplete=looks_cut_off(reply.data, reply.repaired), citations=cites), reply
 

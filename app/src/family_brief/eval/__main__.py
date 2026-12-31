@@ -144,6 +144,7 @@ def _fmt(v: Any) -> str:
 def _problems(night: dict[str, Any]) -> list[str]:
     problems = []
     a, e, n = night["actions"], night["events"], night["notices"]
+    done = night.get("settled") or {"expected": 0, "matched": 0, "extra": 0}  # as runs saved before #1435
     for count, label in ((a["expected"] - a["matched"], "action missed"),
                          (a["predicted"] - a["matched"], "extra action"),
                          (a["matched"] - a["due_ok"], "wrong due date"),
@@ -153,6 +154,8 @@ def _problems(night: dict[str, Any]) -> list[str]:
                          (e["matched"] - e["start_ok"], "wrong start"),
                          (n["required"] - n["found"], "notice missed"),
                          (n["hits"], "forbidden text"),
+                         (done["expected"] - done["matched"], "to-do not settled"),
+                         (done["extra"], "to-do settled wrongly"),
                          (night["dates"]["iso"], "text with a YYYY-MM-DD date"),
                          (night.get("placeholders", {}).get("shown", 0), "text showing a placeholder"),
                          (night.get("placeholders", {}).get("lost", 0), "placeholder put back as words")):

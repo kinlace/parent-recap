@@ -27,6 +27,8 @@ A folder holds `household.yaml` (the Config fields the prompt uses: `timezone`, 
         # a rule with `cites: [w-1]` matches only an entry whose refs include one of those ids
         # a rule with `unless: [keywords]` passes over an entry with one of these too, such as a
         # Brief's "may be another Aino" (#1378)
+      settled: [{what: [keywords], kid: Aino}]   # the earlier to-dos tonight's messages settle, and
+                                       # no other (#1435); left out, it isn't checked
 
 Keyword lists are explained in `score.py`. An `optional` entry may appear or not without
 affecting the score; an optional event with a `start` only covers an event that starts then.
@@ -102,10 +104,16 @@ class NoticeRules(_Strict):
     must_not: list[NoticeRule] = Field(default_factory=list)
 
 
+class ExpectedSettled(_Strict):
+    what: Spec
+    kid: KidSpec = None
+
+
 class Expect(_Strict):
     action_items: list[ExpectedAction] = Field(default_factory=list)
     calendar_events: list[ExpectedEvent] = Field(default_factory=list)
     notices: NoticeRules = NoticeRules()
+    settled: list[ExpectedSettled] | None = None
 
 
 class CaseMessage(_Strict):

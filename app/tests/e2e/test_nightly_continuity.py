@@ -387,6 +387,153 @@ def test_a_to_do_a_message_settled_stays_away_though_that_evening_sent_no_brief(
     assert len(harness.model_calls) == calls
 
 
+@pytest.mark.parametrize("settled", [True, False])
+def test_by_default_a_to_do_settled_days_ahead_isnt_reminded_on_its_eve(harness, settled):
+    # #1435: due on Wednesday, settled on Sunday; on Tuesday evening the message is long gone.
+    _to_do_due_later(harness, by="2026-09-30")
+    del harness.config["re_reminders"]
+    harness.sources = {"gmail": [msg("gmail", "1101", "2026-09-27T08:15:00+03:00", "Got Mia's slip, thanks!",
+                                     sender="teacher.3b@kilo.example.fi", subject="Slip")]}
+    harness.model_reply = {"per_kid": [], "calendar_events": [], "message_digest": "",
+                           "settled_reminders": [{"id": "r1", "refs": ["1101"]}] if settled else []}
+
+    assert harness.run() == 0
+    assert "due_reminders" not in harness.model_payload()
+    assert [d["id"] for d in harness.model_payload()["later_to_dos"]] == ["r1"]
+    # Sunday's Week Ahead has it while it is open.
+    assert ["Return the slip" in email.text for email in harness.sent] == ([] if settled else [True])
+    harness.sent.clear()
+    harness.sources = {}
+    harness.model_reply = {"per_kid": [], "calendar_events": [], "message_digest": ""}
+    with time_machine.travel(NOW + timedelta(days=2), tick=False):
+        assert harness.run() == 0
+
+    assert ["Return the slip" in email.text for email in harness.sent] == ([] if settled else [True])
+
+
+@pytest.mark.parametrize("first_told", ["an earlier Brief", "the day's first Brief"])
+def test_a_quiet_second_run_of_a_day_settles_what_its_first_brief_told(harness, first_told):
+    # #1435: such as after a morning's catch-up Brief. The second run sends and archives nothing.
+    if first_told == "an earlier Brief":
+        _to_do_due_later(harness)
+        harness.sources = {}
+        harness.model_reply = {"per_kid": [{"kid": "Mia", "notices": [], "action_items": [
+            {"what": "(Reminder) Hand in the slip", "by": "2026-10-05", "refs": ["900"], "reminds": ["r1"]}]}],
+            "calendar_events": [], "message_digest": ""}
+    else:
+        harness.config |= {"re_reminders": "daily", "summary_language": "en"}
+        harness.sources = {"gmail": [msg("gmail", "900", "2026-09-27T07:15:00+03:00", "Slips by 5 October.",
+                                         sender="teacher.3b@kilo.example.fi", subject="Slip")]}
+        harness.model_reply = {"per_kid": [{"kid": "Mia", "notices": [], "action_items": [
+            {"what": "Hand in the slip", "by": "2026-10-05", "refs": ["900"]}]}],
+            "calendar_events": [], "message_digest": ""}
+    assert harness.run() == 0
+    assert len(harness.sent) == 1
+
+    harness.sent.clear()
+    harness.sources = {"gmail": [msg("gmail", "1101", "2026-09-27T21:15:00+03:00", "Got Mia's slip, thanks!",
+                                     sender="teacher.3b@kilo.example.fi", subject="Slip")]}
+    harness.model_reply = {"per_kid": [], "calendar_events": [], "message_digest": "",
+                           "settled_reminders": [{"id": "r1", "refs": ["1101"]}]}
+    with time_machine.travel(NOW + timedelta(hours=1), tick=False):
+        assert harness.run() == 0
+    assert all(d["date"] < "2026-09-27" for d in harness.model_payload()["earlier_briefs"])
+    assert harness.sent == []
+    harness.sources = {}
+    harness.model_reply = {"per_kid": [], "calendar_events": [], "message_digest": ""}
+    with time_machine.travel(NOW + timedelta(days=1), tick=False):
+        assert harness.run() == 0
+
+    assert harness.sent == []
+
+
+def test_the_model_is_told_how_to_account_for_earlier_to_dos_only_when_there_are_some(harness):
+    _to_do_due_later(harness)
+    harness.model_reply = {"per_kid": [], "calendar_events": [], "message_digest": ""}
+    harness.sources = {"gmail": [msg("gmail", "1101", "2026-09-27T08:15:00+03:00", "Choir on Friday.",
+                                     sender="teacher.3b@kilo.example.fi", subject="Choir")]}
+    assert harness.run("--dry-run") == 0
+    due = harness.model_calls[-1].system_prompt
+    harness.config["re_reminders"] = "once"
+    assert harness.run("--dry-run") == 0
+    later = harness.model_calls[-1].system_prompt
+
+    assert "account for every one" in due and "later_to_dos lists" not in due
+    assert "later_to_dos lists" in later and "account for every one" not in later
+    assert "settled_reminders" in due and "settled_reminders" in later
+
+
+def test_with_the_model_down_only_the_reminders_due_come_to_every_recipient(harness):
+    harness.config["summary_language"] = "en"
+    harness.config["email"]["to"] = ["parent@example.com", {"address": "partner@example.com", "language": "fi"}]
+    harness.write_archive("2026-09-26", {"summary": {"per_kid": [{"kid": "Mia", "notices": [], "action_items": [
+        {"what": "Return the slip", "by": "2026-09-28"}, {"what": "Order photos", "by": "2026-10-05"}]}]}})
+    harness.sources = {"gmail": [msg("gmail", "1101", "2026-09-27T08:15:00+03:00", "Choir on Friday.",
+                                     sender="teacher.3b@kilo.example.fi", subject="Choir")]}
+    harness.model_error = "Error: authentication_error: OAuth token has expired"
+
+    harness.run()
+
+    assert len(harness.sent) == 2
+    for email in harness.sent:
+        assert "Return the slip" in email.text and "Order photos" not in email.text
+
+
+def test_two_runs_of_a_day_each_keep_what_they_settled(harness):
+    harness.config |= {"summary_language": "en", "re_reminders": "daily"}
+    harness.write_archive("2026-09-26", {"summary": {"per_kid": [{"kid": "Mia", "notices": [], "action_items": [
+        {"what": "Return the slip", "by": "2026-10-05", "refs": ["900"]},
+        {"what": "Order photos", "by": "2026-10-05", "refs": ["901"]}]}]}})
+    for n, left in ((1, 2), (2, 1)):
+        harness.sources = {"gmail": [msg("gmail", f"110{n}", f"2026-09-27T21:0{n}:00+03:00", "Got it, thanks!",
+                                         sender="teacher.3b@kilo.example.fi", subject="Thanks")]}
+        harness.model_reply = {"per_kid": [], "calendar_events": [], "message_digest": "",
+                               "settled_reminders": [{"id": "r1", "refs": [f"110{n}"]}]}
+        with time_machine.travel(NOW + timedelta(minutes=5 * n), tick=False):
+            assert harness.run() == 0
+        assert len(harness.model_payload()["due_reminders"]) == left
+    harness.sent.clear()
+    harness.sources = {}
+    with time_machine.travel(NOW + timedelta(days=1), tick=False):
+        assert harness.run() == 0
+
+    assert harness.sent == []
+
+
+def test_a_moved_to_do_comes_only_on_the_eve_of_its_new_day(harness):
+    _to_do_due_later(harness, by="2026-09-29")
+    del harness.config["re_reminders"]
+    harness.sources = {"gmail": [msg("gmail", "1101", "2026-09-27T08:15:00+03:00", "Slips by Thursday instead.",
+                                     sender="teacher.3b@kilo.example.fi", subject="Slip")]}
+    harness.model_reply = {"per_kid": [{"kid": "Mia", "notices": [], "action_items": [
+        {"what": "Return the slip", "by": "2026-10-01", "who": "Either", "refs": ["1101"], "reminds": ["r1"]}]}],
+        "calendar_events": [], "message_digest": ""}
+    assert harness.run() == 0
+    harness.sources = {}
+    harness.model_reply = {"per_kid": [], "calendar_events": [], "message_digest": ""}
+
+    told = []
+    for days in (1, 2, 3):
+        harness.sent.clear()
+        with time_machine.travel(NOW + timedelta(days=days), tick=False):
+            assert harness.run() == 0
+        told.append(len(harness.sent))
+
+    assert told == [0, 0, 1]
+
+
+def test_an_evening_with_messages_whose_model_fails_still_reminds_under_the_kid(harness):
+    _to_do_due_later(harness)
+    harness.sources = {"gmail": [msg("gmail", "1101", "2026-09-27T08:15:00+03:00", "Choir on Friday.",
+                                     sender="teacher.3b@kilo.example.fi", subject="Choir")]}
+    harness.model_error = "Error: authentication_error: OAuth token has expired"
+
+    harness.run()
+
+    [email] = harness.sent
+    assert "Mia, Return the slip" in email.text
+
+
 def test_a_dry_run_keeps_no_settled_to_do(harness):
     _to_do_due_later(harness)
     harness.sources = {"gmail": [msg("gmail", "1101", "2026-09-27T08:15:00+03:00", "Got Mia's slip, thanks!",

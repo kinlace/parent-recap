@@ -29,6 +29,15 @@ def exam(start: str, title: str = "Koe: Historia – Luvut 3–5", kid: str = "M
                          description="Luvut 3–5, sivut 40–62", same_when_moved=True)
 
 
+def test_a_re_reminder_in_other_words_is_the_to_do_it_repeats():
+    tonight = Brief(kids=[KidSection("Mia", [], [
+        ActionItem("Give the slip to the teacher", "2026-09-30", repeats=["Return the slip"])])])
+
+    found = week(tonight=tonight, earlier=[EarlierNight("2026-09-25", brief([("Mia", "Return the slip", "2026-09-30")]))])
+
+    assert [i.text for i in found] == ["Give the slip to the teacher"]
+
+
 def brief(actions: list[tuple[str, str, str]] = (), events: list[Event] = ()) -> Brief:
     """A Brief whose Kids' Action Items are (kid, what, by)."""
     kids: dict[str, KidSection] = {}

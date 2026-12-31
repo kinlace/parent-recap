@@ -36,3 +36,8 @@ expect:
         what: [lupalappu, lupalap, 同意书, permission, consent, slip],
         by: 2026-10-14,
       }
+  settled:
+    - {
+        kid: Aino,
+        what: [lupalappu, lupalap, 同意书, permission, consent, slip],
+      }

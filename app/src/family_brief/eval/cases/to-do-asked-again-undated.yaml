@@ -1,0 +1,38 @@
+covers: [re-reminder, cross-night]
+note: >
+  Tuesday night (#1435). The trip slip is due on Thursday. Tonight the teacher asks for the missing slips
+  again and names no date. The Brief may tell it again, once and by the day it has; it isn't settled.
+now: 2026-10-06T21:00:00+03:00
+earlier_briefs:
+  - date: "2026-10-02"
+    per_kid:
+      - kid: Aino
+        notices: []
+        action_items:
+          - what: 交 retki 签字同意书（lupalappu）
+            by: "2026-10-08"
+            who: 任一
+            refs: [w-retki-1002]
+            ref_sources: { w-retki-1002: [wilma] }
+            source: [wilma]
+            verified: true
+messages:
+  - id: w-retki-1006b
+    source: wilma
+    at: 2026-10-06T14:10:00+03:00
+    sender: Laine Maija
+    subject: Muistutus lupalapuista
+    kid_hint: Virtanen Aino
+    body: |
+      Hei 4B:n huoltajat,
+      muistattehan palauttaa retken lupalapun, muutama puuttuu vielä.
+      Maija Laine
+expect:
+  action_items:
+    - {
+        kid: Aino,
+        what: [lupalappu, lupalap, 同意书, permission, consent, slip],
+        by: 2026-10-08,
+        optional: true,
+      }
+  settled: []

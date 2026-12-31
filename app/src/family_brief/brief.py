@@ -104,9 +104,10 @@ class Cancellation(_Refs):
 
 @dataclass
 class Settling(_Refs):
-    """One of tonight's reminders that the model says needn't come again (#1435): its id, and in
-    `refs` the Message of tonight that shows it done, cancelled or changed."""
+    """An earlier to-do that the model says needn't come again (#1435): its id, `why` (done, cancelled
+    or changed), and in `refs` the Message of tonight that shows it."""
     id: str
+    why: str | None = None
 
 
 @dataclass
@@ -146,7 +147,7 @@ class Brief:
     # program leaves as they are (#1316), so the Brief says they may still be in the calendar:
     # never the model's to write, and not archived.
     left: list[str] = field(default_factory=list)
-    # The reminders the model says tonight's Messages settle, and those of them the program agrees
+    # The earlier to-dos the model says tonight's Messages settle, and those of them the program agrees
     # with (reminders.complete), which the archive keeps in a file of its own (#1435).
     settling: list[Settling] = field(default_factory=list)
     settled: list[Settled] = field(default_factory=list)
@@ -245,7 +246,7 @@ def _brief(data: dict[str, Any], archived: bool) -> Brief:
                  _groups(data.get("group_digests")), personal=_personal(data.get("personal_notes"), archived),
                  cancelled=_cancellations(data.get("cancelled_calendar_events"), archived),
                  settling=[] if archived else [
-                     Settling(id_, refs=_refs(entry)) for entry in _objects(data.get("settled_reminders"), "settled reminder")
+                     Settling(id_, _scalar(entry, "why"), refs=_strings(entry.get("refs"))) for entry in _objects(data.get("settled_reminders"), "settled reminder")
                      if (id_ := _scalar(entry, "id")) is not None])
 
 

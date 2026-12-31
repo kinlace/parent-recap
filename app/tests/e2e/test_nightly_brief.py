@@ -827,16 +827,16 @@ def test_re_reminder_carrying_earlier_refs_is_verified(harness):
          "action_items": [
              {"what": "交图书馆的书", "by": "2026-09-28", "who": "爸爸", "refs": ["g-90"],
               "ref_sources": {"g-90": ["gmail"]}, "source": ["gmail"], "verified": True},
-             {"what": "交班费", "by": "2026-09-29", "who": "任一", "refs": ["g-404"],
+             {"what": "交班费", "by": "2026-09-28", "who": "任一", "refs": ["g-404"],
               "ref_sources": {}, "source": [], "verified": False}]},
     ]}})
     harness.model_reply["per_kid"] = [
         {"kid": "Leo", "notices": [],
          "action_items": [{"what": "（再提醒）交图书馆的书", "by": "2026-09-28", "who": "爸爸", "refs": ["g-90"]},
-                          {"what": "（再提醒）交班费", "by": "2026-09-29", "who": "任一", "refs": ["g-404"]}]},
+                          {"what": "（再提醒）交班费", "by": "2026-09-28", "who": "任一", "refs": ["g-404"]}]},
     ]
 
-    assert harness.run() == 0  # no new messages: the near deadlines alone trigger a Brief
+    assert harness.run() == 0  # no new messages: the two deadlines tomorrow alone trigger a Brief
 
     # The model sees earlier items as it wrote them, never a Source name.
     [earlier] = harness.model_payload()["earlier_briefs"]

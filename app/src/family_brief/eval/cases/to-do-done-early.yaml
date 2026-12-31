@@ -1,0 +1,45 @@
+covers: [re-reminder, cross-night]
+note: >
+  Tuesday night (#1435). The trip slip is due on Thursday, so tomorrow's Brief would re-remind it, but
+  tonight the teacher says Aino's slip has come. The Brief lists nothing to do, and the slip is noted
+  as settled, so tomorrow, when tonight's message is no longer there, it doesn't come back. The class
+  photo order isn't.
+now: 2026-10-06T21:00:00+03:00
+earlier_briefs:
+  - date: "2026-10-02"
+    per_kid:
+      - kid: Aino
+        notices: []
+        action_items:
+          - what: 交 retki 签字同意书（lupalappu）
+            by: "2026-10-08"
+            who: 任一
+            refs: [w-retki-1002]
+            ref_sources: { w-retki-1002: [wilma] }
+            source: [wilma]
+            verified: true
+          - what: 网上订购班级照片
+            by: "2026-10-13"
+            who: 任一
+            refs: [gm-kuvat-1002]
+            ref_sources: { gm-kuvat-1002: [gmail] }
+            source: [gmail]
+            verified: true
+messages:
+  - id: w-lupa-1006
+    source: wilma
+    at: 2026-10-06T14:10:00+03:00
+    sender: Laine Maija
+    subject: Ainon lupalappu
+    kid_hint: Virtanen Aino
+    body: |
+      Hei,
+      sain tänään Ainon allekirjoitetun lupalapun. Kiitos!
+      Maija Laine
+expect:
+  action_items: []
+  settled:
+    - {
+        kid: Aino,
+        what: [lupalappu, lupalap, 同意书, permission, consent, slip],
+      }
