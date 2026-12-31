@@ -10,14 +10,15 @@ from string import Template
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from . import ai_filter, citations, held_back, kid_placeholders, languages, llm, personal_notes, sources
+from . import ai_filter, citations, held_back, kid_placeholders, languages, llm, personal_notes, reminders, sources
 from .brief import Brief, EarlierBrief, RunNotes, looks_cut_off, parse
 from .brief_text import TEXT, BriefText
 from .languages import FINNISH_TERMS, is_finnish
 from .collectors.base import ADDED_BY_PARENT_RECAP, OPEN_END, CalendarEvent, Message
-from .config import Config, ReReminders
+from .config import Config
 from .kid_placeholders import first_name_alone, namesakes_of, shares_surname, surnames_beside
 from .llm import CALL_BUDGET, LLMReply
+from .reminders import Due
 
 _ = CalendarEvent  # re-export-friendly
 
@@ -111,20 +112,22 @@ Earlier Briefs (earlier_briefs in the payload):
 - $re_reminder_rule
 """)
 
-# When an earlier Action Item comes again, as the Household chose in `re_reminders`: on the evening
-# before it is due (#1051), or every evening until then (#1054). Each keeps $reminder for the prefix.
-_RE_REMINDER_RULES: dict[ReReminders, str] = {
-    "once": "An earlier action item due tomorrow, which today's messages don't show as done or cancelled, "
-            "goes into today's action_items again: start its what with \"$reminder\", and keep that item's "
-            "refs as they were (write [] if it had none). Don't list again those due on any other day: one "
-            "due later is reminded on the evening before it, and one due today or earlier is past. Never list again "
-            "one with no by",
-    "daily": "Last, whatever today's messages say, go through all of earlier_briefs, the oldest too: every action "
-             "item there due tomorrow or later, which today's messages don't show as done or cancelled, goes into "
-             "today's action_items again, once, also when the latest Brief left it out: start its what with "
-             "\"$reminder\", and keep that item's refs as they were (write [] if it had none). Don't list again "
-             "those due today or earlier: they are past. Never list again one with no by",
-}
+# Which earlier Action Items come again is the program's to say (reminders.py), so on a night with
+# none the model is only told not to repeat them.
+_NO_REMINDERS = ("Never put an earlier action item into today's action_items again, unless a message today asks for "
+                 "it again: it is past, or the program reminds the parents of it on a later evening")
+_WITH_REMINDERS = ("An earlier action item goes into today's action_items again only when due_reminders lists it, as "
+                   "under Reminders, or when a message today asks for it again. Any other is past, or the program "
+                   "reminds the parents of it on a later evening")
+
+# Only on a night with an earlier Action Item to remind of (#1051, #1054, #1435).
+_REMINDERS = Template("""
+Reminders:
+- due_reminders lists the earlier action items to remind the parents of today, each with an id. Whatever today's messages say, go through all of them last and account for every one: it is either open or settled
+- Open, which is every one that today's messages don't show as settled: put it into today's action_items, once. Start its what with "$reminder", keep its kid, by, who and refs as due_reminders has them, and add "reminds": ["<its id>"]. When a message today asks for it again, still write it only once, that way, with that message's external_id added to its refs
+- Settled, which is one that today's messages show as done, cancelled or changed: leave it out of action_items and put it into a top-level list "settled_reminders": [{"id": "<its id>", "refs": ["<the external_id of today's message that shows it>"]}]. When it changed, such as to another day, also write what the parents must do now as a new action item, without "$reminder" and "reminds"
+- When a message settles only a part of what one message asked for, only that part is settled. When it isn't clear whether one is settled, it is open
+""")
 
 
 _PLACEHOLDERS = f"\nPlaceholders:\n- {ai_filter.INSTRUCTION}\n"
@@ -200,13 +203,13 @@ def _source_names(language: str) -> str:
 
 
 def system_prompt(language: str, t: BriefText | None = None, masked: bool = False, kids_masked: bool = False,
-                  digests: bool = False, re_reminders: ReReminders = "once", personal: bool = False,
+                  digests: bool = False, reminding: bool = False, personal: bool = False,
                   calendar_changes: bool = False, others: bool = False, parents: bool = False) -> str:
     """The summarize instructions, asking for a Brief in `language` with its program text `t`
     (by default the reviewed table), and saying how to treat placeholders when the payload is
     `masked`, and the Kids' when `kids_masked`, and asking for the group digests when tonight's
-    messages include a group's that wants one (`digests`), and re-reminding an earlier to-do as
-    the Household's `re_reminders` says, and asking for the Personal Notes when a message tonight
+    messages include a group's that wants one (`digests`), and saying what to do with tonight's
+    reminders of earlier to-dos when there are any (`reminding`), and asking for the Personal Notes when a message tonight
     is personal (`personal`), and saying how to move or cancel an event Parent Recap added when
     tonight's calendar snapshot has one (`calendar_changes`), and what to do about another child with
     a Kid's first name when the night has one (`others`), and about the senders with a Kid's surname
@@ -214,13 +217,14 @@ def system_prompt(language: str, t: BriefText | None = None, masked: bool = Fals
     t = t or TEXT[language]
     mom, dad, either = t.who
     keep_finnish = "" if is_finnish(language) else f". {FINNISH_TERMS}"
-    rule = Template(_RE_REMINDER_RULES[re_reminders]).substitute(reminder=t.re_reminder)
     return _SYSTEM_PROMPT.substitute(language=t.language_name, keep_finnish=keep_finnish, quotes=t.quotes,
                                      household=t.household, mom=mom, dad=dad, either=either,
-                                     re_reminder_rule=rule, source_names=_source_names(language)) \
+                                     re_reminder_rule=_WITH_REMINDERS if reminding else _NO_REMINDERS,
+                                     source_names=_source_names(language)) \
         + (_GROUP_DIGESTS.substitute(language=t.language_name) if digests else "") \
         + (_PERSONAL_NOTES.substitute(language=t.language_name, household=t.household) if personal else "") \
         + (_CALENDAR_CHANGES if calendar_changes else "") \
+        + (_REMINDERS.substitute(reminder=t.re_reminder) if reminding else "") \
         + (_OTHERS_WITH_A_KIDS_NAME if others else "") \
         + (_LIKELY_PARENTS if parents else "") \
         + (_PLACEHOLDERS if masked else "") + (_KID_PLACEHOLDERS if masked and kids_masked else "")
@@ -435,7 +439,8 @@ def periods(queued: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _build_prompt(cfg: Config, messages: list[Message], upcoming_events: list[dict],
                   already_captured: list[dict], now: datetime,
-                  earlier_briefs: list[EarlierBrief] | None = None) -> tuple[str, dict[str, Any]]:
+                  earlier_briefs: list[EarlierBrief] | None = None,
+                  due: list[Due] | None = None) -> tuple[str, dict[str, Any]]:
     """The Brief prompt's instructions and the payload that follows them as JSON."""
     from datetime import timedelta as _td
     t = languages.text(cfg, cfg.brief_language())
@@ -467,6 +472,7 @@ def _build_prompt(cfg: Config, messages: list[Message], upcoming_events: list[di
         "upcoming_calendar_events": upcoming_events,
         "already_queued_for_calendar": periods(already_captured),
         "earlier_briefs": [day.for_prompt() for day in earlier_briefs or []],
+        **({"due_reminders": [d.for_prompt() for d in due]} if due else {}),
         "messages": [_for_the_model(m, cfg.kid_called) for m in messages],
     }
     return (
@@ -574,7 +580,10 @@ def summarize_reply(cfg: Config, messages: list[Message], upcoming_events: list[
     already_captured = already_captured or []
     # The Household's today and tomorrow, as the run's, on a computer kept in any zone.
     now = now or datetime.now(ZoneInfo(cfg.timezone))
-    intro, payload = _build_prompt(cfg, messages, upcoming_events, already_captured, now, earlier_briefs)
+    language = cfg.brief_language()
+    t = languages.text(cfg, language)
+    due = reminders.tonight(cfg, earlier_briefs or [], now.date().isoformat(), t)
+    intro, payload = _build_prompt(cfg, messages, upcoming_events, already_captured, now, earlier_briefs, due)
     log.info("Summarizing %d messages via %s", len(messages), cfg.llm.backend)
     placeholders = placeholders_for(cfg, placeholders)
     others = parents = False
@@ -587,14 +596,12 @@ def summarize_reply(cfg: Config, messages: list[Message], upcoming_events: list[
     if kids_for(cfg) is not None:  # every alias would be the same placeholder as the name
         for profile in payload["kid_profiles"]:
             profile["aliases"] = []
-    language = cfg.brief_language()
-    t = languages.text(cfg, language)
     groups = digest_groups(messages)
     personal = any(personal_notes.personal(m) for m in messages)
     changes = any(ev.get(ADDED_BY_PARENT_RECAP) for ev in upcoming_events)
     reply = call_llm_filtered(cfg, intro, payload,
                               lambda masked, kids: system_prompt(language, t, masked, kids, bool(groups),
-                                                                 cfg.re_reminders, personal, changes, others,
+                                                                 bool(due), personal, changes, others,
                                                                  parents),
                               t.placeholder_words(), placeholders, drop=NOT_FOR_THE_MODEL, budget=budget)
     brief = parse(reply.data)
@@ -603,6 +610,7 @@ def summarize_reply(cfg: Config, messages: list[Message], upcoming_events: list[
         for g in brief.groups:
             g.text = placeholders.without_people(g.text, _NO_ONE.get(language, t.someone))
     _call_kids(brief, cfg)
+    reminders.complete(brief, due, {str(m.external_id) for m in messages}, t)
     cites = citations.resolve(brief, messages, upcoming_events, already_captured, earlier_briefs or [])
     return brief, RunNotes(incomplete=looks_cut_off(reply.data, reply.repaired), citations=cites), reply
 

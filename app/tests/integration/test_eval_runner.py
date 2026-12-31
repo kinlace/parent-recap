@@ -326,6 +326,7 @@ def test_bundled_cases_cover_the_hard_parts():
 
 
 def test_every_bundled_case_runs_and_an_empty_brief_only_passes_the_quiet_nights(model, tmp_path, capsys):
+    # and the nights with only reminders, which the program adds itself (#1435)
     model["replies"] = [{"per_kid": [], "calendar_events": [], "message_digest": ""}]
     assert runner.main(["--out", str(tmp_path / "r")]) == 0
     print(capsys.readouterr().out)  # the scorecard, for `pytest -s`
@@ -334,7 +335,9 @@ def test_every_bundled_case_runs_and_an_empty_brief_only_passes_the_quiet_nights
         clean = {name for name, night in data["runs"][0]["cases"].items() if night["clean"]}
         assert clean == {"empty-night", "noise-ads-and-chit-chat", "plain-information-asks-nothing", "low-signal-news-asks-nothing",
                          "dst-existing-event-in-utc",
-                         "re-reminder-already-done", "re-reminder-due-soon", "re-read-archive-night",
+                         "re-reminder-due-soon", "re-read-archive-night",
+                         "re-reminder-daily", "re-reminder-due-tomorrow", "re-reminder-boundaries",
+                         "cross-night-prohibition-2-reminder",
                          "reschedule-repeat-already-in-calendar"}, \
             data["language"]
 

@@ -802,7 +802,9 @@ def upcoming(cfg: Config, now: datetime, days: int = UPCOMING_DAYS, kid: str | N
     source_events = [ev for m in shown if (ev := _exam_event(cfg, m, tz))]
     source_events += [ev for evening in newest_first if evening.delivered
                       for c in evening.calendar_created if (ev := _listed_event(c, tz))]
-    nights = [week_ahead.EarlierNight(e.day, from_archive(e.summary)[0]) for e in evenings if e.delivered]
+    told = [(e.day, from_archive(e.summary)[0]) for e in evenings if e.delivered]
+    nights = [week_ahead.EarlierNight(day, brief) for (day, _), brief in zip(
+        told, archive.without_settled(cfg, told, today.isoformat()))]
     week = week_ahead.household_items(cfg, window, source_events, Brief(), [], nights)
 
     agent = AgentFilter(cfg, [m for e in evenings for m in e.messages])

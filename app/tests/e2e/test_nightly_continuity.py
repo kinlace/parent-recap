@@ -333,7 +333,7 @@ def test_with_daily_re_reminders_an_action_item_told_a_week_ago_and_not_yet_due_
     harness.write_archive("2026-09-20", {"summary": {"per_kid": [{"kid": "Leo", "notices": [], "action_items": [
         {"what": "交图书馆的书", "by": "2026-10-05", "who": "爸爸"}]}]}})
     harness.model_reply = {"per_kid": [{"kid": "Leo", "notices": [], "action_items": [
-        {"what": "$reminder 交图书馆的书", "by": "2026-10-05", "who": "爸爸", "refs": []}]}],
+        {"what": "（再提醒）交图书馆的书", "by": "2026-10-05", "who": "爸爸", "refs": []}]}],
         "calendar_events": [], "message_digest": ""}
 
     assert harness.run() == 0  # no new messages: the open to-do alone triggers a Brief
@@ -341,8 +341,62 @@ def test_with_daily_re_reminders_an_action_item_told_a_week_ago_and_not_yet_due_
     assert harness.model_payload()["earlier_briefs"] == [
         {"date": "2026-09-20", "per_kid": [{"kid": "Kid B", "notices": [], "action_items": [
             {"what": "交图书馆的书", "by": "2026-10-05", "who": "爸爸"}]}]}]
-    assert "due tomorrow or later" in harness.model_calls[-1].system_prompt
-    assert len(harness.sent) == 1
+    assert harness.model_payload()["due_reminders"] == [
+        {"id": "r1", "kid": "Kid B", "what": "交图书馆的书", "by": "2026-10-05", "who": "爸爸", "refs": []}]
+    [email] = harness.sent
+    assert email.text.count("交图书馆的书") == 1
+
+
+def _to_do_due_later(h, *, by: str = "2026-10-05") -> None:
+    h.config["re_reminders"] = "daily"
+    h.config["summary_language"] = "en"
+    h.write_archive("2026-09-26", {"summary": {"per_kid": [{"kid": "Mia", "notices": [], "action_items": [
+        {"what": "Return the slip", "by": by, "who": "Either", "refs": ["900"],
+         "ref_sources": {"900": ["gmail"]}}]}]}})
+
+
+def test_a_reminder_the_model_leaves_out_is_added_by_the_program(harness):
+    # #1435: ChatGPT sometimes dropped a to-do only an older Brief told.
+    _to_do_due_later(harness)
+    harness.sources = {}
+    harness.model_reply = {"per_kid": [], "calendar_events": [], "message_digest": ""}
+
+    assert harness.run() == 0
+
+    [email] = harness.sent
+    assert "Mia, Return the slip" in email.text
+    assert "Return the slip" in email.html
+
+
+def test_a_to_do_a_message_settled_stays_away_though_that_evening_sent_no_brief(harness):
+    # #1435: the next evening's model no longer sees the message that said it was done.
+    _to_do_due_later(harness)
+    harness.sources = {"gmail": [msg("gmail", "1101", "2026-09-27T08:15:00+03:00", "Got Mia's slip, thanks!",
+                                     sender="teacher.3b@kilo.example.fi", subject="Slip")]}
+    harness.model_reply = {"per_kid": [], "calendar_events": [], "message_digest": "",
+                           "settled_reminders": [{"id": "r1", "refs": ["1101"]}]}
+
+    assert harness.run() == 0
+    assert harness.sent == []  # nothing else to tell
+    calls = len(harness.model_calls)
+    harness.sources = {}
+    with time_machine.travel(NOW + timedelta(days=1), tick=False):
+        assert harness.run() == 0
+
+    assert harness.sent == []
+    assert len(harness.model_calls) == calls
+
+
+def test_a_dry_run_keeps_no_settled_to_do(harness):
+    _to_do_due_later(harness)
+    harness.sources = {"gmail": [msg("gmail", "1101", "2026-09-27T08:15:00+03:00", "Got Mia's slip, thanks!",
+                                     sender="teacher.3b@kilo.example.fi", subject="Slip")]}
+    harness.model_reply = {"per_kid": [], "calendar_events": [], "message_digest": "",
+                           "settled_reminders": [{"id": "r1", "refs": ["1101"]}]}
+
+    assert harness.run("--dry-run") == 0
+
+    assert not list(harness.archive_dir.glob("*.settled.json"))
 
 
 def test_a_notice_told_two_weeks_ago_about_tomorrows_hours_reaches_tonights_model(harness):

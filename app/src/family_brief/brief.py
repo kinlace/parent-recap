@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING, Any, Callable, Iterator, Union
 
 if TYPE_CHECKING:
     from .recent_weeks import RecentWeeks
+    from .reminders import Settled
     from .school_hours import SchoolHours
     from .week_ahead import WeekItem
 
@@ -53,6 +54,11 @@ class ActionItem(_Entry):
     who: str | None = None
     # The link to read each cited Message that has one at its Source (citations.resolve).
     ref_links: dict[str, str] | None = None
+    # The ids of tonight's reminders it is, as the model names them (#1435): not archived.
+    reminds: list[str] | None = None
+    # What a re-reminder's to-do was called in the earlier Briefs (reminders.complete), so a later
+    # evening knows it is the same one though the model changed the words.
+    repeats: list[str] | None = None
 
     @property
     def link(self) -> str | None:
@@ -97,6 +103,13 @@ class Cancellation(_Refs):
 
 
 @dataclass
+class Settling(_Refs):
+    """One of tonight's reminders that the model says needn't come again (#1435): its id, and in
+    `refs` the Message of tonight that shows it done, cancelled or changed."""
+    id: str
+
+
+@dataclass
 class GroupDigest:
     """A few lines on what a WhatsApp group talked about tonight beyond the Kids' items, for a
     group the parents marked for one (#841). `group` is the group's name as the payload has it."""
@@ -133,6 +146,10 @@ class Brief:
     # program leaves as they are (#1316), so the Brief says they may still be in the calendar:
     # never the model's to write, and not archived.
     left: list[str] = field(default_factory=list)
+    # The reminders the model says tonight's Messages settle, and those of them the program agrees
+    # with (reminders.complete), which the archive keeps in a file of its own (#1435).
+    settling: list[Settling] = field(default_factory=list)
+    settled: list[Settled] = field(default_factory=list)
     # The Week Ahead, which the program adds to Sunday's Brief from what it already has (ADR 0053):
     # never the model's to write, and not archived, since the archive is what it is made from.
     week: list[WeekItem] = field(default_factory=list)
@@ -226,7 +243,10 @@ def _brief(data: dict[str, Any], archived: bool) -> Brief:
     return Brief(_text(digest), _kids(data.get("per_kid"), archived),
                  [_event(ev, archived) for ev in _objects(data.get("calendar_events"), "calendar event")],
                  _groups(data.get("group_digests")), personal=_personal(data.get("personal_notes"), archived),
-                 cancelled=_cancellations(data.get("cancelled_calendar_events"), archived))
+                 cancelled=_cancellations(data.get("cancelled_calendar_events"), archived),
+                 settling=[] if archived else [
+                     Settling(id_, refs=_refs(entry)) for entry in _objects(data.get("settled_reminders"), "settled reminder")
+                     if (id_ := _scalar(entry, "id")) is not None])
 
 
 def _cancellations(value: Any, archived: bool) -> list[Cancellation]:
@@ -317,6 +337,11 @@ def _refs(entry: dict[str, Any]) -> list[str] | None:
     return [str(r) for r in refs] if isinstance(refs, list) else None
 
 
+def _strings(value: Any) -> list[str] | None:
+    """A list of texts, also when the model wrote a lone one, or None for none."""
+    return [str(v) for v in _as_list(value) if isinstance(v, (str, int))] or None
+
+
 def _ref_sources(entry: dict[str, Any], archived: bool) -> dict[str, list[str]] | None:
     value = entry.get("ref_sources") if archived else None
     return {str(r): list(s or []) for r, s in value.items()} if isinstance(value, dict) else None
@@ -357,7 +382,9 @@ def _items(value: Any, text_key: str, keys: tuple[str, ...], archived: bool) -> 
                           verified=item["verified"] if isinstance(item.get("verified"), bool) else None,
                           legacy=item.get("legacy") is True)
             if text_key == "what":
-                fields["ref_links"] = _ref_links(item)
+                fields.update(ref_links=_ref_links(item), repeats=_strings(item.get("repeats")))
+        elif text_key == "what":
+            fields["reminds"] = _strings(item.get("reminds"))
         out.append(fields)
     return out
 
@@ -448,7 +475,8 @@ def _entry_json(texts: dict[str, Any], entry: Entry, derived: bool) -> dict[str,
     if derived:
         out.update(ref_sources=entry.ref_sources, source=entry.source, verified=entry.verified,
                    legacy=entry.legacy or None,
-                   ref_links=(entry.ref_links or None) if isinstance(entry, ActionItem) else None)
+                   ref_links=(entry.ref_links or None) if isinstance(entry, ActionItem) else None,
+                   repeats=(entry.repeats or None) if isinstance(entry, ActionItem) else None)
     return {k: v for k, v in out.items() if v is not None}
 
 
