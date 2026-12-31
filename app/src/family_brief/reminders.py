@@ -89,7 +89,7 @@ def still_open(points: list[EarlierBrief], today: str, re_reminders: ReReminders
                called: Callable[[str | None], str | None]) -> list[Due]:
     """The to-dos of the earlier Briefs `points` (oldest first) due tomorrow or later, each once
     however many evenings told it: those to remind of tonight first, each in the order first told."""
-    prefixes = _prefixes(t)
+    prefixes = prefixes_of(t)
     found: list[Due] = []
     for day in points:
         known, new = list(found), []
@@ -142,7 +142,7 @@ def complete(brief: Brief, to_dos: list[Due], messages: Collection[str], t: Brie
     the ids of tonight's Messages, and `called` names a Kid as the `to_dos` do."""
     if not to_dos:
         return
-    prefixes, tonights = _prefixes(t), set(messages)
+    prefixes, tonights = prefixes_of(t), set(messages)
     items = [(section, called(section.kid), a) for section in brief.kids for a in section.action_items]
     _cite_what_changed(brief, [a for *_, a in items], to_dos, tonights)
     named = [_named(kid, a, to_dos, prefixes, called(None)) for _, kid, a in items]
@@ -226,7 +226,8 @@ def _cite_what_changed(brief: Brief, items: list[ActionItem], to_dos: list[Due],
         if s.why != "changed" or s.id not in by_id or not shown_by:
             continue
         for a in items:
-            if s.id in (a.reminds or []) and day_of(a) not in ("", by_id[s.id].by):
+            if (s.id in (a.reminds or []) and day_of(a) not in ("", by_id[s.id].by)
+                    and not tonights & set(a.refs or [])):
                 a.refs = list(dict.fromkeys([*(a.refs or []), *shown_by]))
 
 
@@ -261,16 +262,15 @@ def add(brief: Brief, reminders: list[Due], t: BriefText, called: Callable[[str 
                                             repeats=list(d.told), reminds=None))
 
 
-def without(brief: Brief, settled: Collection[Settled], t: BriefText, called: Callable[[str | None], str | None],
-            same_evening: bool = False) -> Brief:
-    """An earlier `brief` without the to-dos that a later evening `settled`, or a later Brief of the
-    `same_evening`: that one doesn't know the words this one told them in, only those from before."""
-    prefixes = _prefixes(t)
+def without(brief: Brief, settled: Collection[Settled], t: BriefText,
+            called: Callable[[str | None], str | None]) -> Brief:
+    """An earlier `brief` without the to-dos that a later run `settled`, by the words it told them in:
+    of one to-do it told as two, only the settled part goes."""
+    prefixes = prefixes_of(t)
     over = {(called(s.kid), s.by, _words(w)) for s in settled for w in s.told}
 
     def is_over(kid: str | None, a: ActionItem) -> bool:
-        words = _wordings(a, prefixes) if same_evening else {_words(unprefixed(a.what, prefixes))}
-        return any((called(kid), day_of(a), w) in over for w in words)
+        return (called(kid), day_of(a), _words(unprefixed(a.what, prefixes))) in over
 
     if not over:
         return brief
@@ -278,7 +278,7 @@ def without(brief: Brief, settled: Collection[Settled], t: BriefText, called: Ca
                                 for k in brief.kids])
 
 
-def _prefixes(t: BriefText) -> tuple[str, ...]:
+def prefixes_of(t: BriefText) -> tuple[str, ...]:
     return tuple(sorted({t.re_reminder, *PREFIXES}, key=len, reverse=True))
 
 

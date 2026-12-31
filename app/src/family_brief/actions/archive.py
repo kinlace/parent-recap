@@ -34,7 +34,7 @@ def write(cfg: Config, date_str: str, messages: list[Message], brief: Brief, not
 
     # A Hosted Household's archive keeps a Held-back Message only as the Brief lists it (ADR 0057).
     held = set(notes.held_back or []) if cfg.hosted else set()
-    evening = _with_the_days_earlier(json_path, same_day.Evening(
+    evening = _with_the_days_earlier(cfg, json_path, same_day.Evening(
         [held_back.as_listed(m) if m.external_id in held else m.to_dict() for m in messages],
         brief, notes, calendar_created, delivered))
     raw = json.dumps(
@@ -54,14 +54,15 @@ def write(cfg: Config, date_str: str, messages: list[Message], brief: Brief, not
     return md_path
 
 
-def _with_the_days_earlier(path: Path, tonight: same_day.Evening) -> same_day.Evening:
+def _with_the_days_earlier(cfg: Config, path: Path, tonight: same_day.Evening) -> same_day.Evening:
     """`tonight` joined to the evening its day's file at `path` already has, or as it is when there
     is none, or none that can be read: a damaged file never stops tonight's."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         # JSON can hold half a character (a lone surrogate), which no file can be written with.
         data = json.loads(json.dumps(data, ensure_ascii=False).encode("utf-8", "replace"))
-        return same_day.join(_archived_evening(data), tonight)
+        return same_day.join(_archived_evening(data), tonight,
+                             reminders.prefixes_of(languages.text(cfg, cfg.brief_language())))
     except FileNotFoundError:
         return tonight
     except Exception as e:  # noqa: BLE001 - tonight's Brief is archived without it
@@ -273,7 +274,7 @@ def _settle_in_the_days_brief(cfg: Config, path: Path, settled: list[Settled]) -
         data = json.loads(path.read_text(encoding="utf-8"))
         brief, notes = from_archive(data["summary"])
         t = languages.text(cfg, cfg.brief_language())
-        left = reminders.without(brief, settled, t, reminders.caller(cfg, t), same_evening=True)
+        left = reminders.without(brief, settled, t, reminders.caller(cfg, t))
         if left != brief:
             data["summary"] = to_archive(left, notes)
             _write_whole({path: json.dumps(data, ensure_ascii=False, indent=2)})

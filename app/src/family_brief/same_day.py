@@ -25,7 +25,7 @@ from dataclasses import dataclass, replace
 from typing import Any, TypeVar
 
 from .brief import Brief, Citations, KidSection, RunNotes
-from .reminders import unprefixed
+from .reminders import PREFIXES, day_of, unprefixed
 
 T = TypeVar("T")
 
@@ -41,8 +41,9 @@ class Evening:
     delivered: bool
 
 
-def join(earlier: Evening, later: Evening) -> Evening:
-    """The day's `earlier` evening, perhaps itself joined, with the `later` Brief's added."""
+def join(earlier: Evening, later: Evening, prefixes: Iterable[str] = PREFIXES) -> Evening:
+    """The day's `earlier` evening, perhaps itself joined, with the `later` Brief's added. A
+    re-reminder starts with one of the `prefixes`."""
     read, read_again = _ids(earlier), _ids(later)
     messages = [*(m for m in earlier.messages if _id(m) not in read_again), *later.messages]
     told = later if later.delivered or not earlier.delivered else earlier
@@ -52,7 +53,7 @@ def join(earlier: Evening, later: Evening) -> Evening:
         # Whether the later Brief tells all of the earlier one's Messages again, in the model's words.
         # The earlier one cites one of them, or they may be only those of a Brief that reached nobody.
         retold = read <= read_again and bool(_cited(earlier.brief) & read_twice) and later.notes.error is None
-        brief = _briefs(earlier.brief, later.brief, read_twice, retold)
+        brief = _briefs(earlier.brief, later.brief, read_twice, retold, tuple(prefixes))
         notes = later.notes if retold else _notes(earlier.notes, later.notes)
         created = _joined(earlier.created, later.created,
                           lambda c: (c.get("source"), c.get("external_id"), c.get("title"), c.get("start")),
@@ -96,7 +97,8 @@ def _words(text: str | None) -> str:
     return " ".join((text or "").casefold().split())
 
 
-def _briefs(earlier: Brief, later: Brief, read_twice: set[str], retold: bool) -> Brief:
+def _briefs(earlier: Brief, later: Brief, read_twice: set[str], retold: bool,
+            prefixes: tuple[str, ...]) -> Brief:
     """The two Briefs as one. `read_twice` are the ids of the Messages both runs read."""
     def point(refs: list[str] | None, text: str | None, *more: str | None) -> tuple[Any, ...]:
         """What makes a point the same: the Messages it cites, if both runs read them, or its words."""
@@ -104,7 +106,7 @@ def _briefs(earlier: Brief, later: Brief, read_twice: set[str], retold: bool) ->
         return (cited if cited and cited <= read_twice else _words(text), *more)
 
     # A re-reminder the later Brief told in other words knows those the earlier one had (#1435).
-    told_again = {(k.kid, a.by, _words(w)) for k in later.kids for a in k.action_items for w in a.repeats or []}
+    told_again = {(k.kid, day_of(a), _words(w)) for k in later.kids for a in k.action_items for w in a.repeats or []}
 
     def section(kid: str | None) -> KidSection:
         before, after = ([k for k in b.kids if k.kid == kid] for b in (earlier, later))
@@ -113,7 +115,8 @@ def _briefs(earlier: Brief, later: Brief, read_twice: set[str], retold: bool) ->
             _joined((n for k in before for n in k.notices), (n for k in after for n in k.notices),
                     lambda n: point(n.refs, n.text)),
             _joined((a for k in before for a in k.action_items
-                     if (kid, a.by, _words(unprefixed(a.what))) not in told_again), (a for k in after for a in k.action_items),
+                     if (kid, day_of(a), _words(unprefixed(a.what, prefixes))) not in told_again),
+                    (a for k in after for a in k.action_items),
                     lambda a: point(a.refs, a.what, a.by)))
 
     personal = _joined(earlier.personal, later.personal, lambda n: (frozenset(n.refs or []) or _words(n.text), n.kid))

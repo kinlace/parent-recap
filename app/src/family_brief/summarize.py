@@ -114,8 +114,8 @@ Earlier Briefs (earlier_briefs in the payload):
 
 # Which earlier Action Items come again is the program's to say (reminders.py), so on a night with
 # none the model is only told not to repeat them.
-_NO_REMINDERS = ("Never put an earlier action item into today's action_items again, unless a message today asks for "
-                 "it again: it is past, or the program reminds the parents of it on a later evening")
+_NO_REMINDERS = ("Don't list an earlier action item again, unless a message today asks for it again: one due later is "
+                 "reminded on the evening before it, and one due today or earlier is past")
 _WITH_REMINDERS = ("An earlier action item goes into today's action_items again only when due_reminders lists it, as "
                    "under Earlier to-dos, or when a message today asks for it again. Any other is past, or the program "
                    "reminds the parents of it on a later evening")
