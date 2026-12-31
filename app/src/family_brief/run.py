@@ -8,13 +8,13 @@ import logging
 import math
 import time
 import traceback
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable, Literal
 from zoneinfo import ZoneInfo
 
-from . import (ai_filter, gateway, held_back, languages, last_run, llm, personal_notes, private_files, recent_weeks,
+from . import (ai_filter, gateway, held_back, languages, last_run, llm, personal_notes, private_files, recent_weeks, reminders,
                render, run_report, school_hours, slept, week_ahead, wilma_egress)
 from . import sources as source_registry
 from .actions import archive, calendar as calendar_action, email as email_action, imessage
@@ -67,6 +67,7 @@ class IO:
     recent_points: Callable[[Config, str], list[EarlierBrief]]
     earlier_nights: Callable[[Config, str], list[week_ahead.EarlierNight]]  # for the Week Ahead
     write_archive: Callable[[Config, str, list[Message], Brief, RunNotes, list[dict], bool], Path]
+    write_settled: Callable[[Config, str, list[reminders.Settled]], None]
     load_state: Callable[[Path], State]
     wait_for_network: Callable[[str], None]
 
@@ -84,6 +85,7 @@ class IO:
             recent_points=archive.recent_points,
             earlier_nights=archive.earlier_nights,
             write_archive=archive.write,
+            write_settled=archive.write_settled,
             load_state=State,
             wait_for_network=lambda host: wait_for_network(probe_host=host),
         )
@@ -367,8 +369,10 @@ def _listed(cfg: Config, events: list[CalendarEvent]) -> list[CalendarEvent]:
 def _week(cfg: Config, read: _Read, brief: Brief, model_events: list[CalendarEvent]) -> list[week_ahead.WeekItem]:
     """The Week Ahead from tonight's Sources' events, tonight's `brief` and its `model_events`, and
     the earlier evenings' Briefs (ADR 0053). No model call."""
+    called = reminders.caller(cfg, languages.text(cfg, cfg.brief_language()))
+    nights = [replace(n, brief=reminders.without(n.brief, brief.settled, called)) for n in read.week_nights]
     return week_ahead.household_items(cfg, read.week_days, _listed(cfg, read.direct_events), brief,
-                                      model_events, read.week_nights)
+                                      model_events, nights)
 
 
 # ── Writing the Brief
@@ -567,6 +571,8 @@ def _write(cfg: Config, options: Options, io: IO, state: State, read: _Read, sen
                     watch.slept() // 60)
     if notes.error is not None:
         brief = _fallback_brief(for_ai, notes.error, t, cfg, asleep)
+        # The program has the evening's reminders without the model (#1435).
+        reminders.add(brief, reminders.tonight(cfg, read.earlier, read.today, t), t)
 
     notes.coverage = read.coverage  # kept in the archive for later checks
     if held:  # the messages in the archive that the AI never saw
@@ -684,6 +690,7 @@ def _versions(cfg: Config, written: _Written) -> list[render.Version]:
             assert error is not None
             fallback = _fallback_brief(written.for_ai, error, t, cfg, written.night.slept)
             fallback.week = brief.week  # as written: the model that would translate it is down
+            fallback.kids = brief.kids  # the reminders, as written
             fallback.school_hours = brief.school_hours
             fallback.personal = brief.personal  # as written: the model that would translate it is down
             return render.Version(t, to, fallback)
@@ -953,6 +960,9 @@ def _run(cfg: Config, options: Options, io: IO, caught_up: bool,
     night = written.night
     if written.asked_model:
         report.asked_ai(cfg.llm.backend, _ai_result(written.notes.error))
+    if tonight.sends:
+        # Before the Messages that settled them count as seen, and on an evening that sends no Brief too.
+        io.write_settled(cfg, night.date, night.brief.settled)
     tonight = plan(options, anything_new=True, nothing_could_be_read=_nothing_could_be_read(cfg, read.coverage),
                    failing_to_tell=bool(failing), nothing_to_show=render.nothing_to_show(night))
     if tonight.ending == "still_failing":

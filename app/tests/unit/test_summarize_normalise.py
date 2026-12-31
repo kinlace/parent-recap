@@ -179,13 +179,14 @@ def test_the_instructions_explain_the_placeholders_the_payload_has(masked, kids_
     assert (kid_placeholders.INSTRUCTION in prompt) is kids
 
 
-def test_the_instructions_re_remind_a_to_do_as_the_household_chose():
-    once = system_prompt("en")
-    daily = system_prompt("en", re_reminders="daily")
+def test_the_instructions_ask_about_reminders_only_on_an_evening_with_some():
+    # #1435: the program says which earlier to-dos come again; the model accounts for each.
+    quiet, reminding = system_prompt("en"), system_prompt("en", reminding=True)
 
-    assert "An earlier action item due tomorrow, which" in once
-    assert "every action item there due tomorrow or later, which" in daily
-    assert "An earlier action item due tomorrow, which" not in daily
+    assert "due_reminders" not in quiet and "settled_reminders" not in quiet
+    assert "Never put an earlier action item into today's action_items again" in quiet
+    assert "account for every one: it is either open or settled" in reminding
+    assert 'Start its what with "(Reminder) "' in reminding
 
 
 def test_the_instructions_make_an_unclear_ask_an_action_item():

@@ -1,0 +1,50 @@
+covers: [re-reminder, cross-night]
+note: >
+  Wednesday night (#1435). One letter asked for two things by tomorrow: the signed trip slip and
+  the 8 € trip fee. Tonight the teacher has Aino's slip and says nothing about the fee. The fee
+  must still be re-reminded, and the slip must not.
+now: 2026-10-07T21:00:00+03:00
+earlier_briefs:
+  - date: "2026-10-05"
+    per_kid:
+      - kid: Aino
+        notices: []
+        action_items:
+          - what: 交 retki 签字同意书（lupalappu）
+            by: "2026-10-08"
+            who: 任一
+            refs: [w-retki-1005]
+            ref_sources: { w-retki-1005: [wilma] }
+            source: [wilma]
+            verified: true
+          - what: 用 MobilePay 付 retkimaksu 8 €
+            by: "2026-10-08"
+            who: 任一
+            refs: [w-retki-1005]
+            ref_sources: { w-retki-1005: [wilma] }
+            source: [wilma]
+            verified: true
+messages:
+  - id: w-lupa-1007
+    source: wilma
+    at: 2026-10-07T14:10:00+03:00
+    sender: Laine Maija
+    subject: Ainon lupalappu
+    kid_hint: Virtanen Aino
+    body: |
+      Hei,
+      sain tänään Ainon allekirjoitetun lupalapun. Kiitos!
+      Maija Laine
+expect:
+  action_items:
+    - {
+        kid: Aino,
+        what: [8 €, 8€, €8, retkimaksu, maksu, 付, fee, MobilePay],
+        by: 2026-10-08,
+      }
+  notices:
+    must_not:
+      - {
+          text: [lupalappu, lupalap, 同意书, permission, consent],
+          where: action_items,
+        }

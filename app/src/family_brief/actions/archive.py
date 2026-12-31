@@ -8,11 +8,12 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from .. import held_back, languages, same_day, whole_file
-from ..brief import ActionItem, Brief, EarlierBrief, KidSection, RunNotes, from_archive, to_archive
+from .. import held_back, languages, reminders, same_day, whole_file
+from ..brief import Brief, EarlierBrief, KidSection, RunNotes, from_archive, to_archive
 from ..brief_text import PRODUCT_NAME, BriefText
 from ..collectors.base import Message
 from ..config import Config, ReReminders
+from ..reminders import Settled
 from ..summarize import third_parties
 from ..week_ahead import NIGHTS_BACK, EarlierNight
 
@@ -168,23 +169,17 @@ def recent_points(cfg: Config, today: str, days: int = 3) -> list[EarlierBrief]:
     also gives its notices that name tomorrow's date (#1272): a day's special school hours, told
     weeks ahead, then still beat the timetable on the evening before.
     Briefs that were never delivered are skipped: the parents were not told, and their Messages
-    come round again tonight. Archives from before the flag count as delivered. Each night's
+    come round again tonight. Archives from before the flag count as delivered. A to-do that a
+    later evening's Messages settled is left out (#1435). Each night's
     `third_parties` are the people its Messages came from, for the AI filter, not for the model."""
     base = date.fromisoformat(today)
     tomorrow = base + timedelta(days=1)
+    recent = (base - timedelta(days=days)).isoformat()
     out: list[EarlierBrief] = []
-    for i in range(max(days, NIGHTS_BACK), 0, -1):
-        day = (base - timedelta(days=i)).isoformat()
-        try:
-            data = json.loads((cfg.archive.resolved_dir() / f"{day}.raw.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if not isinstance(data, dict) or data.get("delivered") is False:
-            continue
-        brief, _ = from_archive(data.get("summary"))
-        kids = brief.kids if i <= days else [
+    for day, brief, data in _delivered(cfg, today, max(days, NIGHTS_BACK)):
+        kids = brief.kids if day >= recent else [
             KidSection(k.kid, [n for n in k.notices if names_day(n.text, tomorrow)],
-                       [a for a in k.action_items if _to_remind(a, today, cfg.re_reminders)])
+                       [a for a in k.action_items if reminders.comes_again(a, today, cfg.re_reminders)])
             for k in brief.kids]
         kids = [k for k in kids if k.notices or k.action_items]
         if kids:
@@ -210,23 +205,19 @@ def names_day(text: str, day: date) -> bool:
     ))
 
 
-def _to_remind(item: ActionItem, today: str, re_reminders: ReReminders) -> bool:
-    """Whether tonight's Brief re-reminds `item`: due tomorrow, or with `daily` (#1054) due
-    tomorrow or later. One without a readable due date is never re-reminded."""
-    try:
-        due = date.fromisoformat(str(item.by or "")[:10])
-    except ValueError:
-        return False
-    days_left = (due - date.fromisoformat(today)).days
-    return days_left == 1 or (re_reminders == "daily" and days_left > 1)
-
-
 def earlier_nights(cfg: Config, today: str, days: int = NIGHTS_BACK) -> list[EarlierNight]:
     """The Briefs of the `days` evenings before `today` that reached the parents, each with the
     people its Messages came from, for the Week Ahead (ADR 0053). A Brief never delivered is left
     out, as recent_points leaves it out."""
+    return [EarlierNight(day, brief, third_parties(cfg, data.get("messages") or []))
+            for day, brief, data in _delivered(cfg, today, days)]
+
+
+def _delivered(cfg: Config, today: str, days: int) -> list[tuple[str, Brief, dict[str, Any]]]:
+    """The evenings of the `days` before `today` whose Brief reached the parents, oldest first: the
+    day, its Brief without the to-dos a later evening settled, and what its file has."""
     base = date.fromisoformat(today)
-    out: list[EarlierNight] = []
+    out = []
     for i in range(days, 0, -1):
         day = (base - timedelta(days=i)).isoformat()
         try:
@@ -235,14 +226,60 @@ def earlier_nights(cfg: Config, today: str, days: int = NIGHTS_BACK) -> list[Ear
             continue
         if not isinstance(data, dict) or data.get("delivered") is False:
             continue
-        brief, _ = from_archive(data.get("summary"))
-        out.append(EarlierNight(day, brief, third_parties(cfg, data.get("messages") or [])))
-    return out
+        out.append((day, from_archive(data.get("summary"))[0], data))
+    return [(day, brief, data) for (day, _, data), brief in zip(
+        out, without_settled(cfg, [(day, brief) for day, brief, _ in out], today))]
 
 
-# An evening's Brief and its messages, or a weekend's Picks, named by the day they are for, and what
-# a run killed while writing them (_write_whole) left.
-_DATED = re.compile(r"^(\d{4}-\d{2}-\d{2})\.(md|raw\.json|json)(?:\.partial)?$")
+def without_settled(cfg: Config, evenings: list[tuple[str, Brief]], today: str) -> list[Brief]:
+    """The Briefs of the `evenings` (each with its day, oldest first) without the to-dos that a later
+    evening's Messages, up to those of `today`, showed done, cancelled or changed (#1435)."""
+    called = reminders.caller(cfg, languages.text(cfg, cfg.brief_language()))
+    settled: list[Settled] = []
+    out: list[Brief] = []
+    until = date.fromisoformat(today)
+    for day, brief in reversed(evenings):
+        while until > date.fromisoformat(day):  # every evening after it, one that sent no Brief too
+            settled += _read_settled(cfg, until.isoformat())
+            until -= timedelta(days=1)
+        out.append(reminders.without(brief, settled, called))
+    return out[::-1]
+
+
+def write_settled(cfg: Config, date_str: str, settled: list[Settled]) -> None:
+    """Keeps the earlier to-dos that the Messages of `date_str` settled, beside the evening's Brief: in
+    a file of its own, since an evening with nothing else to tell sends and archives no Brief. A
+    failed write never stops the run: the to-do may then come again."""
+    if not settled:
+        return
+    path = _settled_path(cfg, date_str)
+    known = dict.fromkeys([*_read_settled(cfg, date_str), *settled])
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _write_whole({path: json.dumps([{"kid": s.kid, "by": s.by, "what": list(s.told)} for s in known],
+                                       ensure_ascii=False, indent=2)})
+    except OSError as e:
+        log.warning("Couldn't keep which to-dos were settled tonight: %s", type(e).__name__)
+
+
+def _settled_path(cfg: Config, day: str) -> Path:
+    return cfg.archive.resolved_dir() / f"{day}.settled.json"
+
+
+def _read_settled(cfg: Config, day: str) -> list[Settled]:
+    try:
+        entries = json.loads(_settled_path(cfg, day).read_text(encoding="utf-8"))
+        return [Settled(e["kid"], str(e["by"]), tuple(map(str, e["what"]))) for e in entries]
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        log.warning("Couldn't read which to-dos were settled on %s: %s", day, type(e).__name__)
+        return []
+
+
+# An evening's Brief, its messages and the to-dos they settled, or a weekend's Picks, named by the
+# day they are for, and what a run killed while writing them (_write_whole) left.
+_DATED = re.compile(r"^(\d{4}-\d{2}-\d{2})\.(md|raw\.json|settled\.json|json)(?:\.partial)?$")
 # A log line as the program's logging starts it (__main__); the lines after it without one, such as
 # a traceback's, are its own.
 _LOGGED_AT = re.compile(rb"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})")
@@ -346,4 +383,4 @@ def _prune_log(path: Path, cutoff: datetime) -> int:
 def has_re_reminder(points: list[EarlierBrief], today: str, re_reminders: ReReminders = "once") -> bool:
     """Whether tonight's Brief re-reminds an earlier to-do: one due tomorrow (#1051), or with
     `re_reminders` daily one due tomorrow or later (#1054), so a quiet night still sends a Brief."""
-    return any(_to_remind(item, today, re_reminders) for day in points for kid in day.kids for item in kid.action_items)
+    return any(reminders.comes_again(item, today, re_reminders) for day in points for kid in day.kids for item in kid.action_items)
