@@ -184,7 +184,7 @@ def test_the_instructions_ask_about_reminders_only_on_an_evening_with_some():
     quiet, reminding = system_prompt("en"), system_prompt("en", reminding=True)
 
     assert "due_reminders" not in quiet and "settled_reminders" not in quiet
-    assert "Never put an earlier action item into today's action_items again" in quiet
+    assert "Don't list an earlier action item again" in quiet
     assert "account for every one: it is either open or settled" in reminding
     assert 'Start its what with "(Reminder) "' in reminding
     assert '"reminds": ["<its id>"]' in reminding and "write one action item with both ids" in reminding

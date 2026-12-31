@@ -38,6 +38,15 @@ def test_a_re_reminder_in_other_words_is_the_to_do_it_repeats():
     assert [i.text for i in found] == ["Give the slip to the teacher"]
 
 
+def test_two_parts_of_an_earlier_to_do_both_show():
+    tonight = Brief(kids=[KidSection("Mia", [], [
+        ActionItem(what, "2026-09-30", repeats=["Return the slip"]) for what in ("Return the slip", "Pay 8 euros")])])
+
+    found = week(tonight=tonight, earlier=[EarlierNight("2026-09-25", brief([("Mia", "Return the slip", "2026-09-30")]))])
+
+    assert [i.text for i in found] == ["Return the slip", "Pay 8 euros"]
+
+
 def brief(actions: list[tuple[str, str, str]] = (), events: list[Event] = ()) -> Brief:
     """A Brief whose Kids' Action Items are (kid, what, by)."""
     kids: dict[str, KidSection] = {}

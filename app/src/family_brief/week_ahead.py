@@ -42,7 +42,8 @@ class WeekItem:
     new events does; the rest is the model's text, which a translation translates. `refs` are the
     (Source, id) of what it comes from, a Message or a Source's event, for the Agent Connector to
     cite; the Brief doesn't show them. `link` is where to read an Action Item's Message (#1361), and
-    `repeats` the words earlier Briefs told it in, when a re-reminder changed them (#1435)."""
+    `repeats` the words earlier Briefs told it in, when a re-reminder changed them, and `told` the evening of its Brief, None
+    for tonight's (#1435)."""
     day: date
     kid: str | None
     text: str
@@ -53,6 +54,7 @@ class WeekItem:
     refs: tuple[tuple[str, str], ...] = ()
     link: str | None = None
     repeats: tuple[str, ...] = ()
+    told: str | None = None
 
 
 @dataclass
@@ -107,9 +109,11 @@ def _unprefixed(text: str, reminders: tuple[str, ...]) -> str:
 def _same(a: WeekItem, b: WeekItem) -> bool:
     if a.day != b.day or a.due != b.due or (a.kid and b.kid and a.kid != b.kid):
         return False
-    if a.due:  # a re-reminder in other words says which earlier ones it repeats (#1435)
-        return bool({_plain(a.text)} & {_plain(w) for w in (b.text, *b.repeats)}
-                    or _plain(b.text) in {_plain(w) for w in a.repeats})
+    if a.due:
+        # A re-reminder in other words says which earlier ones it repeats (#1435), such as both parts
+        # of one that a Brief told as two.
+        return _plain(a.text) == _plain(b.text) or (
+            a.told != b.told and (_plain(a.text) in map(_plain, b.repeats) or _plain(b.text) in map(_plain, a.repeats)))
     if a.time and b.time and a.time != b.time:
         return False
     if _plain(a.text) == _plain(b.text):
@@ -141,7 +145,7 @@ def items(days: list[date], source_events: Iterable[CalendarEvent], tonight: Bri
     def kid_of(kid: str | None) -> str | None:
         return None if kid is None or kid.casefold() in households else kid_called(kid)
 
-    def dues(brief: Brief) -> list[WeekItem]:
+    def dues(brief: Brief, told: str | None = None) -> list[WeekItem]:
         out = []
         for section in brief.kids:
             for a in section.action_items:
@@ -151,7 +155,7 @@ def items(days: list[date], source_events: Iterable[CalendarEvent], tonight: Bri
                     continue
                 out.append(WeekItem(day, kid_of(section.kid), _unprefixed(a.what, prefixes), due=True,
                                     refs=tuple((s, r) for r, got in (a.ref_sources or {}).items() for s in got),
-                                    link=a.link, repeats=tuple(a.repeats or ())))
+                                    link=a.link, repeats=tuple(a.repeats or ()), told=told))
         return out
 
     candidates = [
@@ -161,7 +165,7 @@ def items(days: list[date], source_events: Iterable[CalendarEvent], tonight: Bri
     ]
     for night in sorted(earlier, key=lambda n: n.date, reverse=True):
         candidates += [_event_item(e, kid_of(e.kid), False) for e in model_events(night.brief)]
-        candidates += dues(night.brief)
+        candidates += dues(night.brief, night.date)
 
     week = set(days)
     taken: list[WeekItem] = []

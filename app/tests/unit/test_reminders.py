@@ -8,6 +8,7 @@ from dataclasses import replace
 import pytest
 
 from conftest import default_config
+from family_brief import same_day
 from family_brief.actions import archive
 from family_brief.brief import ActionItem, Brief, EarlierBrief, KidSection, RunNotes, parse
 from family_brief.brief_text import TEXT
@@ -356,6 +357,15 @@ def test_one_that_changed_keeps_its_new_day_though_it_cites_only_the_old_message
     assert _told(brief) == [("Mia", "Sign the slip", "2026-10-15")] and len(brief.settled) == 1
 
 
+def test_another_items_wrong_id_doesnt_settle_a_changed_one_whose_new_day_isnt_told():
+    brief = _complete(_reply({"what": "Bring boots", "by": "2026-10-15", "refs": ["m-2"], "reminds": ["r1"]}, kid="Leo",
+                             settled=({"id": "r1", "why": "changed", "refs": ["m-1"]},)),
+                      _open(_night("2026-10-05", _item("Sign the slip"))))
+
+    assert _told(brief) == [("Leo", "Bring boots", "2026-10-15"), ("Mia", "(Reminder) Sign the slip", "2026-10-08")]
+    assert brief.settled == [] and brief.kids[0].action_items[0].refs == ["m-2"]
+
+
 def test_one_first_told_by_a_brief_already_sent_today_may_be_settled_but_isnt_reminded_of():
     [old, new] = _open(_night("2026-10-05", _item("Sign the slip", "2026-10-07")),
                        _night(TODAY, _item("(Reminder) Return the slip", "2026-10-07", repeats=["Sign the slip"]),
@@ -429,11 +439,24 @@ def test_a_days_second_brief_takes_what_it_settled_out_of_the_days_first(tmp_pat
     cfg = _config(tmp_path)
     _archive(cfg, "2026-10-04", _item("Sign the slip"))
     _archive(cfg, "2026-10-05", _item("(Reminder) Return the slip", repeats=["Sign the slip"]), _item("Bring skates"))
-    settled = [Settled("Mia", "2026-10-08", ("Sign the slip",))]
+    settled = [Settled("Mia", "2026-10-08", ("Sign the slip", "Return the slip"))]
     archive.write_settled(cfg, "2026-10-05", settled)
     archive.write(cfg, "2026-10-05", [], Brief(settled=settled), RunNotes(), [])
 
     assert _earlier(cfg) == [("2026-10-05", ["Bring skates"])]
+
+
+def test_a_days_second_brief_settles_only_the_part_that_is_done(tmp_path):
+    cfg = _config(tmp_path)
+    _archive(cfg, "2026-10-04", _item("Return the slip and pay"))
+    _archive(cfg, "2026-10-05", *(_item(f"(Reminder) {part}", repeats=["Return the slip and pay"])
+                                  for part in ("Return the slip", "Pay 8 euros")))
+    to_dos = still_open(archive.recent_points(cfg, "2026-10-05"), "2026-10-05", "daily", EN, _called)
+    assert [d.told[-1] for d in to_dos] == ["Return the slip", "Pay 8 euros"]
+
+    archive.write_settled(cfg, "2026-10-05", [Settled("Mia", d.by, tuple(d.told)) for d in to_dos[:1]])
+
+    assert [d.told[-1] for d in still_open(archive.recent_points(cfg, TODAY), TODAY, "daily", EN, _called)] == ["Pay 8 euros"]
 
 
 def test_a_day_with_two_briefs_keeps_a_reminder_they_worded_differently_once(tmp_path):
@@ -445,6 +468,17 @@ def test_a_day_with_two_briefs_keeps_a_reminder_they_worded_differently_once(tmp
     [to_do] = still_open(archive.recent_points(cfg, TODAY), TODAY, "daily", EN, _called)
 
     assert to_do.told[-1] == "Give the slip to the teacher"
+
+
+def test_a_day_with_two_briefs_in_a_language_without_a_reviewed_table_keeps_a_reworded_reminder_once():
+    def evening(*items: ActionItem) -> same_day.Evening:
+        return same_day.Evening([], Brief(kids=[KidSection("Mia", [], list(items))]), RunNotes(), [], True)
+
+    joined = same_day.join(evening(_item("(Påminnelse) Lämna lappen")),
+                           evening(_item("(Påminnelse) Ge läraren lappen", repeats=["Lämna lappen"])),
+                           ("(Påminnelse) ",))
+
+    assert _told(joined.brief) == [("Mia", "(Påminnelse) Ge läraren lappen", "2026-10-08")]
 
 
 def test_a_settled_household_to_do_stays_away_when_the_briefs_language_changes(tmp_path):
