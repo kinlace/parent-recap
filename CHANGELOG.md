@@ -2,6 +2,12 @@
 
 What changes for families in each release, collected from the `What changes for families:` line of every PR merged since the previous release (see [Reviews](CONTRIBUTING.md#reviews)).
 
+## 0.34.0 · 2026-12-31
+
+### Changed
+
+- When Parent Recap reads Wilma, it now tells Wilma that it is Parent Recap, with its version and hello@parentrecap.com, instead of looking like an ordinary browser. Nothing about the family is in it.
+
 ## 0.33.0 · 2026-12-30
 
 ### Changed
