@@ -105,6 +105,8 @@ check_wilma() {
     "the wilma CLI didn't install"
   py "import subprocess, sys; from family_brief import own_node; c = own_node.wilma(); print(c); sys.exit(subprocess.run([*c, '--help'], env=own_node.wilma_env()).returncode)" \
     "wilma --help failed"
+  "$PY" "$(dirname "${BASH_SOURCE[0]}")/check_wilma_user_agent.py" ||
+    fail "the wilma CLI's requests don't say they come from Parent Recap (#1436)"
 }
 
 # On a Linux machine that isn't a Hosted Household's the file is its user's alone (ADR 0061).

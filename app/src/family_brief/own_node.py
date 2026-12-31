@@ -32,6 +32,9 @@ from . import failure, install_record, versions
 from .system import profile
 
 WILMA_PACKAGE = "@wilm-ai/wilma-cli"
+# What tells Wilma who is asking, and whom to write to when something of ours misbehaves (#1436).
+USER_AGENT = "ParentRecap/{version} (contact: hello@parentrecap.com)"
+IDENTIFY = Path(__file__).parent / "wilma_cli" / "user_agent.mjs"  # what puts it in the CLI's requests
 NPM_FILES = ("package.json", "package-lock.json")  # what `npm ci` installs a tree from
 
 
@@ -201,16 +204,30 @@ def wilma() -> list[str] | None:
     return [str(program), str(cli)] if program and cli else None
 
 
+def _identified(env: dict[str, str]) -> dict[str, str]:
+    """What has the CLI's requests to Wilma carry Parent Recap's own User-Agent instead of the
+    browser's the CLI sends (#1436): Node loads `user_agent.mjs` before the CLI, beside what
+    NODE_OPTIONS in `env` already asks for. Nothing without that file, since Node wouldn't start
+    the CLI at all."""
+    if not IDENTIFY.is_file():
+        return {}
+    options = [env.get("NODE_OPTIONS", ""), f"--import={IDENTIFY.resolve().as_uri()}"]
+    return {"NODE_OPTIONS": " ".join(o for o in options if o),
+            "PARENT_RECAP_USER_AGENT": USER_AGENT.format(version=failure.about()["version"])}
+
+
 def wilma_env(config: Path | None = None) -> dict[str, str]:
     """The environment the wilma CLI runs in: without its daily check for a newer version on npm,
     since Parent Recap installs the version it pins (ADR 0008) and the CLI's advice to run
     `wilma update` would install another one, with a sign-in the CLI saves itself, as in the
     Terminal sign-in window, going straight to the keychain where there is one (#849), and with
     `config` as its config file when given. On the hosted server, through the Finnish egress
-    when one is set and answers (ADR 0046): only this environment gets it, never the program's."""
+    when one is set and answers (ADR 0046): only this environment gets it, never the program's.
+    Its requests to Wilma say they come from Parent Recap (`_identified`)."""
     from . import wilma_egress
     env = {**os.environ, "WILMAI_NO_UPDATE_CHECK": "1", "WILMAI_SECRET_STORE": "auto",
            **wilma_egress.env()}
+    env.update(_identified(env))
     if config is not None:
         env["WILMAI_CONFIG_PATH"] = str(config)
     return env

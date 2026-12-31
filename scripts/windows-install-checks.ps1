@@ -394,6 +394,8 @@ function Test-Wilma {
     "the wilma CLI didn't install"
   Invoke-Py "import subprocess, sys; from family_brief import own_node, setup_wilma; c = own_node.wilma(); print(c, setup_wilma.installed_version()); sys.exit(subprocess.run([*c, '--help'], env=own_node.wilma_env()).returncode)" `
     'wilma --help failed'
+  & $Py (Join-Path $PSScriptRoot 'check_wilma_user_agent.py')
+  if ($LASTEXITCODE -ne 0) { throw "the wilma CLI's requests don't say they come from Parent Recap (#1436)" }
   # The town list the page searches comes with the CLI.
   Invoke-Py "import sys; from family_brief import setup_wilma; t = setup_wilma.tenants(); print(len(t or [])); sys.exit(not t)" `
     "the wilma CLI came without Wilma's town list"
