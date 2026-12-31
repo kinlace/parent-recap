@@ -10,7 +10,8 @@ up, is joined to what the file already has, as if one Brief had told both:
 - A point both Briefs tell is there once: one in the same words, or one from the same Messages when
   both runs read those, as after a run that stopped before it noted them as seen. Of those Messages'
   points, the Brief's that has more stay, the later one's when they have as many: two tellings in
-  other words can't be matched one by one.
+  other words can't be matched one by one. Nor does an earlier to-do stay that the later one says it
+  repeats (#1435).
 - A Personal Note is the same only when it is about the same Message, since the program's own line
   may have the words of another's, or none (#1226).
 - The later Brief's events come first, as whoever lists what is coming up reads the evenings newest
@@ -24,6 +25,7 @@ from dataclasses import dataclass, replace
 from typing import Any, TypeVar
 
 from .brief import Brief, Citations, KidSection, RunNotes
+from .reminders import unprefixed
 
 T = TypeVar("T")
 
@@ -101,13 +103,17 @@ def _briefs(earlier: Brief, later: Brief, read_twice: set[str], retold: bool) ->
         cited = frozenset(refs or [])
         return (cited if cited and cited <= read_twice else _words(text), *more)
 
+    # A re-reminder the later Brief told in other words knows those the earlier one had (#1435).
+    told_again = {(k.kid, a.by, _words(w)) for k in later.kids for a in k.action_items for w in a.repeats or []}
+
     def section(kid: str | None) -> KidSection:
         before, after = ([k for k in b.kids if k.kid == kid] for b in (earlier, later))
         return KidSection(
             kid,
             _joined((n for k in before for n in k.notices), (n for k in after for n in k.notices),
                     lambda n: point(n.refs, n.text)),
-            _joined((a for k in before for a in k.action_items), (a for k in after for a in k.action_items),
+            _joined((a for k in before for a in k.action_items
+                     if (kid, a.by, _words(unprefixed(a.what))) not in told_again), (a for k in after for a in k.action_items),
                     lambda a: point(a.refs, a.what, a.by)))
 
     personal = _joined(earlier.personal, later.personal, lambda n: (frozenset(n.refs or []) or _words(n.text), n.kid))

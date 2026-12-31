@@ -27,7 +27,7 @@ Something a parent must do, with an absolute due date when the message gives one
 _Avoid_: task, todo, 家长要做的事
 
 **Don't Forget** (zh 还记得, fi muista):
-The short block at the end of the Brief with the re-reminded Action Items: earlier ones due tomorrow, or with `re_reminders: daily` every one not yet due, one line each (weekday, or the date when a week or more away, Kid, what to do). The program works out which are due, the model says for each whether it is still open or a Message of tonight settled it (done, cancelled or changed), and the program adds any the model left out. A settled one never comes again. A re-reminder starts with a prefix, by which the program lists it here instead of among tonight's new Action Items, so repeats look different from news.
+The short block at the end of the Brief with the re-reminded Action Items: earlier ones due tomorrow, or with `re_reminders: daily` every one not yet due, one line each (weekday, or the date when a week or more away, Kid, what to do). The program works out which are due, the model says for each whether it is still open or a Message of tonight settled it (done, cancelled or changed), and the program adds any the model left out. A Message can also settle one that isn't due for a reminder yet. A settled one never comes again. A re-reminder starts with a prefix, by which the program lists it here instead of among tonight's new Action Items, so repeats look different from news.
 _Avoid_: reminders section
 
 **Week Ahead** (zh 下周安排, fi ensi viikolla):

@@ -160,8 +160,18 @@ def score_case(expect: dict[str, Any], brief: Brief | None, tz: str,
         "hits": sum(1 for r in must_not if said(r)),
     }
 
+    exp_settled = expect.get("settled")
+    settled_pairs, settled_extra = _pair(exp_settled or [], [(s.kid, s) for s in brief.settled], "what",
+                                         lambda s: " ".join(s.told))
+    settled_counts = {
+        "expected": len(exp_settled or []),
+        "matched": sum(1 for e, (kid, _) in settled_pairs if _kid_ok(e.get("kid"), kid)),
+        "extra": settled_extra if exp_settled is not None else 0,
+    }
+
     cites = citations or Citations()
     return {
+        "settled": settled_counts,
         "actions": action_counts,
         "events": event_counts,
         "notices": notice_counts,
@@ -176,9 +186,11 @@ def is_clean(s: dict[str, Any]) -> bool:
     date in the text written as YYYY-MM-DD, and every placeholder back to its value."""
     a, e, n = s["actions"], s["events"], s["notices"]
     p = s.get("placeholders") or {}  # runs saved before the metric have none
+    done = s.get("settled") or {"matched": 0, "expected": 0, "extra": 0}  # as those before #1435
     return (a["matched"] == a["expected"] == a["predicted"] == a["due_ok"] == a["kid_ok"]
             and e["matched"] == e["expected"] == e["predicted"] == e["start_ok"]
             and n["found"] == n["required"] and n["hits"] == 0 and s["dates"]["iso"] == 0
+            and done["matched"] == done["expected"] and not done["extra"]
             and not p.get("shown") and not p.get("lost")
             and s.get("valid_json", True))
 

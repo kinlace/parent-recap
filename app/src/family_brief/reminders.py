@@ -6,8 +6,9 @@ Item that `reminds` of it, or settled, citing the Message of tonight that shows 
 or changed. One it accounts for in neither way the program adds itself, in the words of the latest
 Brief that told it: a reminder too many is better than one lost.
 
-What was settled is kept (actions/archive.py), so it doesn't come back on a later evening, whose
-model no longer sees that Message."""
+The model may settle an earlier to-do that isn't due for a reminder yet as well. What was settled is
+kept (actions/archive.py), so it doesn't come back on a later evening, whose model no longer sees
+that Message."""
 from __future__ import annotations
 
 import logging
@@ -28,12 +29,15 @@ PREFIXES = tuple(sorted({t.re_reminder for t in TEXT.values()}, key=len, reverse
 
 @dataclass
 class Due:
-    """An earlier to-do to remind of tonight. `item` is as the latest Brief that told it has it, and
-    `told` every wording it was told in, without a re-reminder's prefix."""
+    """An earlier to-do due tomorrow or later, and whether tonight's Brief reminds of it (`now`).
+    `item` is as the latest Brief that told it has it, and `told` every wording it was told in,
+    without a re-reminder's prefix."""
     id: str
     kid: str | None
     item: ActionItem
     told: list[str]
+    now: bool = True
+    only_today: bool = False  # told first by a Brief already sent today, so it isn't reminded of today
 
     @property
     def by(self) -> str:
@@ -50,9 +54,6 @@ class Settled:
     kid: str | None
     by: str
     told: tuple[str, ...]
-
-    def is_(self, kid: str | None, item: ActionItem) -> bool:
-        return kid == self.kid and day_of(item) == self.by and bool(_wordings(item) & {_words(w) for w in self.told})
 
 
 def day_of(item: ActionItem) -> str:
@@ -79,117 +80,202 @@ def unprefixed(what: str, prefixes: Iterable[str] = PREFIXES) -> str:
 
 def caller(cfg: Config, t: BriefText) -> Callable[[str | None], str | None]:
     """What tonight's Brief calls a Kid, or the whole Household, that an earlier one named, perhaps
-    in another language."""
+    in another language. One it named nobody for is the Household's."""
     household = {t.household.casefold(), *(x.household.casefold() for x in TEXT.values())}
-    return lambda kid: t.household if kid and kid.casefold() in household else cfg.kid_called(kid)
+    return lambda kid: t.household if not kid or kid.casefold() in household else cfg.kid_called(kid)
 
 
-def due(points: list[EarlierBrief], today: str, re_reminders: ReReminders, t: BriefText,
-        called: Callable[[str | None], str | None]) -> list[Due]:
-    """The to-dos of the earlier Briefs `points` (oldest first) to remind of tonight, each once
-    however many evenings told it, in the order first told."""
+def still_open(points: list[EarlierBrief], today: str, re_reminders: ReReminders, t: BriefText,
+               called: Callable[[str | None], str | None]) -> list[Due]:
+    """The to-dos of the earlier Briefs `points` (oldest first) due tomorrow or later, each once
+    however many evenings told it: those to remind of tonight first, each in the order first told."""
     prefixes = _prefixes(t)
     found: list[Due] = []
     for day in points:
-        tonight = [(called(section.kid), a) for section in day.kids for a in section.action_items
-                   if comes_again(a, today, re_reminders)]
         known, new = list(found), []
-        for kid, a in tonight:
-            words = _wordings(a, prefixes)
-            same = [d for d in found if d.kid == kid and d.by == day_of(a) and words & {_words(w) for w in d.told}]
-            if not same:
-                new.append((kid, a))
-                continue
-            _tell_again(same[0], a, prefixes)
-            known = [d for d in known if d not in same]
-            for other in same[1:]:  # two wordings a later Brief told as one
-                same[0].told[:0] = [w for w in other.told if w not in same[0].told]
-                found.remove(other)
+        tonight: dict[int, str] = {}  # the words this evening told each to-do in
+        for section in day.kids:
+            for a in section.action_items:
+                if not comes_again(a, today, "daily"):
+                    continue
+                kid, words, own = called(section.kid), _wordings(a, prefixes), _words(unprefixed(a.what, prefixes))
+                # Two Action Items of one evening are two to-dos, though both say they repeat one:
+                # the model may have told its parts apart.
+                same = [d for d in found if d.kid == kid and d.by == day_of(a) and tonight.get(id(d), own) == own
+                        and words & {_words(w) for w in d.told}]
+                if not same:
+                    new.append((kid, a))
+                    continue
+                _tell_again(same[0], a, prefixes)
+                tonight[id(same[0])] = own
+                known = [d for d in known if d not in same]
+                same[0].only_today = all(d.only_today for d in same)
+                for other in same[1:]:  # two wordings a later Brief told as one
+                    same[0].told[:0] = [w for w in other.told if w not in same[0].told]
+                    found.remove(other)
         # A Brief from before #1435 doesn't say which to-do its re-reminder is of when it changed the words.
+        added: dict[tuple[str | None, str, str], Due] = {}
         for (kid, a), again in zip(new, _by_message(new, known, prefixes)):
+            what = unprefixed(a.what, prefixes)
             if again is not None:
                 _tell_again(again, a, prefixes)
-            else:
-                found.append(Due("", kid, a, [unprefixed(a.what, prefixes)]))
+            elif (key := (kid, day_of(a), _words(what))) not in added:
+                added[key] = Due("", kid, a, [what], only_today=day.date == today)
+        found += added.values()
+    for d in found:
+        d.now = comes_again(d.item, today, re_reminders) and not d.only_today
+    found.sort(key=lambda d: not d.now)
     for n, d in enumerate(found, 1):
         d.id = f"r{n}"
     return found
 
 
-def tonight(cfg: Config, points: list[EarlierBrief], today: str, t: BriefText) -> list[Due]:
-    """`due` for the Household `cfg`."""
-    return due(points, today, cfg.re_reminders, t, caller(cfg, t))
+def of_household(cfg: Config, points: list[EarlierBrief], today: str, t: BriefText) -> list[Due]:
+    """`still_open` for the Household `cfg`."""
+    return still_open(points, today, cfg.re_reminders, t, caller(cfg, t))
 
 
-def complete(brief: Brief, reminders: list[Due], messages: Collection[str], t: BriefText) -> None:
-    """Make `brief`, as the model wrote it, account for each of tonight's `reminders`, and note in
-    `brief.settled` those that needn't come again. `messages` are the ids of tonight's Messages."""
-    if not reminders:
+def complete(brief: Brief, to_dos: list[Due], messages: Collection[str], t: BriefText,
+             called: Callable[[str | None], str | None]) -> None:
+    """Make `brief`, as the model wrote it, account for each of the `to_dos` it is to remind of
+    tonight, and note in `brief.settled` those of them all that needn't come again. `messages` are
+    the ids of tonight's Messages, and `called` names a Kid as the `to_dos` do."""
+    if not to_dos:
         return
     prefixes, tonights = _prefixes(t), set(messages)
-    by_id = {d.id: d for d in reminders}
-    items = [(section.kid, a) for section in brief.kids for a in section.action_items]
-    open_: set[str] = set()
+    items = [(section, called(section.kid), a) for section in brief.kids for a in section.action_items]
+    _cite_what_changed(brief, [a for *_, a in items], to_dos, tonights)
+    named = [_named(kid, a, to_dos, prefixes, called(None)) for _, kid, a in items]
 
-    # Which reminders each Action Item is of: those it names, or else the one it has the words of.
-    named: list[tuple[ActionItem, list[Due]]] = []
-    rest: list[tuple[str | None, ActionItem]] = []
-    for kid, a in items:
-        of = [by_id[i] for i in dict.fromkeys(a.reminds or []) if i in by_id] or [
-            d for d in reminders if d.kid == kid and d.by == day_of(a)
-            and _words(unprefixed(a.what, prefixes)) in {_words(w) for w in d.told}]
-        if of:
-            named.append((a, of))
-            open_.update(d.id for d in of)
-        else:
-            rest.append((kid, a))
+    # A re-reminder that names none is of the one with its Messages.
+    taken = {d.id for of in named for d in of} | {s.id for s in brief.settling}
+    rest = [n for n, of in enumerate(named) if not of]
+    left = [d for d in to_dos if d.id not in taken]
+    for n, d in zip(rest, _by_message([items[n][1:] for n in rest], left, prefixes)):
+        named[n] = [d] if d is not None else []
 
-    settled = {s.id: by_id[s.id] for s in brief.settling
-               if s.id in by_id and s.id not in open_ and tonights & set(s.refs or [])}
-    left = [d for d in reminders if d.id not in open_ and d.id not in settled]
-    named += [(a, [d]) for (_, a), d in zip(rest, _by_message(rest, left, prefixes)) if d is not None]
-
-    accounted: set[str] = set(settled)
-    for a, of in named:
-        if tonights & set(a.refs or []):
-            # A Message of tonight asks for it again, perhaps by another day: then the old one is over.
-            settled.update({d.id: d for d in of if d.by != day_of(a)})
-        else:
-            # The same to-do as it was, so with its own day, Messages and prefix. One Action Item has
-            # one day, so it can't stand for reminders due on different ones.
-            first = next((d for d in of if d.by == day_of(a)), of[0])
-            of = [d for d in of if d.by == first.by]
-            a.by = first.by
-            if not set(a.refs or []) & {r for d in of for r in d.item.refs or []}:
-                a.refs = list(dict.fromkeys(r for d in of for r in d.item.refs or []))
+    accounted: set[str] = set()
+    settled: dict[str, Due] = {}
+    asked_again: dict[str, list[str]] = {}  # tonight's Messages that ask again for one told elsewhere
+    for (section, kid, a), of in zip(items, named):
+        if not of:
+            continue
+        cited, on = [r for r in a.refs or [] if r in tonights], day_of(a)
+        if cited and on and all(d.by != on for d in of):
+            # Tonight's Message moved it: the old one is over. Reminders due on different days can't
+            # all be the one that moved, so then none is. Nor is another Kid's of other Messages.
+            of = [d for d in of if d.kid == kid or _shares_message(a, d)]
+            if len({d.by for d in of}) == 1:
+                settled.update({d.id: d for d in of})
+                a.what = unprefixed(a.what, prefixes)
+            continue
+        # The same to-do as it was, so with its own Kid and day. One Action Item has one of each, so
+        # it can't stand for the reminders of others: the program adds those.
+        by = on if any(d.by == on for d in of) else of[0].by
+        of = [d for d in of if d.by == by]
+        own = [d for d in of if d.kid == kid]
+        if not own and cited and not any(_shares_message(a, d) for d in of):
+            continue  # what tonight's Message asks, though in the words of another's reminder
+        for d in of:
+            if d not in own:
+                asked_again.setdefault(d.id, []).extend(cited)
+        if not own or not cited and not any(d.now for d in own) and any(_akin(a, d, prefixes) for d in own):
+            # Under another Kid than it is of, or one that isn't due for a reminder and nobody asked for.
+            section.action_items = [x for x in section.action_items if x is not a]
+            continue
+        a.by = by
+        a.repeats = list(dict.fromkeys(w for d in own for w in d.told))
+        if not cited:
+            if not set(a.refs or []) & {r for d in own for r in d.item.refs or []}:
+                a.refs = list(dict.fromkeys(r for d in own for r in d.item.refs or []))
             if not a.what.startswith(prefixes):
                 a.what = t.re_reminder + a.what
-        a.repeats = list(dict.fromkeys(w for d in of for w in d.told))
-        accounted.update(d.id for d in of)
+        accounted.update(d.id for d in own)
+        # Written both as a reminder and for tonight's Message.
+        twin = next((x for x in section.action_items if x is not a and day_of(x) == by and x.repeats == a.repeats
+                     and _words(unprefixed(x.what, prefixes)) == _words(unprefixed(a.what, prefixes))), None)
+        if twin is not None:
+            twin.refs = list(dict.fromkeys([*(twin.refs or []), *(a.refs or [])]))
+            section.action_items = [x for x in section.action_items if x is not a]
 
-    add(brief, [d for d in reminders if d.id not in accounted], t)
+    # One the model both tells and settles is open. One it calls changed is settled only when the
+    # Brief tells what tonight's Message asks for instead.
+    told_from = {r for k in brief.kids for a in k.action_items for r in a.refs or []}
+    by_id = {d.id: d for d in to_dos}
+    for s in brief.settling:
+        shown_by = tonights & set(s.refs or [])
+        if s.id in by_id and s.id not in accounted and shown_by and (s.why != "changed" or shown_by & told_from):
+            settled[s.id] = by_id[s.id]
+            asked_again.pop(s.id, None)
+
+    missing = [d for d in to_dos if d.id not in accounted and d.id not in settled
+               and (d.now or asked_again.get(d.id))]
+    add(brief, [replace(d, item=replace(d.item, refs=list(dict.fromkeys([*(d.item.refs or []), *asked_again[d.id]]))))
+                if asked_again.get(d.id) else d for d in missing], t, called)
+    if missing:
+        log.info("Added %d of tonight's reminders the model left out", len(missing))
     brief.settled = [Settled(d.kid, d.by, tuple(d.told)) for d in settled.values()]
 
 
-def add(brief: Brief, reminders: list[Due], t: BriefText) -> None:
+def _cite_what_changed(brief: Brief, items: list[ActionItem], to_dos: list[Due], tonights: set[str]) -> None:
+    """An Action Item that names a to-do the model says changed, by another day, is what changed: it
+    cites the Message that says so, when the model gave it only the old ones."""
+    by_id = {d.id: d for d in to_dos}
+    for s in brief.settling:
+        shown_by = [r for r in s.refs or [] if r in tonights]
+        if s.why != "changed" or s.id not in by_id or not shown_by:
+            continue
+        for a in items:
+            if s.id in (a.reminds or []) and day_of(a) not in ("", by_id[s.id].by):
+                a.refs = list(dict.fromkeys([*(a.refs or []), *shown_by]))
+
+
+def _named(kid: str | None, a: ActionItem, to_dos: list[Due], prefixes: tuple[str, ...],
+           household: str | None) -> list[Due]:
+    """Which of the `to_dos` the model's Action Item `a` is: those it names, unless its own words,
+    Kid and day are another's. An id of another Kid's counts only when a Message agrees: two Kids
+    may each have the same to do. For one of the whole Household's, the same words are enough."""
+    exact = [d for d in to_dos if d.kid == kid and d.by == day_of(a)
+             and _words(unprefixed(a.what, prefixes)) in {_words(w) for w in d.told}]
+    ids = [d for d in to_dos if d.id in (a.reminds or []) and (
+        d.kid == kid or _shares_message(a, d) or household in (kid, d.kid) and _akin(a, d, prefixes))]
+    return ids if all(d in ids for d in exact) else exact
+
+
+def _shares_message(a: ActionItem, d: Due) -> bool:
+    return bool(set(a.refs or []) & set(d.item.refs or []))
+
+
+def _akin(a: ActionItem, d: Due, prefixes: tuple[str, ...]) -> bool:
+    return (_shares_message(a, d)
+            or _words(unprefixed(a.what, prefixes)) in {_words(w) for w in d.told})
+
+
+def add(brief: Brief, reminders: list[Due], t: BriefText, called: Callable[[str | None], str | None]) -> None:
     """Add `reminders` to `brief` as the latest Brief that told each has it."""
     for d in reminders:
-        section = next((k for k in brief.kids if k.kid == d.kid), None)
+        section = next((k for k in brief.kids if called(k.kid) == d.kid), None)
         if section is None:
             brief.kids.append(section := KidSection(d.kid))
         section.action_items.append(replace(d.item, what=t.re_reminder + d.told[-1], by=d.by,
                                             repeats=list(d.told), reminds=None))
-    if reminders:
-        log.info("Added %d of tonight's reminders the model left out", len(reminders))
 
 
-def without(brief: Brief, settled: Collection[Settled], called: Callable[[str | None], str | None]) -> Brief:
-    """An earlier `brief` without the to-dos that a later evening `settled`."""
-    if not settled:
+def without(brief: Brief, settled: Collection[Settled], t: BriefText, called: Callable[[str | None], str | None],
+            same_evening: bool = False) -> Brief:
+    """An earlier `brief` without the to-dos that a later evening `settled`, or a later Brief of the
+    `same_evening`: that one doesn't know the words this one told them in, only those from before."""
+    prefixes = _prefixes(t)
+    over = {(called(s.kid), s.by, _words(w)) for s in settled for w in s.told}
+
+    def is_over(kid: str | None, a: ActionItem) -> bool:
+        words = _wordings(a, prefixes) if same_evening else {_words(unprefixed(a.what, prefixes))}
+        return any((called(kid), day_of(a), w) in over for w in words)
+
+    if not over:
         return brief
-    return replace(brief, kids=[
-        replace(k, action_items=[a for a in k.action_items if not any(s.is_(called(k.kid), a) for s in settled)])
-        for k in brief.kids])
+    return replace(brief, kids=[replace(k, action_items=[a for a in k.action_items if not is_over(k.kid, a)])
+                                for k in brief.kids])
 
 
 def _prefixes(t: BriefText) -> tuple[str, ...]:
@@ -200,7 +286,7 @@ def _words(text: str) -> str:
     return " ".join(text.casefold().split())
 
 
-def _wordings(item: ActionItem, prefixes: Iterable[str] = PREFIXES) -> set[str]:
+def _wordings(item: ActionItem, prefixes: Iterable[str]) -> set[str]:
     """The words `item` has, and those of the earlier to-dos it repeats."""
     return {_words(w) for w in (unprefixed(item.what, prefixes), *(item.repeats or []))}
 

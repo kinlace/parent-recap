@@ -6,6 +6,7 @@ told is left out; the same thing told on several evenings is listed once. NOW is
 21:00."""
 from __future__ import annotations
 
+import json
 import re
 from typing import Any
 
@@ -150,6 +151,14 @@ def test_past_far_and_undelivered_items_are_left_out(harness, client):
 
     for text in ("library book", "autumn camp", "Pay the class trip"):
         assert text not in seen
+
+
+def test_a_to_do_a_later_evenings_message_settled_is_left_out(harness, client):
+    archive(harness)
+    (harness.archive_dir / "2026-09-26.settled.json").write_text(json.dumps(
+        [{"kid": "Mia", "by": "2026-10-02", "what": [f"Reply to {TEACHER} about the trip"]}]))
+
+    assert [i["kind"] for i in kid_items(upcoming(client), "Mia")] == ["school_hours", "exam", "event"]
 
 
 def test_more_days_reach_further(harness, client):

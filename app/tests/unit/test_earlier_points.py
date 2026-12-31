@@ -46,13 +46,16 @@ def test_the_last_three_nights_give_all_their_points(tmp_path):
                             ("2026-10-10", [], ["Bring boots"])]
 
 
-def test_an_older_night_gives_only_its_to_dos_due_tomorrow(tmp_path):
+def test_an_older_night_gives_only_its_to_dos_not_yet_due(tmp_path):
     cfg = _config(tmp_path)
     _night(cfg, 9, notice="Autumn break next week",
            todos=(("Sign the permission slip", "2026-10-12"), ("Order photos", "2026-10-20")))
-    _night(cfg, 5, todos=(("Pay the fee", "2026-10-14"),))
+    _night(cfg, 5, todos=(("Pay the fee", "2026-10-14"), ("Bring boots", "2026-10-11")))
 
-    assert _points(cfg) == [("2026-10-02", [], ["Sign the permission slip"])]
+    # Those due later too: a Message tonight may settle one (#1435), though it isn't re-reminded.
+    assert _points(cfg) == [("2026-10-02", [], ["Sign the permission slip", "Order photos"]),
+                            ("2026-10-06", [], ["Pay the fee"])]
+    assert archive.has_re_reminder(archive.recent_points(cfg, TODAY), TODAY)
 
 
 def test_an_older_night_that_was_never_delivered_gives_nothing(tmp_path):

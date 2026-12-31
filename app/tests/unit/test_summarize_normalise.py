@@ -187,6 +187,16 @@ def test_the_instructions_ask_about_reminders_only_on_an_evening_with_some():
     assert "Never put an earlier action item into today's action_items again" in quiet
     assert "account for every one: it is either open or settled" in reminding
     assert 'Start its what with "(Reminder) "' in reminding
+    assert '"reminds": ["<its id>"]' in reminding and "write one action item with both ids" in reminding
+    assert "later_to_dos" not in reminding
+
+    # Those due later only on an evening with some, which a message may settle.
+    later = system_prompt("en", later_to_dos=True)
+    assert "later_to_dos lists" in later and "due_reminders" not in later
+    for prompt in (reminding, later):
+        assert '"settled_reminders": [{"id": "<its id>", "why": "done", "cancelled" or "changed"' in prompt
+        assert "also write what the parents must do now as a new action item" in prompt
+        assert "only that part is settled" in prompt and "it is open" in prompt
 
 
 def test_the_instructions_make_an_unclear_ask_an_action_item():

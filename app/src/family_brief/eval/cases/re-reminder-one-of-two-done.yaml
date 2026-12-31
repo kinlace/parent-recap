@@ -48,3 +48,8 @@ expect:
           text: [lupalappu, lupalap, 同意书, permission, consent],
           where: action_items,
         }
+  settled:
+    - {
+        kid: Aino,
+        what: [lupalappu, lupalap, 同意书, permission, consent, slip],
+      }

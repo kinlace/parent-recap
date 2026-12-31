@@ -338,6 +338,7 @@ def test_every_bundled_case_runs_and_an_empty_brief_only_passes_the_quiet_nights
                          "re-reminder-due-soon", "re-read-archive-night",
                          "re-reminder-daily", "re-reminder-due-tomorrow", "re-reminder-boundaries",
                          "cross-night-prohibition-2-reminder",
+                         "to-do-another-kids-done", "to-do-asked-again-undated",
                          "reschedule-repeat-already-in-calendar"}, \
             data["language"]
 

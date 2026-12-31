@@ -41,8 +41,12 @@ def swedish_partner(h) -> None:
 
 def next_night(chinese_reply: dict) -> list[dict]:
     """The Chinese Brief and its translation the night after: no new Messages, so the same Brief
-    without its calendar events, which would cite nothing read tonight."""
-    return [{**chinese_reply, "calendar_events": []}, {**copy.deepcopy(ENGLISH_REPLY), "calendar_events": []}]
+    without its calendar events, which would cite nothing read tonight, and without the to-do due in
+    two days, which the program would leave out until its eve (#1435)."""
+    replies = [{**copy.deepcopy(reply), "calendar_events": []} for reply in (chinese_reply, ENGLISH_REPLY)]
+    for reply in replies:
+        reply["per_kid"][1]["action_items"] = []
+    return replies
 
 
 def test_recipient_without_a_reviewed_language_gets_program_text_in_it(harness, golden):

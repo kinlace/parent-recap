@@ -41,7 +41,8 @@ class WeekItem:
     A Source's own event (`from_source`) keeps its words in every language, as the Brief's list of
     new events does; the rest is the model's text, which a translation translates. `refs` are the
     (Source, id) of what it comes from, a Message or a Source's event, for the Agent Connector to
-    cite; the Brief doesn't show them. `link` is where to read an Action Item's Message (#1361)."""
+    cite; the Brief doesn't show them. `link` is where to read an Action Item's Message (#1361), and
+    `repeats` the words earlier Briefs told it in, when a re-reminder changed them (#1435)."""
     day: date
     kid: str | None
     text: str
@@ -51,6 +52,7 @@ class WeekItem:
     from_source: bool = False
     refs: tuple[tuple[str, str], ...] = ()
     link: str | None = None
+    repeats: tuple[str, ...] = ()
 
 
 @dataclass
@@ -105,8 +107,9 @@ def _unprefixed(text: str, reminders: tuple[str, ...]) -> str:
 def _same(a: WeekItem, b: WeekItem) -> bool:
     if a.day != b.day or a.due != b.due or (a.kid and b.kid and a.kid != b.kid):
         return False
-    if a.due:
-        return _plain(a.text) == _plain(b.text)
+    if a.due:  # a re-reminder in other words says which earlier ones it repeats (#1435)
+        return bool({_plain(a.text)} & {_plain(w) for w in (b.text, *b.repeats)}
+                    or _plain(b.text) in {_plain(w) for w in a.repeats})
     if a.time and b.time and a.time != b.time:
         return False
     if _plain(a.text) == _plain(b.text):
@@ -148,7 +151,7 @@ def items(days: list[date], source_events: Iterable[CalendarEvent], tonight: Bri
                     continue
                 out.append(WeekItem(day, kid_of(section.kid), _unprefixed(a.what, prefixes), due=True,
                                     refs=tuple((s, r) for r, got in (a.ref_sources or {}).items() for s in got),
-                                    link=a.link))
+                                    link=a.link, repeats=tuple(a.repeats or ())))
         return out
 
     candidates = [

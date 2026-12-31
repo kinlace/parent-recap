@@ -164,22 +164,24 @@ def recent_points(cfg: Config, today: str, days: int = 3) -> list[EarlierBrief]:
     """Notices and to-dos from the previous few nights' briefs, oldest first. Tonight's summary
     uses them to stay consistent with what it already said and to re-remind a to-do on the
     evening before it is due (#1051). An older night, back as far as the Week Ahead reads, gives
-    only its to-dos due tomorrow, so one told a week ahead still comes again on its eve; with
-    `re_reminders: daily` (#1054), every to-do not yet due, so it comes again every evening. It
+    only its to-dos not yet due, so one told a week ahead still comes again on its eve, or with
+    `re_reminders: daily` (#1054) every evening, and tonight's Messages can settle it (#1435). It
     also gives its notices that name tomorrow's date (#1272): a day's special school hours, told
     weeks ahead, then still beat the timetable on the evening before.
     Briefs that were never delivered are skipped: the parents were not told, and their Messages
     come round again tonight. Archives from before the flag count as delivered. A to-do that a
-    later evening's Messages settled is left out (#1435). Each night's
+    later evening's Messages settled is left out (#1435). The last may be of today: the to-dos of a
+    Brief already sent today, which tonight's Messages can settle too; the model isn't told its
+    points otherwise. Each night's
     `third_parties` are the people its Messages came from, for the AI filter, not for the model."""
     base = date.fromisoformat(today)
     tomorrow = base + timedelta(days=1)
     recent = (base - timedelta(days=days)).isoformat()
     out: list[EarlierBrief] = []
-    for day, brief, data in _delivered(cfg, today, max(days, NIGHTS_BACK)):
-        kids = brief.kids if day >= recent else [
-            KidSection(k.kid, [n for n in k.notices if names_day(n.text, tomorrow)],
-                       [a for a in k.action_items if reminders.comes_again(a, today, cfg.re_reminders)])
+    for day, brief, data in _delivered(cfg, today, max(days, NIGHTS_BACK), with_today=True):
+        kids = brief.kids if recent <= day < today else [
+            KidSection(k.kid, [n for n in k.notices if day < today and names_day(n.text, tomorrow)],
+                       [a for a in k.action_items if reminders.comes_again(a, today, "daily")])
             for k in brief.kids]
         kids = [k for k in kids if k.notices or k.action_items]
         if kids:
@@ -213,12 +215,13 @@ def earlier_nights(cfg: Config, today: str, days: int = NIGHTS_BACK) -> list[Ear
             for day, brief, data in _delivered(cfg, today, days)]
 
 
-def _delivered(cfg: Config, today: str, days: int) -> list[tuple[str, Brief, dict[str, Any]]]:
-    """The evenings of the `days` before `today` whose Brief reached the parents, oldest first: the
+def _delivered(cfg: Config, today: str, days: int, with_today: bool = False) -> list[tuple[str, Brief, dict[str, Any]]]:
+    """The evenings of the `days` before `today`, and `with_today` today's own Brief if one was
+    already sent, whose Brief reached the parents, oldest first: the
     day, its Brief without the to-dos a later evening settled, and what its file has."""
     base = date.fromisoformat(today)
     out = []
-    for i in range(days, 0, -1):
+    for i in range(days, -1 if with_today else 0, -1):
         day = (base - timedelta(days=i)).isoformat()
         try:
             data = json.loads((cfg.archive.resolved_dir() / f"{day}.raw.json").read_text(encoding="utf-8"))
@@ -234,7 +237,8 @@ def _delivered(cfg: Config, today: str, days: int) -> list[tuple[str, Brief, dic
 def without_settled(cfg: Config, evenings: list[tuple[str, Brief]], today: str) -> list[Brief]:
     """The Briefs of the `evenings` (each with its day, oldest first) without the to-dos that a later
     evening's Messages, up to those of `today`, showed done, cancelled or changed (#1435)."""
-    called = reminders.caller(cfg, languages.text(cfg, cfg.brief_language()))
+    t = languages.text(cfg, cfg.brief_language())
+    called = reminders.caller(cfg, t)
     settled: list[Settled] = []
     out: list[Brief] = []
     until = date.fromisoformat(today)
@@ -242,14 +246,15 @@ def without_settled(cfg: Config, evenings: list[tuple[str, Brief]], today: str) 
         while until > date.fromisoformat(day):  # every evening after it, one that sent no Brief too
             settled += _read_settled(cfg, until.isoformat())
             until -= timedelta(days=1)
-        out.append(reminders.without(brief, settled, called))
+        out.append(reminders.without(brief, settled, t, called))
     return out[::-1]
 
 
 def write_settled(cfg: Config, date_str: str, settled: list[Settled]) -> None:
     """Keeps the earlier to-dos that the Messages of `date_str` settled, beside the evening's Brief: in
     a file of its own, since an evening with nothing else to tell sends and archives no Brief. A
-    failed write never stops the run: the to-do may then come again."""
+    failed write never stops the run: the to-do may then come again. A Brief already sent that day
+    loses them too, since it is only the days before that this file is read for."""
     if not settled:
         return
     path = _settled_path(cfg, date_str)
@@ -260,6 +265,22 @@ def write_settled(cfg: Config, date_str: str, settled: list[Settled]) -> None:
                                        ensure_ascii=False, indent=2)})
     except OSError as e:
         log.warning("Couldn't keep which to-dos were settled tonight: %s", type(e).__name__)
+    _settle_in_the_days_brief(cfg, cfg.archive.resolved_dir() / f"{date_str}.raw.json", settled)
+
+
+def _settle_in_the_days_brief(cfg: Config, path: Path, settled: list[Settled]) -> None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        brief, notes = from_archive(data["summary"])
+        t = languages.text(cfg, cfg.brief_language())
+        left = reminders.without(brief, settled, t, reminders.caller(cfg, t), same_evening=True)
+        if left != brief:
+            data["summary"] = to_archive(left, notes)
+            _write_whole({path: json.dumps(data, ensure_ascii=False, indent=2)})
+    except FileNotFoundError:
+        return
+    except Exception as e:  # noqa: BLE001 - as a damaged file never stops tonight's Brief
+        log.warning("Couldn't take the settled to-dos out of %s: %s", path.name, type(e).__name__)
 
 
 def _settled_path(cfg: Config, day: str) -> Path:
@@ -383,4 +404,5 @@ def _prune_log(path: Path, cutoff: datetime) -> int:
 def has_re_reminder(points: list[EarlierBrief], today: str, re_reminders: ReReminders = "once") -> bool:
     """Whether tonight's Brief re-reminds an earlier to-do: one due tomorrow (#1051), or with
     `re_reminders` daily one due tomorrow or later (#1054), so a quiet night still sends a Brief."""
-    return any(reminders.comes_again(item, today, re_reminders) for day in points for kid in day.kids for item in kid.action_items)
+    return any(reminders.comes_again(item, today, re_reminders) for day in points if day.date < today
+               for kid in day.kids for item in kid.action_items)

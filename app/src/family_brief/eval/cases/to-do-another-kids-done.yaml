@@ -1,0 +1,32 @@
+covers: [re-reminder, cross-night]
+note: >
+  Tuesday night (#1435). Aino's trip slip is due on Thursday. Tonight Eero's teacher says that Eero's
+  slip has come. Aino's is still open: nothing is settled.
+now: 2026-10-06T21:00:00+03:00
+earlier_briefs:
+  - date: "2026-10-02"
+    per_kid:
+      - kid: Aino
+        notices: []
+        action_items:
+          - what: 交 retki 签字同意书（lupalappu）
+            by: "2026-10-08"
+            who: 任一
+            refs: [w-retki-1002]
+            ref_sources: { w-retki-1002: [wilma] }
+            source: [wilma]
+            verified: true
+messages:
+  - id: w-lupa-1006e
+    source: wilma
+    at: 2026-10-06T14:10:00+03:00
+    sender: Salo Jukka
+    subject: Eeron lupalappu
+    kid_hint: Virtanen Eero
+    body: |
+      Hei,
+      sain tänään Eeron allekirjoitetun lupalapun 1A:n retkelle. Kiitos!
+      Jukka Salo
+expect:
+  action_items: []
+  settled: []

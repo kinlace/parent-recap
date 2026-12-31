@@ -369,8 +369,9 @@ def _listed(cfg: Config, events: list[CalendarEvent]) -> list[CalendarEvent]:
 def _week(cfg: Config, read: _Read, brief: Brief, model_events: list[CalendarEvent]) -> list[week_ahead.WeekItem]:
     """The Week Ahead from tonight's Sources' events, tonight's `brief` and its `model_events`, and
     the earlier evenings' Briefs (ADR 0053). No model call."""
-    called = reminders.caller(cfg, languages.text(cfg, cfg.brief_language()))
-    nights = [replace(n, brief=reminders.without(n.brief, brief.settled, called)) for n in read.week_nights]
+    t = languages.text(cfg, cfg.brief_language())
+    called = reminders.caller(cfg, t)
+    nights = [replace(n, brief=reminders.without(n.brief, brief.settled, t, called)) for n in read.week_nights]
     return week_ahead.household_items(cfg, read.week_days, _listed(cfg, read.direct_events), brief,
                                       model_events, nights)
 
@@ -572,7 +573,8 @@ def _write(cfg: Config, options: Options, io: IO, state: State, read: _Read, sen
     if notes.error is not None:
         brief = _fallback_brief(for_ai, notes.error, t, cfg, asleep)
         # The program has the evening's reminders without the model (#1435).
-        reminders.add(brief, reminders.tonight(cfg, read.earlier, read.today, t), t)
+        reminders.add(brief, [d for d in reminders.of_household(cfg, read.earlier, read.today, t) if d.now], t,
+                      reminders.caller(cfg, t))
 
     notes.coverage = read.coverage  # kept in the archive for later checks
     if held:  # the messages in the archive that the AI never saw
